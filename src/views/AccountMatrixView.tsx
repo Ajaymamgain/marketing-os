@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Grid2X2, List, Download } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Download, Grid2X2, List, Search, SlidersHorizontal } from 'lucide-react';
 import { AccountDemandUnit, ActiveNavTab } from '../types';
 import './account-matrix.css';
 
@@ -10,12 +10,15 @@ interface Props {
   onSelectAccount: (account: AccountDemandUnit) => void;
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
+
+const PAGE_SIZE = 25;
 const quadrants = [
   { id: 'intent', title: 'Develop the fit', detail: 'Active intent · lower fit', fit: false, intent: true },
   { id: 'strong', title: 'Review for activation', detail: 'Strong fit · active intent', fit: true, intent: true },
   { id: 'quiet', title: 'Monitor for signals', detail: 'Lower fit · quiet intent', fit: false, intent: false },
   { id: 'fit', title: 'Build engagement', detail: 'Strong fit · quiet intent', fit: true, intent: false },
 ];
+
 const score = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const fit = (a: AccountDemandUnit) => score(a.scoreAudit?.fit ?? a.scores?.firmographicFit);
 const intent = (a: AccountDemandUnit) => score(a.scoreAudit?.intent ?? a.scores?.intentSurge);
@@ -24,45 +27,196 @@ const composite = (a: AccountDemandUnit) => score(a.scoreAudit?.composite ?? a.c
 const display = (value: number | null) => value === null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 const need = (a: AccountDemandUnit) => !a.solutionTarget || a.solutionTarget === 'unclassified' ? 'Need not classified' : a.solutionTarget;
 const lane = (a: AccountDemandUnit) => a.scoreAudit?.routingState?.replaceAll('_', ' ').toLowerCase() || 'Not evaluated';
+const accountName = (a: AccountDemandUnit) => a.accountName || a.domain || 'Unnamed account';
+
+function AccountScore({ value }: { value: number | null }) {
+  return <span className="am-score">
+    <strong>{display(value)}</strong>
+    {value !== null && <span className="am-score-track" aria-hidden="true">
+      <span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    </span>}
+  </span>;
+}
+
+function AccountLane({ account }: { account: AccountDemandUnit }) {
+  const state = lane(account);
+  return <span className={state === 'hold' ? 'am-lane am-lane-hold' : 'am-lane'}>{state}</span>;
+}
 
 export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelectAccount, onNavigateTab }) => {
-  const [mode, setMode] = useState<'matrix' | 'table'>(() => window.matchMedia('(max-width: 600px)').matches ? 'table' : 'matrix');
+  const [mode, setMode] = useState<'matrix' | 'table'>(() => window.location.hash.toLowerCase() === '#matrix' ? 'matrix' : 'table');
   const [cellId, setCellId] = useState('all');
   const [query, setQuery] = useState('');
   const [fitThreshold, setFitThreshold] = useState(80);
   const [intentThreshold, setIntentThreshold] = useState(55);
-  const [limit, setLimit] = useState(25);
-  const searched = accounts.filter(a => [a.accountName, a.domain, a.solutionTarget].some(value => (value || '').toLowerCase().includes(query.trim().toLowerCase())));
-  const matches = (a: AccountDemandUnit, cell: typeof quadrants[number]) => fit(a) !== null && intent(a) !== null && (fit(a)! >= fitThreshold) === cell.fit && (intent(a)! >= intentThreshold) === cell.intent;
-  const groups = quadrants.map(cell => ({ ...cell, units: searched.filter(a => matches(a, cell)) }));
-  const incomplete = searched.filter(a => fit(a) === null || intent(a) === null);
-  const selected = groups.find(cell => cell.id === cellId);
-  const shown = [...(cellId === 'incomplete' ? incomplete : selected ? selected.units : searched)].sort((a, b) => (composite(b) ?? -1) - (composite(a) ?? -1) || (a.accountName || '').localeCompare(b.accountName || ''));
-  const noIntent = searched.length > 0 && searched.every(a => intent(a) === 0);
-  const noCoverage = searched.length > 0 && searched.every(a => coverage(a) === 0);
-  const contextText = noCoverage ? 'Buying-group coverage is also zero. Research and company news do not establish buying intent; connect first-party activity and contact evidence before activation.' : 'Research and company news do not establish buying intent. Review first-party activity before activation.';
-  const reset = () => { setQuery(''); setCellId('all'); setLimit(25); };
-  const exportCsv = () => {
-    const rows = [['Account', 'Domain', 'Need', 'Fit', 'Intent', 'Coverage', 'Composite', 'Operating lane'], ...shown.map(a => [a.accountName, a.domain, need(a), fit(a) ?? '', intent(a) ?? '', coverage(a) ?? '', composite(a) ?? '', lane(a)])];
-    const csv = rows.map(row => row.map(value => { const str = String(value ?? ''); return `"${/^[=+@-]/.test(str) ? "'" : ''}${str.replaceAll('"', '""')}"`; }).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'dual-motion-demand-matrix.csv'; anchor.click(); URL.revokeObjectURL(url);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+
+  const keyword = query.trim().toLowerCase();
+  const searched = accounts.filter(account => [account.accountName, account.domain, account.solutionTarget]
+    .some(value => (value || '').toLowerCase().includes(keyword)));
+  const matches = (account: AccountDemandUnit, cell: typeof quadrants[number]) => {
+    const fitScore = fit(account);
+    const intentScore = intent(account);
+    return fitScore !== null && intentScore !== null &&
+      (fitScore >= fitThreshold) === cell.fit && (intentScore >= intentThreshold) === cell.intent;
   };
+  const groups = quadrants.map(cell => ({ ...cell, units: searched.filter(account => matches(account, cell)) }));
+  const incomplete = searched.filter(account => fit(account) === null || intent(account) === null);
+  const selected = groups.find(cell => cell.id === cellId);
+  const shown = [...(cellId === 'incomplete' ? incomplete : selected ? selected.units : searched)]
+    .sort((a, b) => (composite(b) ?? -1) - (composite(a) ?? -1) || accountName(a).localeCompare(accountName(b)));
+  const visible = shown.slice(0, limit);
+  const noIntent = searched.length > 0 && searched.every(account => intent(account) === 0);
+  const noCoverage = searched.length > 0 && searched.every(account => coverage(account) === 0);
+
+  function reset() {
+    setQuery('');
+    setCellId('all');
+    setLimit(PAGE_SIZE);
+  }
+
+  function selectGroup(id: string) {
+    setCellId(cellId === id ? 'all' : id);
+    setLimit(PAGE_SIZE);
+  }
+
+  function exportCsv() {
+    const rows = [
+      ['Account', 'Domain', 'Need', 'Fit', 'Intent', 'Coverage', 'Composite', 'Operating lane'],
+      ...shown.map(a => [a.accountName, a.domain, need(a), fit(a) ?? '', intent(a) ?? '', coverage(a) ?? '', composite(a) ?? '', lane(a)]),
+    ];
+    const csv = rows.map(row => row.map(value => {
+      const str = String(value ?? '');
+      return `"${/^[=+@-]/.test(str) ? "'" : ''}${str.replaceAll('"', '""')}"`;
+    }).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'dual-motion-demand-matrix.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const listTitle = cellId === 'incomplete' ? 'Incomplete scores' : selected?.title || 'Account list';
+
   return <div className="account-matrix">
-    <header className="am-heading"><div><h1>Account matrix</h1><p>Find the right accounts to engage, then check their coverage and operating gates.</p></div><button className="dm-button" onClick={exportCsv} disabled={!shown.length}><Download size={16} />Export data</button></header>
-    {loading && !accounts.length ? <section className="am-panel am-empty" role="status">Loading account scores…</section> : !accounts.length ? <section className="am-panel am-empty"><h2>No demand units available</h2><p>Import account data or check the workspace search to populate your matrix.</p><button className="dm-button" onClick={() => onNavigateTab?.('SIMULATOR')}>Open data imports</button></section> : <>
-      <section className="am-toolbar" aria-label="Matrix filters">
-        <label className="dm-field am-search">Find an account<input className="dm-input" value={query} placeholder="Account, domain, or need" onChange={e => { setQuery(e.target.value); setLimit(25); }} /></label>
-        <details className="am-thresholds"><summary>Thresholds: fit {fitThreshold} · intent {intentThreshold}</summary><div><label className="dm-field">Strong fit starts at<select className="dm-input" value={fitThreshold} onChange={e => { setFitThreshold(Number(e.target.value)); setLimit(25); }}>{[50, 60, 75, 80, 90].map(v => <option key={v} value={v}>{v} / 100</option>)}</select></label><label className="dm-field">Active intent starts at<select className="dm-input" value={intentThreshold} onChange={e => { setIntentThreshold(Number(e.target.value)); setLimit(25); }}>{[35, 55, 75, 90].map(v => <option key={v} value={v}>{v} / 100</option>)}</select></label><p>View thresholds only. Saved scoring rules stay unchanged.</p><button className="am-text-button" onClick={() => onNavigateTab?.('RULES')}>Open Scoring studio <ArrowRight size={14} /></button></div></details>
-        <div className="am-mode" role="group" aria-label="Matrix visualization"><button aria-pressed={mode === 'matrix'} onClick={() => setMode('matrix')}><Grid2X2 size={16} />Matrix</button><button aria-pressed={mode === 'table'} onClick={() => setMode('table')}><List size={16} />Table</button></div>
-      </section>
-      {mode === 'matrix' && <section className="am-panel am-chart" aria-labelledby="am-chart-title"><div className="am-section-heading"><h2 id="am-chart-title">Fit × intent</h2><span>{searched.length.toLocaleString()} demand units</span></div><div className="am-axes"><span>Intent ↑</span><span>Account fit →</span></div><div className="am-grid">{groups.map(cell => <button className={`am-quadrant ${cell.id === 'strong' ? 'am-opportunity' : ''}`} key={cell.id} aria-pressed={cellId === cell.id} onClick={() => { setCellId(cellId === cell.id ? 'all' : cell.id); setLimit(25); }}><span className="am-quadrant-title">{cell.title}<ArrowRight size={15} /></span><span className={`am-quadrant-value ${cell.units.length ? 'am-populated' : ''}`}>{cell.units.length.toLocaleString()}<span>{searched.length ? Math.round(cell.units.length / searched.length * 100) : 0}% of view</span></span><span className="am-quadrant-description">{cell.detail}</span><span className="am-share" aria-hidden="true"><span style={{ width: `${searched.length ? cell.units.length / searched.length * 100 : 0}%` }} /></span></button>)}</div>{incomplete.length > 0 && <button className="am-text-button" aria-pressed={cellId === 'incomplete'} onClick={() => { setCellId('incomplete'); setLimit(25); }}>{incomplete.length} with incomplete scores · review separately</button>}<p className="am-chart-note">Fit ≥ {fitThreshold} / 100 · Active intent ≥ {intentThreshold} / 100. Select a quadrant to filter the accounts below.</p></section>}
-      {noIntent && <aside className="am-context"><div><strong>Fit is available. Intent scores are currently zero.</strong><p className="am-context-desktop">{contextText}</p><details className="am-context-detail"><summary>Why are these scores zero?</summary><p>{contextText}</p></details></div><button className="am-text-button" onClick={() => onNavigateTab?.('CONNECTORS')}>Review connections <ArrowRight size={15} /></button></aside>}
-      <section className="am-panel am-accounts" aria-labelledby="am-accounts-title"><div className="am-section-heading"><div><h2 id="am-accounts-title">{cellId === 'incomplete' ? 'Incomplete scores' : selected?.title || 'All demand units'}</h2><p role="status">{shown.length.toLocaleString()} matching units · Highest composite first</p></div>{(cellId !== 'all' || query) && <button className="dm-button" onClick={reset}>Clear filters</button>}</div>
-        <div className="am-table-scroll"><table className="am-table"><thead><tr><th scope="col">Account / need</th><th scope="col">Fit</th><th scope="col">Intent</th><th scope="col">Coverage</th><th scope="col">Composite</th><th scope="col">Operating lane</th></tr></thead><tbody>{shown.slice(0, limit).map(a => <tr key={a.id}><td><button className="am-account-link" onClick={() => onSelectAccount(a)}>{a.accountName || a.domain || 'Unnamed account'}</button><span className="am-account-subline">{a.domain || 'Domain unavailable'} · {need(a)}</span></td><td>{display(fit(a))}</td><td>{display(intent(a))}</td><td>{display(coverage(a))}{coverage(a) !== null && '%'}</td><td><strong>{display(composite(a))}</strong></td><td><span className="am-lane">{lane(a)}</span></td></tr>)}</tbody></table></div>
-        <div className="am-mobile-accounts">{shown.slice(0, limit).map(a => <article key={a.id}><div><button className="am-account-link" onClick={() => onSelectAccount(a)}>{a.accountName || a.domain || 'Unnamed account'}</button><strong>{display(composite(a))}<small>Composite</small></strong></div><p>{a.domain || 'Domain unavailable'} · {need(a)}</p><dl><div><dt>Fit</dt><dd>{display(fit(a))}</dd></div><div><dt>Intent</dt><dd>{display(intent(a))}</dd></div><div><dt>Coverage</dt><dd>{display(coverage(a))}{coverage(a) !== null && '%'}</dd></div><div><dt>Lane</dt><dd>{lane(a)}</dd></div></dl></article>)}</div>
-        {!shown.length && <div className="am-empty"><h3>No accounts match this view</h3><p>{selected ? 'No demand units meet these fit and intent thresholds.' : 'Try a different account name, domain, or need.'}</p><button className="dm-button" onClick={reset}>Show all accounts</button></div>}
-        {shown.length > 0 && <footer className="am-table-footer"><span>Showing 1–{Math.min(limit, shown.length)} of {shown.length.toLocaleString()}</span>{shown.length > limit && <button className="dm-button" onClick={() => setLimit(v => v + 25)}>Show 25 more</button>}</footer>}
+    <header className="am-heading">
+      <div><h1>Accounts</h1><p>Compare demand scores and open an account to review its evidence.</p></div>
+      <button className="dm-button am-export" type="button" onClick={exportCsv} disabled={!shown.length}>
+        <Download size={17} aria-hidden="true" /> Export CSV
+      </button>
+    </header>
+
+    {!accounts.length ? (
+      loading ? <section className="am-panel am-empty" role="status">Loading account scores…</section> :
+        <section className="am-panel am-empty">
+          <h2>No demand units available</h2>
+          <p>Import account data or clear workspace search to see account scores.</p>
+          <button type="button" className="dm-button" onClick={() => onNavigateTab?.('SIMULATOR')}>Open data imports</button>
+        </section>
+    ) : <>
+      <section className="am-panel am-accounts" aria-labelledby="am-accounts-title">
+        <div className="am-toolbar" aria-label="Account filters">
+          <label className="am-search">
+            <Search size={17} aria-hidden="true" />
+            <span className="sr-only">Search accounts, domains, or needs</span>
+            <input type="search" value={query} placeholder="Search accounts, domains, or needs" onChange={e => {
+              setQuery(e.target.value);
+              setLimit(PAGE_SIZE);
+            }} />
+          </label>
+          <details className="am-thresholds">
+            <summary><SlidersHorizontal size={16} aria-hidden="true" /> Thresholds</summary>
+            <div>
+              <label className="dm-field">Strong fit starts at
+                <select className="dm-input" value={fitThreshold} onChange={e => {
+                  setFitThreshold(Number(e.target.value));
+                  setLimit(PAGE_SIZE);
+                }}>{[50, 60, 75, 80, 90].map(v => <option key={v} value={v}>{v} / 100</option>)}</select>
+              </label>
+              <label className="dm-field">Active intent starts at
+                <select className="dm-input" value={intentThreshold} onChange={e => {
+                  setIntentThreshold(Number(e.target.value));
+                  setLimit(PAGE_SIZE);
+                }}>{[35, 55, 75, 90].map(v => <option key={v} value={v}>{v} / 100</option>)}</select>
+              </label>
+              <p>These thresholds filter the matrix view.</p>
+              <button type="button" className="am-text-button" onClick={() => onNavigateTab?.('RULES')}>
+                Open Scoring studio <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </details>
+          <div className="am-mode" role="group" aria-label="Account view">
+            <button type="button" aria-pressed={mode === 'table'} onClick={() => setMode('table')}><List size={16} aria-hidden="true" /> List</button>
+            <button type="button" aria-pressed={mode === 'matrix'} onClick={() => setMode('matrix')}><Grid2X2 size={16} aria-hidden="true" /> Matrix</button>
+          </div>
+        </div>
+
+        {mode === 'matrix' && <div className="am-chart" aria-labelledby="am-chart-title">
+          <div className="am-section-heading"><h2 id="am-chart-title">Fit × intent</h2><span>{searched.length.toLocaleString()} demand units</span></div>
+          <div className="am-axes"><span>Intent ↑</span><span>Account fit →</span></div>
+          <div className="am-grid">
+            {groups.map(group => <button type="button" className="am-quadrant" key={group.id} aria-pressed={cellId === group.id} onClick={() => selectGroup(group.id)}>
+              <span className="am-quadrant-title">{group.title}<ArrowRight size={15} aria-hidden="true" /></span>
+              <strong>{group.units.length.toLocaleString()}</strong>
+              <span className="am-quadrant-description">{group.detail}</span>
+            </button>)}
+          </div>
+          {incomplete.length > 0 && <button type="button" className="am-text-button" aria-pressed={cellId === 'incomplete'} onClick={() => selectGroup('incomplete')}>
+            {incomplete.length} with incomplete scores
+          </button>}
+          <p className="am-chart-note">Fit ≥ {fitThreshold} / 100 · Active intent ≥ {intentThreshold} / 100</p>
+        </div>}
+
+        {noIntent && <aside className="am-context">
+          <span><strong>Intent scores are zero.</strong> {noCoverage ? 'Connect activity and contact evidence to assess engagement.' : 'Review first-party activity before activation.'}</span>
+          <button type="button" className="am-text-button" onClick={() => onNavigateTab?.('CONNECTORS')}>Review connections <ArrowRight size={14} aria-hidden="true" /></button>
+        </aside>}
+
+        <div className="am-list-heading am-section-heading">
+          <div><h2 id="am-accounts-title">{listTitle}</h2><p role="status">{shown.length.toLocaleString()} demand units · Highest composite first</p></div>
+          {(cellId !== 'all' || keyword) && <button type="button" className="am-text-button" onClick={reset}>Clear filters</button>}
+        </div>
+
+        {shown.length ? <>
+          <div className="am-table-scroll">
+            <table className="am-table">
+              <thead><tr><th scope="col">Account</th><th scope="col">Need</th><th scope="col">Composite</th><th scope="col">Fit</th><th scope="col">Intent</th><th scope="col">Coverage</th><th scope="col">Operating lane</th></tr></thead>
+              <tbody>{visible.map(account => <tr key={account.id}>
+                <td><button type="button" className="am-account-link" onClick={() => onSelectAccount(account)}>
+                  {accountName(account)}<ArrowUpRight size={13} aria-hidden="true" />
+                </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></td>
+                <td>{need(account)}</td>
+                <td><AccountScore value={composite(account)} /></td>
+                <td>{display(fit(account))}</td>
+                <td>{display(intent(account))}</td>
+                <td>{display(coverage(account))}{coverage(account) !== null && '%'}</td>
+                <td><AccountLane account={account} /></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <ul className="am-mobile-accounts">{visible.map(account => <li key={account.id}>
+            <div className="am-mobile-top">
+              <div><button type="button" className="am-account-link" onClick={() => onSelectAccount(account)}>
+                {accountName(account)}<ArrowUpRight size={13} aria-hidden="true" />
+              </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></div>
+              <div className="am-mobile-score"><span>Composite</span><AccountScore value={composite(account)} /></div>
+            </div>
+            <div className="am-mobile-need"><span>{need(account)}</span><AccountLane account={account} /></div>
+            <dl>
+              <div><dt>Fit</dt><dd>{display(fit(account))}</dd></div>
+              <div><dt>Intent</dt><dd>{display(intent(account))}</dd></div>
+              <div><dt>Coverage</dt><dd>{display(coverage(account))}{coverage(account) !== null && '%'}</dd></div>
+            </dl>
+          </li>)}</ul>
+          <footer className="am-table-footer">
+            <span>Showing 1–{visible.length} of {shown.length.toLocaleString()}</span>
+            {shown.length > limit && <button type="button" className="dm-button" onClick={() => setLimit(value => value + PAGE_SIZE)}>Show {Math.min(PAGE_SIZE, shown.length - limit)} more</button>}
+          </footer>
+        </> : <div className="am-empty">
+          <h3>No accounts match these filters</h3><p>Try another search or return to the full list.</p>
+          <button type="button" className="dm-button" onClick={reset}>Show all accounts</button>
+        </div>}
       </section>
     </>}
   </div>;

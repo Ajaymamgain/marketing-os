@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { ArrowRight, RefreshCw, Sparkles, Database, ShieldCheck, Activity, CheckCircle2, Send, Plus, Trash2, ChevronDown, ChevronUp, Layers, X } from 'lucide-react';
+import { ArrowRight, RefreshCw, Sparkles, Database, ShieldCheck, Activity, CheckCircle2, Send, Plus, Trash2, ChevronDown, ChevronUp, Layers, Search, X } from 'lucide-react';
 import { AccountDemandUnit, ActiveNavTab, CustomPlaybook } from '../types';
 import { JevDecisionCard } from '../components/JevDecisionCard';
 import { PlaybookSkillPanel, PlaybookRunHistory } from './PlaybookSkillPanel';
@@ -24,6 +24,23 @@ import {
 
 interface Props { accounts: AccountDemandUnit[]; loading?: boolean; onNavigateTab?: (tab: ActiveNavTab) => void }
 
+type PlaybookSurface = 'library' | 'preview' | 'setup';
+
+type ManagedPlaybook = {
+  id: string;
+  name: string;
+  description: string;
+  is_active: boolean;
+  enabled_mappings: number;
+  is_custom?: boolean;
+};
+
+const surfaces: Array<{ id: PlaybookSurface; label: string }> = [
+  { id: 'library', label: 'Library' },
+  { id: 'preview', label: 'Account preview' },
+  { id: 'setup', label: 'Marketo setup' },
+];
+
 export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = false, onNavigateTab }) => {
   const [selectedKey, setSelectedKey] = useState(() => sessionStorage.getItem('dm-playbook-demand-unit') || accounts[0]?.id || '');
   const [accountQuery, setAccountQuery] = useState('');
@@ -36,7 +53,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
   const [busy, setBusy] = useState<'lists' | 'apply' | 'config' | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
-  const [showAllRecipes, setShowAllRecipes] = useState(false);
+  const [surface, setSurface] = useState<PlaybookSurface>('library');
+  const surfaceNav = useRef<HTMLElement>(null);
+  const [managed, setManaged] = useState<ManagedPlaybook[] | null>(null);
+  const [managedError, setManagedError] = useState('');
+  const [libraryQuery, setLibraryQuery] = useState('');
   const [customBusy, setCustomBusy] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canEdit = role === 'owner';
@@ -59,9 +80,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
   const [expandedCustomId, setExpandedCustomId] = useState<string | null>(null);
 
   // Custom playbook modal form state
-  const [formName, setFormName] = useState('Executive Surge Acceleration');
-  const [formDescription, setFormDescription] = useState('Immediate executive alignment when an automated evaluation supports stage progression.');
-  const [formAction, setFormAction] = useState('Review account with executive sponsor and prioritize follow-up');
+  const [formName, setFormName] = useState('');
+  const [formDescription, setFormDescription] = useState('');
+  const [formAction, setFormAction] = useState('');
   const [formLane, setFormLane] = useState('SALES_LANE');
   const [formSlaHours, setFormSlaHours] = useState(4);
   const [formNoulQuestion, setFormNoulQuestion] = useState('progress');
@@ -71,6 +92,29 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
   const [formMinIntent, setFormMinIntent] = useState(50);
   const [isSavingCustom, setIsSavingCustom] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
+  useEffect(() => {
+    surfaceNav.current?.scrollIntoView({ block: 'nearest' });
+  }, [surface]);
+
+  useEffect(() => {
+    if (surface !== 'library') return;
+    const controller = new AbortController();
+    fetch('/v1/playbooks', { credentials: 'include', signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('The playbook library could not load.');
+        const rows: ManagedPlaybook[] = await response.json();
+        if (!Array.isArray(rows)) throw new Error('The playbook library returned an invalid response.');
+        if (!controller.signal.aborted) {
+          setManaged(rows.filter((row) => !row.is_custom));
+          setManagedError('');
+        }
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setManagedError(cause instanceof Error ? cause.message : 'The playbook library could not load.');
+      });
+    return () => controller.abort();
+  }, [surface, refreshVersion]);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (!busy && document.visibilityState === 'visible') setRefreshVersion((value) => value + 1);
@@ -149,7 +193,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
       await toggleCustomPlaybook(id);
       loadCustomPlaybooks();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Toggle failed');
+      setCustomLoadError(err instanceof Error ? err.message : 'Could not change playbook status');
     } finally { setCustomBusy(null); }
   };
 
@@ -160,7 +204,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
       await deleteCustomPlaybook(id);
       loadCustomPlaybooks();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+      setCustomLoadError(err instanceof Error ? err.message : 'Could not delete the playbook');
     } finally { setCustomBusy(null); }
   };
 
@@ -184,8 +228,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
         is_active: true,
       });
       setIsModalOpen(false);
+      setSurface('library');
       loadCustomPlaybooks();
-      setResult(`Playbook "${formName}" saved. User-created playbooks preview eligible accounts from stored decisions (${formNoulOperator} ${formNoulThreshold.toFixed(2)}) and do not dispatch campaigns. Marketo delivery is a separate capability for managed playbooks using an approved skill and dedicated list.`);
+      setResult(`Playbook “${formName.trim()}” saved.`);
+      setFormName('');
+      setFormDescription('');
+      setFormAction('');
     } catch (err) {
       setCustomError(err instanceof Error ? err.message : 'Failed to create playbook');
     } finally {
@@ -255,7 +303,6 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
   const delivery = !plan ? 'Checking delivery' : plan.mode !== 'local' ? 'Dry run · no provider writes' : !config?.enabled ? 'Delivery paused' : plan.blockers.length ? 'Mapping enabled · blocked' : 'Ready for delivery';
   const decisionCurrent = plan?.recommendation.jev_applied && plan.recommendation.decision_current;
   const recipes = plan?.playbook_library || [];
-  const displayedRecipes = showAllRecipes ? recipes : recipes.filter((recipe) => recipe.selected || ['EVENT_FOLLOW_UP', 'CONTENT_NURTURE', 'PRICING_FOLLOW_UP'].includes(recipe.code));
   const selectedPlayName = playCode === '*'
     ? 'General marketing audience (all eligible plays)'
     : recipes.find((recipe) => recipe.code === playCode)?.name || playCode.replaceAll('_', ' ');
@@ -287,29 +334,103 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
         ]
       : filteredAccounts;
 
-  return <div className="dm-playbooks">
-    <div className="dm-page-head">
-      <div><h1>Playbooks</h1><p>Review the next action, connect its destination, and track what the provider confirms.</p></div>
-      <div className="dm-playbook-actions">
-        <button className="dm-button dm-button-primary" disabled={!canEdit} onClick={() => setIsModalOpen(true)}>
-          <Plus size={16}/> Create playbook
-        </button>
-        <button type="button" className="dm-button dm-button-secondary" disabled={!plan}
-          onClick={() => document.getElementById('dm-automation-setup')?.scrollIntoView({block:'start'})}>Map a destination</button>
-        <a href="#decisions" className="dm-button dm-button-secondary" onClick={(e) => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('DECISION_OPS'); } }}>Decision Inbox</a>
-        <a href="#operations-desk" className="dm-button dm-button-secondary" onClick={(e) => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('OPERATIONS_DESK'); } }}>Operations Desk</a>
-        <button type="button" className="dm-button dm-button-secondary" disabled={!plan}
-          onClick={() => document.getElementById('playbook-runs')?.scrollIntoView({block:'start'})}>Run history <ArrowRight size={16}/></button>
+  const libraryTerm = libraryQuery.trim().toLowerCase();
+  const visibleManaged = managed?.filter((playbook) => [playbook.name, playbook.description]
+    .some((value) => (value || '').toLowerCase().includes(libraryTerm)));
+
+  function previewPlaybook(code: string) {
+    if (playCode !== code) {
+      setPlayCode(code);
+      setConfig(null);
+      setListId('');
+      setPlan(null);
+    }
+    setSurface('preview');
+  }
+
+  return <div className="dm-playbooks pb-workspace">
+    <header className="dm-page-head pb-workspace-heading">
+      <div>
+        <h1>Playbooks</h1>
+        <p>Review strategies, preview eligibility, and configure Marketo delivery.</p>
       </div>
-    </div>
-    {!canEdit && <div className="dm-notice" role="status"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-[#64748b]"/><p>Workspace owner permission is required to create playbooks, approve Marketo skills and tools, save destination mappings, enable automatic delivery, or apply updates.</p></div>}
-    <div className="dm-status-strip">
-      <span className={plan?.mode === 'local' && plan.can_apply ? 'text-[#15803d]' : 'text-[#b45309]'}>{delivery}</span>
-      <span>{activationCapabilityLabel} · Refreshes every 15 seconds{checkedAt ? ` · Checked ${checkedAt}` : ''}</span>
-    </div>
+      {canEdit && <button type="button" className="dm-button dm-button-primary pb-create" onClick={() => setIsModalOpen(true)}>
+        <Plus size={18} aria-hidden="true" /> Create playbook
+      </button>}
+    </header>
+
+    <nav ref={surfaceNav} className="pb-workspace-nav" aria-label="Playbook workspace">
+      {surfaces.map((item) => <button type="button" key={item.id} aria-current={surface === item.id ? 'page' : undefined}
+        onClick={() => setSurface(item.id)}>{item.label}</button>)}
+    </nav>
+    {!canEdit && <p className="pb-access-note">A workspace owner can edit playbooks and approve delivery tools.</p>}
+
+    {surface !== 'library' && error && <div role="alert" className="dm-notice dm-notice-warning">{error}</div>}
+    {result && <div role="status" className="dm-notice">{result}</div>}
+
+    {surface === 'library' && <>
+      <section className="dm-panel pb-catalog" aria-labelledby="pb-managed-title">
+        <div className="pb-catalog-head">
+          <div>
+            <h2 id="pb-managed-title">Managed playbooks</h2>
+            {managed && <p>{managed.length.toLocaleString()} strategies{libraryTerm && visibleManaged ? ` · ${visibleManaged.length} matching` : ''}</p>}
+          </div>
+          <div className="pb-catalog-tools">
+            <label className="pb-search"><Search size={17} aria-hidden="true" />
+              <span className="sr-only">Search managed playbooks</span>
+              <input type="search" placeholder="Search playbooks" value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} />
+            </label>
+            {customPlaybooks.length > 0 && <button type="button" className="pb-link"
+              onClick={() => document.getElementById('custom-playbooks-heading')?.focus()}>Custom playbooks</button>}
+          </div>
+        </div>
+        {managedError && <div className="pb-empty" role="alert">{managedError} <button type="button" className="dm-button"
+          onClick={() => setRefreshVersion(value => value + 1)}>Retry</button></div>}
+        {!managed && !managedError && <p className="pb-empty" role="status">Loading playbooks…</p>}
+        {visibleManaged?.length === 0 && <p className="pb-empty">{libraryTerm ? 'No managed playbooks match this search.' : 'No managed playbooks are available.'}</p>}
+        {visibleManaged && visibleManaged.length > 0 && <>
+          <div className="pb-catalog-labels" aria-hidden="true"><span>Strategy</span><span>Workspace status</span><span>Delivery mappings</span><span /></div>
+          <ul className="pb-catalog-list">
+            {visibleManaged.map((playbook) => <li className="pb-catalog-row" key={playbook.id}>
+              <div className="pb-strategy"><h3>{playbook.name}</h3><p>{playbook.description}</p></div>
+              <span className={playbook.is_active ? 'pb-rule-status pb-rule-enabled' : 'pb-rule-status'}>{playbook.is_active ? 'Enabled' : 'Paused'}</span>
+              <span className="pb-mappings">{playbook.enabled_mappings > 0 ? `${playbook.enabled_mappings} enabled` : 'No enabled mapping'}</span>
+              <button type="button" className="pb-link" aria-label={`Preview ${playbook.name}`} onClick={() => previewPlaybook(playbook.id)}>
+                Preview <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </li>)}
+          </ul>
+        </>}
+      </section>
+      <section className="dm-panel pb-custom" id="custom-playbooks" aria-labelledby="custom-playbooks-heading">
+        <div className="pb-catalog-head">
+          <div><h2 id="custom-playbooks-heading" tabIndex={-1}>Custom playbooks</h2><p>Preview eligible accounts from stored decisions.</p></div>
+          <span className="pb-rule-status">Eligibility only</span>
+        </div>
+        {customLoadError && <p role="alert" className="dm-notice dm-notice-warning">{customLoadError} <button className="dm-button dm-button-secondary" onClick={loadCustomPlaybooks}>Retry playbooks</button></p>}
+        {!customLoadError && !customPlaybooks.length && (
+          <p className="pb-empty">No custom playbooks yet.</p>
+        )}
+        <div className="pb-custom-list">{customPlaybooks.map((cpb) => <article key={cpb.id} className="dm-recipe dm-custom-rule">
+          <div className="dm-section-heading"><span className="dm-badge">{cpb.is_active ? 'Enabled rule' : 'Paused rule'}</span><span className="dm-badge">Plan &amp; preview · {friendly(cpb.lane)}</span></div>
+          <h3>{cpb.name}</h3><p>{cpb.description}</p>
+          <dl className="dm-rule-facts"><div><dt>Progress probability</dt><dd>{cpb.noul_operator} {Math.round(cpb.noul_threshold * 100)}%</dd></div><div><dt>Minimum fit / intent</dt><dd>{cpb.min_fit} / {cpb.min_intent}</dd></div><div><dt>Action note</dt><dd>{cpb.action}</dd></div></dl>
+          <div className="dm-playbook-actions"><button className="dm-button dm-button-secondary" aria-expanded={expandedCustomId === cpb.id} onClick={() => setExpandedCustomId(expandedCustomId === cpb.id ? null : cpb.id)}>{expandedCustomId === cpb.id ? <ChevronUp size={15}/> : <ChevronDown size={15}/>} {cpb.matched_units_count ?? 0} qualifying demand units</button>
+          <button className="dm-button dm-button-secondary" disabled={!canEdit || customBusy !== null} onClick={() => handleToggleCustom(cpb.id)}>{cpb.is_active ? 'Pause' : 'Enable'}</button><button className="dm-button dm-button-secondary" disabled={!canEdit || customBusy !== null} onClick={() => handleDeleteCustom(cpb.id)} aria-label={`Delete rule ${cpb.name}`}><Trash2 size={15}/></button></div>
+          {expandedCustomId === cpb.id && <div className="dm-match-list">{cpb.matched_units?.length ? cpb.matched_units.map((m) => <div key={m.demand_unit_key}><strong>{m.account_domain}</strong><span>{friendly(m.need_key)} · {Math.round(m.noul_score * 100)}% progress · score {m.composite_score}</span></div>) : <p>No demand units meet this rule with a current, supported Decision evaluation.</p>}</div>}
+        </article>)}</div>
+      </section>
+
+    </>}
+
+    {surface === 'preview' && <>
+      <div className="pb-preview-header">
+        <div><h2>Account preview</h2><p>{selectedPlayName}</p></div>
+        <button type="button" className="dm-button" onClick={() => setSurface('setup')}>Marketo setup <ArrowRight size={15} aria-hidden="true" /></button>
+      </div>
     <section className="dm-panel dm-selector">
       <label className="max-w-[260px]">
-        Filter demand units
+        Search demand units
         <input
           type="search"
           className="pb-list-input"
@@ -319,7 +440,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
         />
       </label>
       <label>
-        Account &amp; demand need ({filteredAccounts.length} of {accounts.length})
+        Account and need ({filteredAccounts.length} of {accounts.length})
         <select value={selectedKey} onChange={(event) => { setSelectedKey(event.target.value); setPlan(null); setConfig(null); setListId(''); setResult(null); setLatestRun(null); }}>
           <option value="">Select a demand unit</option>
           {selectorAccounts.map((account) => (
@@ -331,10 +452,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
       </label>
       <button className="dm-button dm-button-secondary" disabled={busy !== null || previewLoading || configLoading} onClick={() => setRefreshVersion((value) => value + 1)}><RefreshCw size={16} className={previewLoading ? 'animate-spin' : ''}/> Refresh</button>
     </section>
-    {error && <div role="alert" className="dm-notice dm-notice-warning">{error}</div>}
-    {result && <div role="status" className="dm-notice">{result}</div>}
-    {!plan && selectedKey && !error && <div className="dm-panel dm-loading" role="status">Reading the stored decision and its evidence…</div>}
-    {plan && <>
+      {!selectedKey && !loading && <section className="dm-panel pb-empty">
+        <p>No demand unit selected.</p>
+        <button type="button" className="dm-button" onClick={() => setSurface('library')}>Return to library</button>
+      </section>}
+      {!plan && (selectedKey || loading) && !error && <div className="dm-panel dm-loading" role="status">Reading account evidence…</div>}
+      {plan && <>
       <div className="dm-playbook-grid">
         <section className="dm-panel dm-decision">
           <div className="dm-section-heading"><h2>Next best action</h2><span className="dm-badge">{decisionCurrent ? 'Decision + policy gates' : 'Historical recommendation'}</span></div>
@@ -382,317 +505,458 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
           {!trace?.recent_jobs.length && <p className="dm-empty">No delivery jobs recorded. A recommendation is not a delivery receipt.</p>}
         </section>
       </div>
-      <section className="dm-panel">
-        <div className="dm-section-heading">
-          <div>
-            <h2>Marketing operations playbooks</h2>
-            <p className="dm-muted">
-              Playbooks with a verified Marketo static-list write capability reconcile approved list
-              membership; unmapped, dry-run, sales, coverage, and customer plays remain plan and
-              preview only.
-            </p>
-          </div>
-          <span className="dm-badge">
-            {marketoWriteVerified ? 'Marketo static-list writes verified' : 'Plan & preview mode'}
-          </span>
-        </div>
-        <div className="dm-recipe-grid">{displayedRecipes.map((recipe) => {
-          const hasMappedList = Boolean(recipe.mapping.marketo_list_id);
-          const hasVerifiedWrite = marketoWriteVerified && hasMappedList;
-          const capabilityLabel = hasVerifiedWrite
-            ? `Verified write · List #${recipe.mapping.marketo_list_id}`
-            : hasMappedList
-              ? `Plan & preview · write blocked (List #${recipe.mapping.marketo_list_id})`
-              : 'Plan & preview only';
-          return <article key={recipe.code} className={recipe.selected ? 'dm-recipe dm-recipe-selected' : 'dm-recipe'}>
-            <div className="dm-section-heading">
-              <span className="dm-badge">{recipe.selected ? 'Selected by current decision' : 'Available strategy'}</span>
-              <span className={hasVerifiedWrite ? 'dm-badge dm-badge-ready' : 'dm-badge'}>{capabilityLabel}</span>
-            </div>
-            <h3>{recipe.name}</h3>
-            <p>{recipe.detail}</p>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#f1f5f9] pt-2.5 text-xs">
-              <span className="text-[#64748b]">
-                {recipe.mapping.enabled ? 'Automatic delivery on' : hasMappedList ? 'Mapping paused' : 'Not mapped to a static list'}
-              </span>
-              <button
-                type="button"
-                className="font-semibold text-[#1d4ed8] hover:underline"
-                onClick={() => {
-                  setPlayCode(recipe.code);
-                  setConfig(null);
-                  setListId('');
-                  document.getElementById('dm-automation-setup')?.scrollIntoView({behavior: 'smooth', block: 'start'});
-                }}
-              >
-                Open activation step →
-              </button>
-            </div>
-          </article>;
-        })}</div>
-        <div className="dm-playbook-actions dm-library-actions">
-          <button className="dm-button dm-button-secondary" aria-expanded={showAllRecipes} onClick={() => setShowAllRecipes(!showAllRecipes)}>{showAllRecipes ? 'Show key plays' : `View all ${recipes.length} strategies`}</button>
-          <button className="dm-button dm-button-secondary" onClick={() => {document.getElementById('dm-automation-setup')?.scrollIntoView({behavior:'smooth',block:'start'});}}>Go to Marketo static-list activation <ArrowRight size={15}/></button>
-        </div>
-      </section>
-
-      <section className="dm-panel" id="custom-playbooks" aria-labelledby="custom-playbooks-heading">
-        <div className="dm-section-heading">
-          <div>
-            <h2 id="custom-playbooks-heading">Custom playbooks &amp; eligibility rules</h2>
-            <p className="dm-muted">
-              User-created playbooks preview eligible accounts from stored decisions and do not
-              dispatch campaigns or write to external providers.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="dm-badge">Preview only · no campaign dispatch</span>
-            <button
-              type="button"
-              className="dm-button dm-button-primary"
-              disabled={!canEdit}
-              onClick={() => setIsModalOpen(true)}
-            >
-              <Plus size={15} /> Create playbook
-            </button>
-          </div>
-        </div>
-        <p className="dm-muted">Action notes record the intended follow-up only. Marketo delivery is a separate capability for managed playbooks using an approved skill and dedicated static list mapping below.</p>
-        {customLoadError && <p role="alert" className="dm-notice dm-notice-warning">{customLoadError} <button className="dm-button dm-button-secondary" onClick={loadCustomPlaybooks}>Retry playbooks</button></p>}
-        {!customLoadError && !customPlaybooks.length && (
-          <div className="dm-empty flex flex-wrap items-center justify-between gap-3">
-            <span>No user-created playbooks saved yet. Create a playbook to preview eligible accounts from stored decisions.</span>
-            {canEdit && (
-              <button type="button" className="dm-button dm-button-secondary" onClick={() => setIsModalOpen(true)}>
-                <Plus size={14} /> Create playbook
-              </button>
-            )}
-          </div>
-        )}
-        <div className="dm-recipe-grid">{customPlaybooks.map((cpb) => <article key={cpb.id} className="dm-recipe dm-custom-rule">
-          <div className="dm-section-heading"><span className="dm-badge">{cpb.is_active ? 'Enabled rule' : 'Paused rule'}</span><span className="dm-badge">Plan &amp; preview · {friendly(cpb.lane)}</span></div>
-          <h3>{cpb.name}</h3><p>{cpb.description}</p>
-          <dl className="dm-rule-facts"><div><dt>Progress probability</dt><dd>{cpb.noul_operator} {Math.round(cpb.noul_threshold * 100)}%</dd></div><div><dt>Minimum fit / intent</dt><dd>{cpb.min_fit} / {cpb.min_intent}</dd></div><div><dt>Action note</dt><dd>{cpb.action}</dd></div></dl>
-          <div className="dm-playbook-actions"><button className="dm-button dm-button-secondary" aria-expanded={expandedCustomId === cpb.id} onClick={() => setExpandedCustomId(expandedCustomId === cpb.id ? null : cpb.id)}>{expandedCustomId === cpb.id ? <ChevronUp size={15}/> : <ChevronDown size={15}/>} {cpb.matched_units_count ?? 0} qualifying demand units</button>
-          <button className="dm-button dm-button-secondary" disabled={!canEdit || customBusy !== null} onClick={() => handleToggleCustom(cpb.id)}>{cpb.is_active ? 'Pause' : 'Enable'}</button><button className="dm-button dm-button-secondary" disabled={!canEdit || customBusy !== null} onClick={() => handleDeleteCustom(cpb.id)} aria-label={`Delete rule ${cpb.name}`}><Trash2 size={15}/></button></div>
-          {expandedCustomId === cpb.id && <div className="dm-match-list">{cpb.matched_units?.length ? cpb.matched_units.map((m) => <div key={m.demand_unit_key}><strong>{m.account_domain}</strong><span>{friendly(m.need_key)} · {Math.round(m.noul_score * 100)}% progress · score {m.composite_score}</span></div>) : <p>No demand units meet this rule with a current, supported Decision evaluation.</p>}</div>}
-        </article>)}</div>
-      </section>
-
-      <details className="dm-panel dm-setup"><summary>How Marketo runs the play <span>Lists, filters, and campaign flows</span></summary>
-        <div className="dm-recipe-grid">
-          <article className="dm-recipe"><h3>1. Static list · who enters</h3><p>Dual Motion adds eligible, consented contacts to the auto-managed list. Event, content, and pricing plays also require matching activity for that person. It removes them when consent, segment eligibility, or the chosen play changes. A list update itself does not send an email.</p></article>
-          <article className="dm-recipe"><h3>2. Smart List · who qualifies</h3><p>Marketo evaluates filters such as Member of List, lifecycle status, and consent. Membership is computed from those rules; there is no direct add-to-Smart-List action.</p></article>
-          <article className="dm-recipe"><h3>3. Smart Campaign · what happens</h3><p>Configure and activate an approved campaign in Marketo using Added to List or a scheduled Member of List filter. Its flow can send nurture, update program status, or alert an owner. Set qualification rules to prevent repeated sends.</p></article>
-        </div><p className="dm-footnote">Program membership is separate from list membership. Campaign flows and Smart List rules must be configured in Marketo. Direct campaign execution and program enrollment are not implied by the list worker.</p>
-      </details>
-
-      {/* Unified Marketo Static-List Activation Workflow (Skill + Mapped List + Evidence + Blockers + Latest Readback) */}
-      <section id="dm-automation-setup" className="dm-panel dm-setup space-y-5" aria-labelledby="pb-marketo-activation-title">
-        <div className="dm-section-heading">
-          <div>
-            <h2 id="pb-marketo-activation-title">Marketo static-list activation</h2>
-            <p className="dm-muted">
-              Verify the Adobe MCP skill and tools, map the selected play’s dedicated static list,
-              inspect available evidence and blocked reasons, and confirm provider readback in one
-              workflow.
-            </p>
-          </div>
-          <span className={marketoWriteVerified && mappingSaved ? 'dm-badge dm-badge-ready' : 'dm-badge'}>
-            {activationCapabilityLabel}
-          </span>
-        </div>
-
-        {/* Step A: Executing skill & verified Adobe MCP connection */}
-        <PlaybookSkillPanel
-          embedded
-          refreshKey={refreshVersion}
-          onApproved={() => setRefreshVersion(value => value + 1)}
-          onNavigateTab={onNavigateTab}
-        />
-
-        {/* Step B: Selected play & mapped static list */}
-        <div className="dm-playbook-grid">
-          <div className="dm-selector m-0 flex-col items-stretch">
-            <label className="w-full">Playbook scope
-              <select value={playCode} disabled={busy !== null} onChange={(event) => { setPlayCode(event.target.value); setConfig(null); setListId(''); }}>
-                <option value="*">General marketing audience (all eligible plays)</option>
-                {plan.playbook_library?.map((recipe) => (
-                  <option key={recipe.code} value={recipe.code}>
-                    {recipe.name} ({recipe.mapping.enabled ? 'Active' : recipe.mapping.marketo_list_id ? 'Paused' : 'Unmapped'})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="dm-footnote mt-1">
-              Selected play: <strong>{selectedPlayName}</strong> · Need: <strong>{plan.need_key.replace('_', ' ')}</strong> · Stage: <strong>{plan.stage}</strong>
-            </p>
-          </div>
-          <div className="dm-selector m-0 flex-col items-stretch">
-            <label>Marketo static list ID
-              <input className="pb-list-input" inputMode="numeric" list="pb-list-options" placeholder="e.g. 1001"
-                value={listId} disabled={!canEdit || busy !== null || configLoading || Boolean(config?.marketo_list_id)}
-                onChange={event => {setListId(event.target.value); setResult(null);}}/>
-              <datalist id="pb-list-options">{lists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}</datalist>
-            </label>
-            <p className="dm-footnote mt-1">
-              Mapped list: <strong>{currentListId ? `#${currentListId}` : 'None mapped'}</strong> · Pending action: <strong className="capitalize">{plan.action}</strong>
-            </p>
-          </div>
-        </div>
-
-        {/* Step C: Available evidence & latest readback summary */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-lg border border-[#e2e8f0] bg-white p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#0f172a]">Available evidence</h3>
-              <span className="text-xs font-medium text-[#64748b]">
-                {trace?.sample_account ? 'Synthetic sample account' : `${trace?.signal_count ?? 0} recorded signals`}
-              </span>
-            </div>
-            <dl className="mt-3 grid grid-cols-3 gap-2 border-y border-[#f1f5f9] py-2.5 text-xs tabular-nums">
-              <div>
-                <dt className="text-[#64748b]">Known contacts</dt>
-                <dd className="mt-0.5 text-sm font-semibold text-[#0f172a]">{plan.candidate_contacts}</dd>
-              </div>
-              <div>
-                <dt className="text-[#64748b]">{plan.action === 'remove' ? 'Removal candidates' : 'Eligible contacts'}</dt>
-                <dd className="mt-0.5 text-sm font-semibold text-[#0f172a]">{plan.eligible_contacts}</dd>
-              </div>
-              <div>
-                <dt className="text-[#64748b]">Consent exclusions</dt>
-                <dd className="mt-0.5 text-sm font-semibold text-[#0f172a]">{plan.excluded_for_consent}</dd>
-              </div>
-            </dl>
-            {plan.evidence.length > 0 ? (
-              <ul className="mt-2.5 space-y-1 text-xs text-[#475569]">
-                {plan.evidence.slice(0, 4).map((item, idx) => (
-                  <li key={idx}>• {item}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2.5 text-xs text-[#64748b]">No scored evidence summary recorded for this play yet.</p>
-            )}
-          </div>
-
-          <div className="rounded-lg border border-[#e2e8f0] bg-white p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#0f172a]">Latest readback</h3>
-              <a href="#playbook-runs" className="text-xs font-semibold text-[#1d4ed8] hover:underline">
-                Full history ↓
-              </a>
-            </div>
-            {latestRun ? (
-              <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs tabular-nums">
-                <div>
-                  <dt className="text-[#64748b]">Recorded at</dt>
-                  <dd className="mt-0.5 font-medium text-[#0f172a]">{date(latestRun.completed_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[#64748b]">Destination &amp; transport</dt>
-                  <dd className="mt-0.5 font-medium text-[#0f172a]">
-                    List #{latestRun.marketo_list_id} · {latestRun.transport === 'mcp' ? `Adobe MCP (${latestRun.skill_digest?.slice(7, 19) || 'skill recorded'})` : 'Existing adapter'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[#64748b]">Provider status</dt>
-                  <dd className="mt-0.5 font-semibold capitalize text-[#0f172a]">
-                    {latestRun.status?.replaceAll('_', ' ') || 'Recorded'} ({latestRun.action})
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[#64748b]">Confirmed / Unverified</dt>
-                  <dd className="mt-0.5 font-medium text-[#0f172a]">
-                    {latestRun.applied_count} confirmed ({latestRun.added_count ?? '—'} added · {latestRun.removed_count ?? '—'} removed) · {Math.max(latestRun.requested_count - latestRun.applied_count, latestRun.skipped_count)} unverified
-                  </dd>
-                </div>
-              </dl>
-            ) : (
-              <p className="mt-3 text-xs leading-relaxed text-[#64748b]">
-                No provider readback recorded for this demand unit yet. A plan preview or
-                recommendation is not a confirmed Marketo write.
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Step D: Blocked reasons */}
-        {plan.blockers.length > 0 && (
-          <div role="status" className="dm-notice dm-notice-warning">
-            <strong>Blocked reasons ({plan.blockers.length})</strong>
-            <ul>
-              {plan.blockers.map((blocker) => (
-                <li key={blocker}>{blocker}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Step E: Owner-only activation controls */}
-        <div className="dm-actions flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] pt-4">
-          <div className="flex items-center gap-2 text-[13px] text-[#475569]">
-            <CheckCircle2 size={16} className={config?.enabled && !plan.blockers.length ? 'text-[#15803d]' : 'text-[#b45309]'} />
-            <span>Delivery status: <strong className={config?.enabled && !plan.blockers.length ? 'text-[#15803d]' : 'text-[#b45309]'}>{delivery}</strong></span>
-          </div>
-          <div className="pb-mapping-buttons">
-            {!mappingSaved && <button className="dm-button dm-button-primary" onClick={() => saveMapping(false)}
-              disabled={!canEdit || !validListId || !plan.delivery_connection_ready || busy !== null || configLoading}>Save list mapping</button>}
-            {config?.enabled ? (
-              <button className="dm-button dm-button-secondary" onClick={() => saveMapping(false)} disabled={!canEdit || busy !== null || configLoading}>Pause delivery</button>
-            ) : mappingSaved && plan.mode === 'local' && (
-              <button className="dm-button dm-button-primary" onClick={() => saveMapping(true)}
-                disabled={!canEdit || !plan.delivery_connection_ready || busy !== null || configLoading}>Enable automatic delivery</button>
-            )}
-            <button className="dm-button dm-button-secondary" onClick={apply} disabled={!canEdit || !mappingSaved || !plan.can_apply || busy !== null || previewLoading || configLoading}>
-              <Send size={13} className={busy === 'apply' ? 'animate-spin' : ''}/>
-              {busy === 'apply' ? 'Applying…' : `Apply ${plan.action} once`}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <PlaybookRunHistory demandUnitKey={selectedKey} refreshKey={refreshVersion} onLatestRun={setLatestRun} />
-      <details className="dm-panel dm-setup">
-        <summary>Provider destinations <span>Verified write vs plan &amp; preview availability</span></summary>
-        <div className="dm-provider-list">{plan.providers.map((provider) => {
-          const capLabel = provider.status === 'ready'
-            ? 'Verified write capability'
-            : provider.status === 'blocked'
-              ? 'Write blocked'
-              : 'Plan & preview only';
-          return <div key={provider.id}>
-            <div><strong>{provider.name}</strong><p>{provider.detail}</p></div>
-            <span className={provider.status === 'ready' ? 'dm-badge dm-badge-ready' : 'dm-badge'}>{capLabel}</span>
-          </div>;
-        })}</div>
-      </details>
+      </>}
     </>}
-    {!plan && (
-      <PlaybookSkillPanel
-        refreshKey={refreshVersion}
-        onApproved={() => setRefreshVersion(value => value + 1)}
-        onNavigateTab={onNavigateTab}
-      />
-    )}
-    <details className="dm-panel dm-setup"><summary>Browse Marketo assets <span>{assets ? `${assets.counts.programs} programs · ${assets.counts.smart_campaigns} campaigns · ${assets.counts.smart_lists} smart lists` : assetError ? 'Catalog unavailable' : 'Loading catalog…'}</span></summary>{assetError ? <p role="alert" className="dm-muted">{assetError}</p> : <MarketoAssetCatalog assets={assets} query={assetQuery} onQuery={setAssetQuery}/>}</details>
-    {!selectedKey && <div className="dm-panel dm-empty">Select a demand unit to inspect its evidence and Marketo static-list activation.</div>}
 
-    {isModalOpen && <dialog ref={dialogRef} className="dm-playbook-dialog" aria-labelledby="dm-rule-title" onCancel={() => setIsModalOpen(false)}>
+    {surface === 'setup' && (() => {
+      const jumpToSection = (id: string) => {
+        const target = document.getElementById(id);
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+
+      const step1Status = plan
+        ? marketoWriteVerified
+          ? 'Verified Adobe MCP'
+          : plan.delivery_connection_ready
+            ? 'Dry run · connection ready'
+            : 'Connection or approval needed'
+        : 'Review skill and connection';
+
+      const step2Status = !plan
+        ? accounts.length
+          ? 'Select a demand unit'
+          : 'Available after account import'
+        : mappingSaved
+          ? `List #${currentListId} · ${config?.enabled ? 'Automatic on' : 'Paused'}`
+          : 'No static list mapped';
+
+      const step3Status = latestRun
+        ? `${latestRun.applied_count} confirmed · ${date(latestRun.completed_at)}`
+        : 'No provider readbacks yet';
+
+      const primaryStep2Action: 'save' | 'enable' | 'apply' = !mappingSaved
+        ? 'save'
+        : !config?.enabled && plan?.mode === 'local'
+          ? 'enable'
+          : 'apply';
+
+      return <>
+        <div className="pb-preview-header pb-setup-top">
+          <div>
+            <h2>Marketo setup</h2>
+            <p>
+              {plan
+                ? `${selectedPlayName} · ${delivery}`
+                : 'Complete connection and skill approval first, then map a static list and review delivery readbacks.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="dm-button dm-button-secondary"
+            onClick={() => setSurface('preview')}
+          >
+            {selectedKey ? 'Account preview' : 'Choose account'}
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Compact 3-step sequence guide linking to the real sections below */}
+        <nav className="pb-setup-guide" aria-label="Marketo setup steps">
+          <ol className="pb-setup-guide-list">
+            <li>
+              <button type="button" className="pb-guide-item" onClick={() => jumpToSection('pb-step-connection')}>
+                <span className="pb-guide-num">01</span>
+                <span className="pb-guide-body">
+                  <strong>Connection &amp; skill</strong>
+                  <span className={plan && marketoWriteVerified ? 'pb-guide-status pb-guide-status-ready' : 'pb-guide-status'}>
+                    {step1Status}
+                  </span>
+                </span>
+                <ArrowRight size={14} className="pb-guide-arrow" aria-hidden="true" />
+              </button>
+            </li>
+            <li>
+              <button type="button" className="pb-guide-item" onClick={() => jumpToSection('dm-automation-setup')}>
+                <span className="pb-guide-num">02</span>
+                <span className="pb-guide-body">
+                  <strong>List mapping</strong>
+                  <span className={plan && mappingSaved && config?.enabled && !plan.blockers.length ? 'pb-guide-status pb-guide-status-ready' : 'pb-guide-status'}>
+                    {step2Status}
+                  </span>
+                </span>
+                <ArrowRight size={14} className="pb-guide-arrow" aria-hidden="true" />
+              </button>
+            </li>
+            <li>
+              <button type="button" className="pb-guide-item" onClick={() => jumpToSection('playbook-runs')}>
+                <span className="pb-guide-num">03</span>
+                <span className="pb-guide-body">
+                  <strong>Delivery history</strong>
+                  <span className="pb-guide-status">{step3Status}</span>
+                </span>
+                <ArrowRight size={14} className="pb-guide-arrow" aria-hidden="true" />
+              </button>
+            </li>
+          </ol>
+        </nav>
+
+        {/* Step 1: Connection and skill approval (always usable before account import) */}
+        <section id="pb-step-connection" className="dm-panel pb-setup-step" aria-labelledby="pb-step-1-title">
+          <div className="pb-step-header">
+            <div>
+              <p className="pb-step-kicker">Step 1 of 3</p>
+              <h2 id="pb-step-1-title">Connection and skill approval</h2>
+              <p className="pb-step-subtitle">
+                Verify the Adobe MCP server and approve the published static-list skill before enabling provider writes.
+              </p>
+            </div>
+            <span className={plan && marketoWriteVerified ? 'pb-step-state pb-step-state-ready' : 'pb-step-state'}>
+              {step1Status}
+            </span>
+          </div>
+
+          <PlaybookSkillPanel
+            embedded
+            refreshKey={refreshVersion}
+            onApproved={() => setRefreshVersion(value => value + 1)}
+            onNavigateTab={onNavigateTab}
+          />
+        </section>
+
+        {/* Step 2: Dedicated static-list mapping */}
+        <section id="dm-automation-setup" className="dm-panel pb-setup-step" aria-labelledby="pb-marketo-activation-title">
+          <div className="pb-step-header">
+            <div>
+              <p className="pb-step-kicker">Step 2 of 3</p>
+              <h2 id="pb-marketo-activation-title">Dedicated static-list mapping</h2>
+              <p className="pb-step-subtitle">
+                {plan
+                  ? 'Assign a dedicated Marketo static list to the selected play, review consent blockers, and control updates.'
+                  : 'Bind a managed play to a dedicated Marketo static list once demand units are available.'}
+              </p>
+            </div>
+            <span className={plan && marketoWriteVerified && mappingSaved ? 'pb-step-state pb-step-state-ready' : 'pb-step-state'}>
+              {plan ? activationCapabilityLabel : step2Status}
+            </span>
+          </div>
+
+          {!plan ? (
+            <div className="pb-step-preimport">
+              {!accounts.length && !loading ? (
+                <>
+                  <p>
+                    No demand units have been imported yet. You can complete Step 1 above and browse
+                    Marketo assets below now; import accounts to map a play and test eligibility.
+                  </p>
+                  {onNavigateTab ? (
+                    <button
+                      type="button"
+                      className="dm-button dm-button-primary"
+                      onClick={() => onNavigateTab('SIMULATOR')}
+                    >
+                      Open data imports <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <a href="#simulator" className="dm-button dm-button-primary">
+                      Open data imports <ArrowRight size={15} aria-hidden="true" />
+                    </a>
+                  )}
+                </>
+              ) : loading || (selectedKey && (configLoading || previewLoading)) ? (
+                <p role="status">Loading playbook mapping and account evidence…</p>
+              ) : (
+                <>
+                  <p>
+                    Choose a demand unit to select a playbook scope, inspect contact consent counts,
+                    and save a dedicated Marketo static list.
+                  </p>
+                  <button
+                    type="button"
+                    className="dm-button dm-button-primary"
+                    onClick={() => setSurface('preview')}
+                  >
+                    Open account preview <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="pb-step-body">
+              <div className="dm-playbook-grid">
+                <div className="dm-selector m-0 flex-col items-stretch">
+                  <label className="w-full">Playbook scope
+                    <select value={playCode} disabled={busy !== null} onChange={(event) => { setPlayCode(event.target.value); setConfig(null); setListId(''); }}>
+                      <option value="*">General marketing audience (all eligible plays)</option>
+                      {plan.playbook_library?.map((recipe) => (
+                        <option key={recipe.code} value={recipe.code}>
+                          {recipe.name} ({recipe.mapping.enabled ? 'Active' : recipe.mapping.marketo_list_id ? 'Paused' : 'Unmapped'})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="dm-footnote mt-1">
+                    Selected play: <strong>{selectedPlayName}</strong> · Need: <strong>{plan.need_key.replace('_', ' ')}</strong> · Stage: <strong>{plan.stage}</strong>
+                  </p>
+                </div>
+                <div className="dm-selector m-0 flex-col items-stretch">
+                  <label>Marketo static list ID
+                    <input className="pb-list-input" inputMode="numeric" list="pb-list-options" placeholder="e.g. 1001"
+                      value={listId} disabled={!canEdit || busy !== null || configLoading || Boolean(config?.marketo_list_id)}
+                      onChange={event => {setListId(event.target.value); setResult(null);}}/>
+                    <datalist id="pb-list-options">{lists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}</datalist>
+                  </label>
+                  <p className="dm-footnote mt-1">
+                    Mapped list: <strong>{currentListId ? `#${currentListId}` : 'None mapped'}</strong> · Pending action: <strong className="capitalize">{plan.action}</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="pb-setup-evidence-grid">
+                <div className="pb-setup-evidence-col">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3>Available evidence</h3>
+                    <span className="pb-meta-muted">
+                      {trace?.sample_account ? 'Synthetic sample account' : `${trace?.signal_count ?? 0} recorded signals`}
+                    </span>
+                  </div>
+                  <dl className="pb-contact-strip">
+                    <div>
+                      <dt>Known contacts</dt>
+                      <dd>{plan.candidate_contacts}</dd>
+                    </div>
+                    <div>
+                      <dt>{plan.action === 'remove' ? 'Removal candidates' : 'Eligible contacts'}</dt>
+                      <dd>{plan.eligible_contacts}</dd>
+                    </div>
+                    <div>
+                      <dt>Consent exclusions</dt>
+                      <dd>{plan.excluded_for_consent}</dd>
+                    </div>
+                  </dl>
+                  {plan.evidence.length > 0 ? (
+                    <ul className="pb-evidence-list">
+                      {plan.evidence.slice(0, 4).map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="pb-meta-muted">No scored evidence summary recorded for this play yet.</p>
+                  )}
+                </div>
+
+                <div className="pb-setup-evidence-col">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3>Latest readback</h3>
+                    <button
+                      type="button"
+                      className="pb-link pb-link-compact"
+                      onClick={() => jumpToSection('playbook-runs')}
+                    >
+                      Step 3 history <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  </div>
+                  {latestRun ? (
+                    <dl className="pb-readback-grid">
+                      <div>
+                        <dt>Recorded at</dt>
+                        <dd>{date(latestRun.completed_at)}</dd>
+                      </div>
+                      <div>
+                        <dt>Destination &amp; transport</dt>
+                        <dd>
+                          List #{latestRun.marketo_list_id} · {latestRun.transport === 'mcp' ? `Adobe MCP (${latestRun.skill_digest?.slice(7, 19) || 'skill recorded'})` : 'Existing adapter'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Provider status</dt>
+                        <dd className="capitalize">
+                          {latestRun.status?.replaceAll('_', ' ') || 'Recorded'} ({latestRun.action})
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Confirmed / Unverified</dt>
+                        <dd>
+                          {latestRun.applied_count} confirmed ({latestRun.added_count ?? '—'} added · {latestRun.removed_count ?? '—'} removed) · {Math.max(latestRun.requested_count - latestRun.applied_count, latestRun.skipped_count)} unverified
+                        </dd>
+                      </div>
+                    </dl>
+                  ) : (
+                    <p className="pb-meta-muted">
+                      No provider readback recorded for this demand unit yet. A plan preview or
+                      recommendation is not a confirmed Marketo write.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {plan.blockers.length > 0 && (
+                <div role="status" className="dm-notice dm-notice-warning">
+                  <strong>Blocked reasons ({plan.blockers.length})</strong>
+                  <ul>
+                    {plan.blockers.map((blocker) => (
+                      <li key={blocker}>{blocker}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="pb-step-actions">
+                <div className="pb-delivery-readout">
+                  <CheckCircle2
+                    size={16}
+                    aria-hidden="true"
+                    className={config?.enabled && !plan.blockers.length ? 'text-[#15803d]' : 'text-[#b45309]'}
+                  />
+                  <span>
+                    Delivery status:{' '}
+                    <strong className={config?.enabled && !plan.blockers.length ? 'text-[#15803d]' : 'text-[#b45309]'}>
+                      {delivery}
+                    </strong>
+                  </span>
+                </div>
+                <div className="pb-mapping-buttons">
+                  {config?.enabled && (
+                    <button
+                      type="button"
+                      className="dm-button dm-button-secondary"
+                      onClick={() => saveMapping(false)}
+                      disabled={!canEdit || busy !== null || configLoading}
+                    >
+                      Pause delivery
+                    </button>
+                  )}
+                  {!mappingSaved && (
+                    <button
+                      type="button"
+                      className="dm-button dm-button-primary"
+                      onClick={() => saveMapping(false)}
+                      disabled={!canEdit || !validListId || !plan.delivery_connection_ready || busy !== null || configLoading}
+                    >
+                      Save list mapping
+                    </button>
+                  )}
+                  {!config?.enabled && mappingSaved && plan.mode === 'local' && (
+                    <button
+                      type="button"
+                      className="dm-button dm-button-primary"
+                      onClick={() => saveMapping(true)}
+                      disabled={!canEdit || !plan.delivery_connection_ready || busy !== null || configLoading}
+                    >
+                      Enable automatic delivery
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={primaryStep2Action === 'apply' && plan.can_apply ? 'dm-button dm-button-primary' : 'dm-button dm-button-secondary'}
+                    onClick={apply}
+                    disabled={!canEdit || !mappingSaved || !plan.can_apply || busy !== null || previewLoading || configLoading}
+                  >
+                    <Send size={13} aria-hidden="true" className={busy === 'apply' ? 'animate-spin' : ''} />
+                    {busy === 'apply' ? 'Applying…' : `Apply ${plan.action} once`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Step 3: Delivery history and provider readbacks */}
+        <div className="dm-panel pb-setup-history-wrap">
+          <div className="pb-step-history-bar">
+            <p className="pb-step-kicker">Step 3 of 3</p>
+            <span className="pb-step-state">{step3Status}</span>
+          </div>
+          <PlaybookRunHistory demandUnitKey={selectedKey} refreshKey={refreshVersion} onLatestRun={setLatestRun} />
+        </div>
+
+        {/* Supporting reference & Marketo catalog (collapsed so the 3-step setup stays scannable) */}
+        <div className="pb-setup-reference" aria-label="Supporting Marketo reference">
+          <details className="dm-panel dm-setup">
+            <summary>
+              Browse Marketo assets{' '}
+              <span>
+                {assets
+                  ? `${assets.counts.programs} programs · ${assets.counts.smart_campaigns} campaigns · ${assets.counts.smart_lists} smart lists`
+                  : assetError
+                    ? 'Catalog unavailable'
+                    : 'Loading catalog…'}
+              </span>
+            </summary>
+            {assetError ? (
+              <p role="alert" className="dm-muted">{assetError}</p>
+            ) : (
+              <MarketoAssetCatalog assets={assets} query={assetQuery} onQuery={setAssetQuery} />
+            )}
+          </details>
+
+          {plan && (
+            <details className="dm-panel dm-setup">
+              <summary>
+                Provider destinations <span>Verified write vs plan &amp; preview availability</span>
+              </summary>
+              <div className="dm-provider-list">
+                {plan.providers.map((provider) => {
+                  const capLabel = provider.status === 'ready'
+                    ? 'Verified write capability'
+                    : provider.status === 'blocked'
+                      ? 'Write blocked'
+                      : 'Plan & preview only';
+                  return (
+                    <div key={provider.id}>
+                      <div>
+                        <strong>{provider.name}</strong>
+                        <p>{provider.detail}</p>
+                      </div>
+                      <span className={provider.status === 'ready' ? 'dm-badge dm-badge-ready' : 'dm-badge'}>
+                        {capLabel}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
+          )}
+
+          <details className="dm-panel dm-setup">
+            <summary>
+              How Marketo runs the play <span>Lists, filters, and campaign flows</span>
+            </summary>
+            <div className="dm-recipe-grid">
+              <article className="dm-recipe">
+                <h3>1. Static list · who enters</h3>
+                <p>Dual Motion adds eligible, consented contacts to the auto-managed list. Event, content, and pricing plays also require matching activity for that person. It removes them when consent, segment eligibility, or the chosen play changes. A list update itself does not send an email.</p>
+              </article>
+              <article className="dm-recipe">
+                <h3>2. Smart List · who qualifies</h3>
+                <p>Marketo evaluates filters such as Member of List, lifecycle status, and consent. Membership is computed from those rules; there is no direct add-to-Smart-List action.</p>
+              </article>
+              <article className="dm-recipe">
+                <h3>3. Smart Campaign · what happens</h3>
+                <p>Configure and activate an approved campaign in Marketo using Added to List or a scheduled Member of List filter. Its flow can send nurture, update program status, or alert an owner. Set qualification rules to prevent repeated sends.</p>
+              </article>
+            </div>
+            <p className="dm-footnote">Program membership is separate from list membership. Campaign flows and Smart List rules must be configured in Marketo. Direct campaign execution and program enrollment are not implied by the list worker.</p>
+          </details>
+        </div>
+      </>;
+    })()}
+
+    {isModalOpen && <dialog ref={dialogRef} className="dm-playbook-dialog pb-create-dialog" aria-labelledby="dm-rule-title" onCancel={() => setIsModalOpen(false)}>
       <div className="dm-section-heading"><div><h2 id="dm-rule-title">Create playbook</h2></div><button type="button" className="dm-button dm-button-secondary" aria-label="Close create playbook" onClick={() => setIsModalOpen(false)}><X size={18}/></button></div>
-      <p className="dm-muted">User-created playbooks preview eligible accounts from stored decisions and never dispatch campaigns. Marketo delivery is a separate capability for managed playbooks using an approved skill and dedicated list.</p>
+      <p className="dm-muted">Define who qualifies and preview the result against stored decisions.</p>
       <form onSubmit={handleCreateCustom} className="dm-rule-form">
         {customError && <p role="alert" className="dm-notice dm-notice-warning">{customError}</p>}
-        <label>Playbook name<input required autoFocus maxLength={200} value={formName} onChange={(e) => setFormName(e.target.value)}/></label>
-        <label>Purpose<textarea rows={2} value={formDescription} onChange={(e) => setFormDescription(e.target.value)}/></label>
+        <label>Playbook name<input required autoFocus maxLength={200} placeholder="e.g. Webinar follow-up" value={formName} onChange={(e) => setFormName(e.target.value)}/></label>
+        <label>Purpose<textarea rows={2} placeholder="When should this playbook apply?" value={formDescription} onChange={(e) => setFormDescription(e.target.value)}/></label>
         <div className="dm-rule-columns"><label>Operating lane<select value={formLane} onChange={(e) => setFormLane(e.target.value)}><option value="SALES_LANE">Sales follow-up</option><option value="MARKETING_LANE">Marketing nurture</option><option value="HOLD">Hold</option></select></label><label>Response target<select value={formSlaHours} onChange={(e) => setFormSlaHours(Number(e.target.value))}>{[4,12,24,48].map((hours) => <option key={hours} value={hours}>{hours} hours</option>)}</select></label></div>
-        <label>Action note<input required value={formAction} onChange={(e) => setFormAction(e.target.value)}/><small>Records the planned follow-up note only; user-created playbooks do not dispatch campaigns or write to Marketo.</small></label>
-        <fieldset><legend><Layers size={16}/> Entry criteria</legend><p className="dm-muted">Current automated evaluation, matching lane, and coverage above zero are always required. Missing or expired judgments never qualify.</p>
+        <label>Action note<input required placeholder="e.g. Ask the account owner to review recent activity" value={formAction} onChange={(e) => setFormAction(e.target.value)}/><small>Record the follow-up you want the team to take.</small></label>
+        <fieldset><legend><Layers size={16}/> Entry criteria</legend><p className="dm-muted">Eligibility requires a current evaluation, a matching lane, and coverage above zero.</p>
           <div className="dm-rule-columns"><label>Progression estimate<select value={formNoulQuestion} onChange={(e) => setFormNoulQuestion(e.target.value)}><option value="progress">Stage progression probability</option></select></label><label>Condition<select value={formNoulOperator} onChange={(e) => setFormNoulOperator(e.target.value)}><option value=">=">At least</option><option value="<=">At most</option></select></label></div>
           <label>Progress threshold <strong>{Math.round(formNoulThreshold * 100)}%</strong><input type="range" min={0} max={1} step={0.05} value={formNoulThreshold} onChange={(e) => setFormNoulThreshold(Number(e.target.value))}/></label>
           <div className="dm-rule-columns"><label>Minimum fit <strong>{formMinFit} / 100</strong><input type="range" min={0} max={100} step={5} value={formMinFit} onChange={(e) => setFormMinFit(Number(e.target.value))}/></label><label>Minimum intent <strong>{formMinIntent} / 100</strong><input type="range" min={0} max={100} step={5} value={formMinIntent} onChange={(e) => setFormMinIntent(Number(e.target.value))}/></label></div>
         </fieldset>
-        <div className="dm-match-preview" aria-live="polite"><h3>{matching ? 'Checking stored decisions…' : matchError ? 'Preview unavailable' : `${previewMatches.length} qualifying demand units`}</h3>{matchError ? <p role="alert">{matchError}</p> : <div className="dm-match-list">{previewMatches.map((m) => <div key={m.demand_unit_key}><strong>{m.account_domain}</strong><span>{friendly(m.need_key)} · {Math.round(m.noul_score * 100)}% progress</span></div>)}{!matching && !previewMatches.length && <p>No current decisions meet all criteria. This preview uses the same server-side checks as saved playbooks.</p>}</div>}</div>
-        <div className="dm-playbook-actions dm-dialog-footer"><button type="button" className="dm-button dm-button-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button><button type="submit" className="dm-button dm-button-primary" disabled={!canEdit || isSavingCustom}>{isSavingCustom ? 'Saving…' : 'Save playbook'}</button></div>
+        <div className="dm-match-preview" aria-live="polite"><h3>{matching ? 'Checking stored decisions…' : matchError ? 'Preview unavailable' : `${previewMatches.length} qualifying demand units`}</h3>{matchError ? <p role="alert">{matchError}</p> : <div className="dm-match-list">{previewMatches.map((m) => <div key={m.demand_unit_key}><strong>{m.account_domain}</strong><span>{friendly(m.need_key)} · {Math.round(m.noul_score * 100)}% progress</span></div>)}{!matching && !previewMatches.length && <p>No current decisions match these criteria.</p>}</div>}</div>
+        <div className="dm-playbook-actions dm-dialog-footer"><button type="button" className="dm-button dm-button-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button><button type="submit" className="dm-button dm-button-primary" disabled={!canEdit || isSavingCustom || !formName.trim() || !formAction.trim()}>{isSavingCustom ? 'Saving…' : 'Save playbook'}</button></div>
       </form>
     </dialog>}
 

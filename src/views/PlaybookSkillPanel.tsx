@@ -38,7 +38,7 @@ export function PlaybookSkillPanel({
   const binding = catalog?.marketo;
   const boundToolEntries = binding ? Object.entries(binding.tools) : [];
   const configured = Boolean(binding && (binding.ready || binding.bound || boundToolEntries.length > 0));
-  const adobeMcpVerified = Boolean(binding && (binding.ready || (binding.bound && binding.missing.length === 0)));
+  const adobeMcpVerified = Boolean(binding && (binding.ready || (boundToolEntries.length > 0 && binding.missing.length === 0)));
 
   async function approve() {
     if (!catalog || busy) return;
@@ -77,10 +77,9 @@ export function PlaybookSkillPanel({
       {!embedded && (
         <div className="dm-section-heading">
           <div>
-            <h2 id="pb-skill-title">Marketo static-list skill &amp; Adobe MCP</h2>
+            <h2 id="pb-skill-title">Marketo static-list skill</h2>
             <p className="dm-muted">
-              Verify the Adobe MCP connection, approve the published skill version and tools, and
-              review blocked requirements before activating a static list.
+              Review the connected tools and approve the skill used for list updates.
             </p>
           </div>
           <a href="#connections" onClick={handleConnectionsNav} className="dm-button dm-button-secondary">
