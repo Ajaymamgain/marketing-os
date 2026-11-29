@@ -24,7 +24,6 @@ import {
   INDEPENDENT_TABS,
   getWorkspaceSection,
 } from './config/workspaceNav';
-import { PanelLeft } from 'lucide-react';
 import {
   fetchDemandUnits,
   fetchScoringPolicy,
@@ -340,17 +339,6 @@ export function App() {
           />
 
           <div className="flex-1 flex flex-col md:flex-row w-full max-w-[1880px] mx-auto min-h-0 relative">
-            {isSidebarHidden && (
-              <button
-                type="button"
-                onClick={handleToggleSidebar}
-                className="fixed left-0 top-20 z-30 hidden md:flex items-center gap-1.5 rounded-r-lg border border-l-0 border-[#e2e8f0] bg-white px-2.5 py-2 text-xs font-medium text-[#0f172a] shadow-sm hover:bg-[#f8fafc]"
-              >
-                <PanelLeft className="h-4 w-4 text-[#475569]" />
-                Show nav
-              </button>
-            )}
-
             {!isSidebarHidden && (
               <Navigation
                 activeTab={activeTab}

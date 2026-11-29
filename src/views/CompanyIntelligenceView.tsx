@@ -1012,49 +1012,57 @@ export function CompanyIntelligenceView({
                 <h2 className="tabular-nums">
                   {companies.length} of {totalAccounts} accounts
                 </h2>
-                <span>Score / 100</span>
+                <span>Composite / 100</span>
               </div>
-              <label className="ci-mobile-company">
-                <span className="sr-only">Selected account</span>
-                <select
-                  value={selected}
-                  onChange={(e) => setSelected(e.target.value)}
-                >
-                  {companies.map((c) => (
-                    <option value={c.domain} key={c.domain}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <div className="ci-company-rows">
-                {pagedCompanies.map((c) => (
-                  <button
-                    key={c.domain}
-                    aria-pressed={c.domain === selected}
-                    className={`ci-company ${
-                      c.domain === selected ? 'is-selected' : ''
-                    }`}
-                    onClick={() => openQuickView(c.domain)}
-                  >
-                    <span className="ci-company-main">
-                      <strong>{c.name}</strong>
-                      <span>{c.score ? c.score.composite.toFixed(1) : '—'}</span>
-                    </span>
-                    <span className="ci-company-domain">{c.domain}</span>
-                    <span
-                      className={`ci-fit-label is-${assessAccount(c.score).band}`}
+                {pagedCompanies.map((c) => {
+                  const assessment = assessAccount(c.score);
+                  const isSelected = c.domain === selected;
+                  const hasFitEvidence = Boolean(
+                    c.score && c.score.fit_evidence_fraction > 0
+                  );
+                  return (
+                    <button
+                      key={c.domain}
+                      type="button"
+                      aria-pressed={isSelected}
+                      className={`ci-company ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => setSelected(c.domain)}
                     >
-                      <i aria-hidden="true" />
-                      {assessAccount(c.score).label}
-                    </span>
-                    <span className="ci-company-bottom">
-                      {c.status === 'complete'
-                        ? `${c.known_fields}/${c.total_fields} fields · ${c.news_count} articles`
-                        : 'Research processing'}
-                    </span>
-                  </button>
-                ))}
+                      <span className="ci-company-top">
+                        <span className="ci-company-identity">
+                          <strong className="ci-company-name">{c.name}</strong>
+                          <span className="ci-company-domain">{c.domain}</span>
+                        </span>
+                        <span className="ci-company-score-col tabular-nums">
+                          <strong className="ci-company-composite">
+                            {c.score ? c.score.composite.toFixed(1) : '—'}
+                          </strong>
+                          <span className="ci-company-score-caption">
+                            Composite
+                          </span>
+                        </span>
+                      </span>
+                      <span className="ci-company-fit-row">
+                        <span className={`ci-fit-label is-${assessment.band}`}>
+                          {assessment.label}
+                        </span>
+                        {hasFitEvidence && c.score && (
+                          <span className="ci-company-fit-score tabular-nums">
+                            ICP fit {c.score.fit.toFixed(0)}/100
+                          </span>
+                        )}
+                      </span>
+                      <span className="ci-company-bottom tabular-nums">
+                        {c.status === 'complete'
+                          ? `${c.known_fields}/${c.total_fields} researched fields · ${c.news_count} ${
+                              c.news_count === 1 ? 'article' : 'articles'
+                            }`
+                          : 'Research processing'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
               {companies.length > LIST_PAGE_SIZE && (
                 <div className="ci-list-pager" aria-label="Account list pagination">
