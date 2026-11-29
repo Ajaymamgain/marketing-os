@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
+  Eye,
   LayoutGrid,
   List,
   Map as MapIcon,
@@ -154,6 +155,7 @@ export function CompanyIntelligenceView({
   const [newsError, setNewsError] = useState('');
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsCompany, setNewsCompany] = useState('');
+  const [newsQuery, setNewsQuery] = useState('');
   const [days, setDays] = useState('180');
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -210,7 +212,7 @@ export function CompanyIntelligenceView({
   }, [data]);
 
   const companies = useMemo(() => {
-    const q = mode === 'news' ? '' : query.toLowerCase().trim();
+    const q = query.toLowerCase().trim();
     return (data?.companies || [])
       .filter(
         (c) =>
@@ -239,7 +241,7 @@ export function CompanyIntelligenceView({
           return b.news_count - a.news_count || a.name.localeCompare(b.name);
         return a.name.localeCompare(b.name);
       });
-  }, [data, query, status, industry, attractiveness, sort, mode]);
+  }, [data, query, status, industry, attractiveness, sort]);
 
   const totalAccounts = useMemo(() => {
     if (!data) return 0;
@@ -357,7 +359,7 @@ export function CompanyIntelligenceView({
     const timer = window.setTimeout(() => {
       fetchIntelligenceNews({
         domain: newsCompany,
-        q: query,
+        q: newsQuery,
         days,
         offset: String(offset),
         limit: '20',
@@ -376,11 +378,16 @@ export function CompanyIntelligenceView({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [mode, newsCompany, query, days, offset, refresh]);
+  }, [mode, newsCompany, newsQuery, days, offset, refresh]);
 
   const company = data?.companies.find((c) => c.domain === selected);
   const research = detail?.detailed_profile;
   const fields = research?.profile.fields;
+  const selectedScore = detail?.score || company?.score;
+  const selectedAssessment = assessAccount(selectedScore);
+  const selectedHasFit = Boolean(
+    selectedScore && selectedScore.fit_evidence_fraction > 0
+  );
 
   const openQuickView = (domain: string) => {
     setSelected(domain);
@@ -417,15 +424,30 @@ export function CompanyIntelligenceView({
     }
   };
 
+  const handleSelectAccount = (domain: string) => {
+    setSelected(domain);
+    if (mode === 'news') {
+      setNewsCompany(domain);
+      setOffset(0);
+    }
+  };
+
+  const handleModeChange = (nextMode: Mode) => {
+    setMode(nextMode);
+    setOffset(0);
+    if (nextMode === 'news') {
+      setNewsCompany(selected);
+    }
+  };
+
   const handleInspectAccount = (domain: string, targetMode: Mode = 'overview') => {
     setSelected(domain);
     setQuickViewDomain(null);
     setMode(targetMode);
+    setPortfolioView('list');
     if (targetMode === 'news') {
       setNewsCompany(domain);
       setOffset(0);
-    } else {
-      setPortfolioView('list');
     }
   };
 
@@ -437,20 +459,7 @@ export function CompanyIntelligenceView({
   };
 
   const exportView = () => {
-    if (mode === 'news') {
-      download(
-        'company-news-page.csv',
-        (news?.articles || []).map((a) => ({
-          company: a.company_name,
-          title: a.title,
-          published_at: a.published_at,
-          event_date: a.event_date,
-          publisher: a.publisher,
-          summary: a.summary,
-          source_url: a.url,
-        }))
-      );
-    } else if (portfolioView !== 'list') {
+    if (portfolioView !== 'list') {
       download(
         'filtered-accounts-intelligence.csv',
         companies.map((c) => ({
@@ -466,6 +475,19 @@ export function CompanyIntelligenceView({
           total_fields: c.total_fields,
           news_count: c.news_count,
           status: c.status,
+        }))
+      );
+    } else if (mode === 'news') {
+      download(
+        'company-news-page.csv',
+        (news?.articles || []).map((a) => ({
+          company: a.company_name,
+          title: a.title,
+          published_at: a.published_at,
+          event_date: a.event_date,
+          publisher: a.publisher,
+          summary: a.summary,
+          source_url: a.url,
         }))
       );
     } else if (mode === 'lookalikes') {
@@ -495,19 +517,19 @@ export function CompanyIntelligenceView({
   };
 
   const exportDisabled =
-    mode === 'news'
-      ? !news?.articles.length
-      : portfolioView !== 'list'
+    portfolioView !== 'list'
       ? !companies.length
+      : mode === 'news'
+      ? !news?.articles.length
       : mode === 'lookalikes'
       ? !detail?.lookalikes?.length
       : !fields;
 
   const exportLabel =
-    mode === 'news'
-      ? 'Export news page'
-      : portfolioView !== 'list'
+    portfolioView !== 'list'
       ? `Export cohort (${companies.length})`
+      : mode === 'news'
+      ? 'Export news page'
       : mode === 'lookalikes'
       ? 'Export peers'
       : 'Export profile';
@@ -515,208 +537,321 @@ export function CompanyIntelligenceView({
   const displayedPct =
     totalAccounts > 0 ? Math.round((companies.length / totalAccounts) * 100) : 0;
 
-  return (
-    <div className="ci-root">
-      <div className="ci-title">
+  const strongFitCount = useMemo(
+    () =>
+      data
+        ? data.companies.filter((c) => assessAccount(c.score).band === 'strong')
+            .length
+        : null,
+    [data]
+  );
+
+  const profileTabs = [
+    ['overview', 'Overview'],
+    ['enrichment', 'Profile & scores'],
+    ['lookalikes', 'Lookalikes'],
+    ['news', 'News'],
+    ['ads', 'Ad creatives'],
+  ] as const;
+
+  const renderNewsRegion = () => (
+    <section aria-label="Company news feed" className="ci-news-region">
+      <div className="ci-section-title">
         <div>
-          <h1>Account &amp; ad intelligence</h1>
-          <p>
-            Company research, scores, market developments and creative evidence
-            together.
+          <h3>
+            {newsCompany && company && newsCompany === company.domain
+              ? `Developments for ${company.name}`
+              : 'Company developments'}
+          </h3>
+          <p className="ci-caption">
+            Dated market developments from saved research. Missing news does not
+            mean nothing happened.
           </p>
         </div>
-        <div className="ci-actions">
-          <button
-            className="ci-button"
-            onClick={() => setRefresh((n) => n + 1)}
-            disabled={loading}
-          >
-            <RefreshCw size={15} />
-            Refresh
-          </button>
-          {mode !== 'ads' && (
-            <button
-              className="ci-button ci-primary"
-              onClick={exportView}
-              disabled={exportDisabled}
-            >
-              <ArrowDownToLine size={15} />
-              {exportLabel}
-            </button>
-          )}
-        </div>
+        <span className="tabular-nums">
+          {newsLoading ? 'Loading…' : `${news?.total ?? 0} matching articles`}
+        </span>
       </div>
+
+      <div className="ci-news-toolbar">
+        <label className="ci-search">
+          <Search size={15} aria-hidden="true" />
+          <span className="sr-only">Search company news</span>
+          <input
+            value={newsQuery}
+            type="search"
+            placeholder="Search headlines, topics or publishers"
+            onChange={(e) => {
+              setNewsQuery(e.target.value);
+              setOffset(0);
+            }}
+          />
+        </label>
+        <label>
+          <span className="sr-only">Company news filter</span>
+          <select
+            value={newsCompany}
+            onChange={(e) => {
+              const nextDomain = e.target.value;
+              setNewsCompany(nextDomain);
+              if (nextDomain) {
+                setSelected(nextDomain);
+              }
+              setOffset(0);
+            }}
+          >
+            <option value="">All accounts</option>
+            {data?.companies.map((c) => (
+              <option key={c.domain} value={c.domain}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="sr-only">News period</span>
+          <select
+            value={days}
+            onChange={(e) => {
+              setDays(e.target.value);
+              setOffset(0);
+            }}
+          >
+            {[7, 30, 90, 180].map((n) => (
+              <option key={n} value={n}>
+                Last {n} days
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {newsError && (
+        <p role="alert" className="ci-error">
+          {newsError}
+        </p>
+      )}
+      {newsLoading ? (
+        <div className="ci-state" role="status">
+          Finding articles in your saved research…
+        </div>
+      ) : !news?.articles.length ? (
+        <div className="ci-state">
+          <h3>No matching news</h3>
+          <p>
+            Try another company, topic or date window. Missing news does not
+            mean nothing happened.
+          </p>
+          <button
+            type="button"
+            className="ci-button"
+            onClick={() => {
+              setNewsQuery('');
+              setNewsCompany('');
+              setDays('180');
+              setOffset(0);
+            }}
+          >
+            Show all cohort news
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="ci-news-list">
+            {news.articles.map((a) => (
+              <article
+                className="ci-news-item"
+                key={`${a.company_domain}-${a.url}`}
+              >
+                <div className="ci-news-meta">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected(a.company_domain);
+                      setMode('enrichment');
+                      setPortfolioView('list');
+                      setQuery('');
+                      setStatus('all');
+                      setAttractiveness('all');
+                      setIndustry('all');
+                    }}
+                  >
+                    {a.company_name}
+                  </button>
+                  <span className="tabular-nums">
+                    {displayDate(a.published_at)}
+                  </span>
+                </div>
+                <div className="ci-news-body">
+                  <h3>
+                    <a
+                      href={a.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {a.title}
+                      <ArrowUpRight size={15} />
+                    </a>
+                  </h3>
+                  <p>{a.summary}</p>
+                  <div className="ci-news-source">
+                    {a.publisher}
+                    {a.event_date && a.event_date !== a.published_at && (
+                      <span> · Event: {displayDate(a.event_date)}</span>
+                    )}
+                  </div>
+                  {a.relevance && (
+                    <p className="ci-relevance">{a.relevance}</p>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+          <footer className="ci-pagination">
+            <span className="tabular-nums">
+              {offset + 1}–{Math.min(offset + 20, news.total)} of {news.total}{' '}
+              articles
+            </span>
+            <div>
+              <button
+                type="button"
+                className="ci-button"
+                aria-label="Previous news page"
+                disabled={offset === 0}
+                onClick={() => setOffset((n) => Math.max(0, n - 20))}
+              >
+                <ChevronLeft size={16} />
+                Previous
+              </button>
+              <button
+                type="button"
+                className="ci-button"
+                disabled={news.next_offset === null}
+                onClick={() => setOffset(news.next_offset ?? offset)}
+              >
+                Next
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </footer>
+        </>
+      )}
+    </section>
+  );
+
+  return (
+    <div className="ci-root">
+      <header className="ci-workspace-header">
+        <div className="ci-title">
+          <div>
+            <h1>Intelligence</h1>
+            <p>
+              Account research, provisional ICP scores, market developments and
+              creative evidence.
+            </p>
+          </div>
+          <div className="ci-actions">
+            <div
+              className="ci-view-toggle"
+              role="group"
+              aria-label="Portfolio view mode"
+            >
+              {(
+                [
+                  ['list', 'List', List],
+                  ['map', 'Map', MapIcon],
+                  ['density', 'Density', LayoutGrid],
+                ] as const
+              ).map(([id, label, Icon]) => {
+                const active = portfolioView === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    className={active ? 'is-active' : ''}
+                    onClick={() => handlePortfolioViewChange(id)}
+                  >
+                    <Icon size={14} aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="ci-button"
+              onClick={() => setRefresh((n) => n + 1)}
+              disabled={loading}
+            >
+              <RefreshCw size={15} />
+              Refresh
+            </button>
+            {portfolioView !== 'list' && (
+              <button
+                type="button"
+                className="ci-button ci-primary"
+                onClick={exportView}
+                disabled={exportDisabled}
+              >
+                <ArrowDownToLine size={15} />
+                {exportLabel}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="ci-summary" aria-label="Research coverage">
+          <span>
+            <strong>{data?.summary.accounts ?? '—'}</strong> accounts
+          </span>
+          <span className="ci-summary-sep" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            <strong>{data?.summary.complete ?? '—'}</strong> researched profiles
+          </span>
+          <span className="ci-summary-sep" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            <strong>{data?.summary.news ?? '—'}</strong> dated articles
+          </span>
+          <span className="ci-summary-sep" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            <strong>{strongFitCount ?? '—'}</strong> strong ICP fit
+          </span>
+          <span className="ci-review">Research-based · provisional scores</span>
+        </div>
+      </header>
 
       {error && (
         <div role="alert" className="ci-error">
           {error}
-          <button onClick={() => setRefresh((n) => n + 1)}>Try again</button>
+          <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+            Try again
+          </button>
         </div>
       )}
 
-      <div className="ci-summary" aria-label="Research coverage">
-        <span>
-          <strong>{data?.summary.accounts ?? '—'}</strong> accounts
-        </span>
-        <span>
-          <strong>{data?.summary.complete ?? '—'}</strong> researched profiles
-        </span>
-        <span>
-          <strong>{data?.summary.news ?? '—'}</strong> dated articles
-        </span>
-        <span>
-          <strong>
-            {data?.companies.filter((c) => assessAccount(c.score).band === 'strong')
-              .length ?? '—'}
-          </strong>{' '}
-          strong-fit accounts
-        </span>
-        <span className="ci-review">Research-based · provisional scores</span>
-      </div>
-
-      <div
-        className="ci-tabs"
-        role="tablist"
-        aria-label="Intelligence views"
-        onKeyDown={(e) => {
-          const tabs = Array.from(
-            e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')
-          );
-          const i = tabs.indexOf(document.activeElement as HTMLButtonElement);
-          let n = i;
-          if (e.key === 'ArrowRight') n = (i + 1) % tabs.length;
-          else if (e.key === 'ArrowLeft') n = (i - 1 + tabs.length) % tabs.length;
-          else if (e.key === 'Home') n = 0;
-          else if (e.key === 'End') n = tabs.length - 1;
-          else return;
-          e.preventDefault();
-          tabs[n]?.focus();
-          tabs[n]?.click();
-        }}
-      >
-        {(
-          [
-            ['overview', 'Account overview'],
-            ['enrichment', 'Profile & scores'],
-            ['lookalikes', 'Lookalike peers'],
-            ['news', 'Company news'],
-            ['ads', 'Ad creatives'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            tabIndex={mode === id ? 0 : -1}
-            aria-selected={mode === id}
-            aria-controls="intelligence-panel"
-            id={`tab-${id}`}
-            onClick={() => {
-              setMode(id);
-              setOffset(0);
-              setQuery('');
-              if (id === 'news') {
-                setNewsCompany(selected);
-              } else if (id !== 'overview') {
-                setPortfolioView('list');
-              }
-            }}
-          >
-            {label}
-            {id === 'news' && data && <span>{data.summary.news}</span>}
-          </button>
-        ))}
-      </div>
-
-      <label className="ci-view-select">
-        <span>Intelligence view</span>
-        <select
-          value={mode}
-          onChange={(e) => {
-            const view = e.target.value as Mode;
-            setMode(view);
-            setOffset(0);
-            setQuery('');
-            if (view === 'news') {
-              setNewsCompany(selected);
-            } else if (view !== 'overview') {
-              setPortfolioView('list');
-            }
-          }}
-        >
-          <option value="overview">Account overview</option>
-          <option value="enrichment">Profile &amp; scores</option>
-          <option value="lookalikes">Lookalike peers</option>
-          <option value="news">Company news</option>
-          <option value="ads">Ad creatives</option>
-        </select>
-      </label>
-
-      <div className="ci-toolbar">
-        <label className="ci-search">
-          <Search size={16} />
-          <span className="sr-only">
-            {mode === 'news' ? 'Search company news' : 'Search companies'}
-          </span>
-          <input
-            value={query}
-            type="search"
-            placeholder={
-              mode === 'news'
-                ? 'Search companies, headlines or topics'
-                : 'Search company, domain, industry or HQ'
-            }
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setOffset(0);
-              setListPage(0);
-            }}
-          />
-        </label>
-
-        {mode === 'news' ? (
-          <>
-            <label>
-              <span className="sr-only">Company news filter</span>
-              <select
-                value={newsCompany}
+      {portfolioView !== 'list' && (
+        <>
+          <div className="ci-toolbar">
+            <label className="ci-search">
+              <Search size={16} />
+              <span className="sr-only">Search companies</span>
+              <input
+                value={query}
+                type="search"
+                placeholder="Search company, domain, industry or HQ"
                 onChange={(e) => {
-                  setNewsCompany(e.target.value);
-                  if (e.target.value) {
-                    setStatus('all');
-                    setAttractiveness('all');
-                    setIndustry('all');
-                    setSelected(e.target.value);
-                  }
-                  setOffset(0);
+                  setQuery(e.target.value);
+                  setListPage(0);
                 }}
-              >
-                <option value="">All accounts</option>
-                {data?.companies.map((c) => (
-                  <option key={c.domain} value={c.domain}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
-            <label>
-              <span className="sr-only">News period</span>
-              <select
-                value={days}
-                onChange={(e) => {
-                  setDays(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                {[7, 30, 90, 180].map((n) => (
-                  <option key={n} value={n}>
-                    Last {n} days
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        ) : (
-          <>
             <label>
               <span className="sr-only">Research status</span>
               <select
@@ -758,7 +893,9 @@ export function CompanyIntelligenceView({
                     setListPage(0);
                   }}
                 >
-                  <option value="all">All industries ({industries.length})</option>
+                  <option value="all">
+                    All industries ({industries.length})
+                  </option>
                   {industries.map((ind) => (
                     <option key={ind} value={ind}>
                       {ind}
@@ -783,580 +920,723 @@ export function CompanyIntelligenceView({
                 <option value="news">Most news articles</option>
               </select>
             </label>
-          </>
-        )}
+          </div>
 
-        <div
-          className="ci-view-toggle"
-          role="group"
-          aria-label="Account view mode"
-        >
-          {(
-            [
-              ['list', 'List', List],
-              ['map', 'Map', MapIcon],
-              ['density', 'Density', LayoutGrid],
-            ] as const
-          ).map(([id, label, Icon]) => {
-            const active = mode !== 'news' && portfolioView === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={active}
-                className={active ? 'is-active' : ''}
-                onClick={() => handlePortfolioViewChange(id)}
-              >
-                <Icon size={14} aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {mode !== 'news' && (
-        <div
-          className="ci-count-bar"
-          role="status"
-          aria-live="polite"
-          aria-label="Displayed account count"
-        >
-          <div className="ci-count-primary">
-            {loading && !data ? (
-              <span>Loading accounts…</span>
-            ) : (
-              <>
-                <span>
-                  Showing{' '}
-                  <strong className="tabular-nums">
-                    {companies.length.toLocaleString()}
-                  </strong>{' '}
-                  of{' '}
-                  <strong className="tabular-nums">
-                    {totalAccounts.toLocaleString()}
-                  </strong>{' '}
-                  accounts
-                </span>
-                {hasActiveFilters && totalAccounts > 0 && (
-                  <span className="ci-count-pct tabular-nums">
-                    · {displayedPct}% of cohort matches criteria
+          <div
+            className="ci-count-bar"
+            role="status"
+            aria-live="polite"
+            aria-label="Displayed account count"
+          >
+            <div className="ci-count-primary">
+              {loading && !data ? (
+                <span>Loading accounts…</span>
+              ) : (
+                <>
+                  <span>
+                    Showing{' '}
+                    <strong className="tabular-nums">
+                      {companies.length.toLocaleString()}
+                    </strong>{' '}
+                    of{' '}
+                    <strong className="tabular-nums">
+                      {totalAccounts.toLocaleString()}
+                    </strong>{' '}
+                    accounts
                   </span>
-                )}
-              </>
-            )}
-          </div>
-          <div className="ci-count-right">
-            {!loading && totalAccounts > 0 && (
-              <div className="ci-count-meter" aria-hidden="true">
-                <span style={{ width: `${displayedPct}%` }} />
-              </div>
-            )}
-            {hasActiveFilters && (
-              <button
-                type="button"
-                className="ci-clear-inline"
-                onClick={resetFilters}
-              >
-                <X size={13} aria-hidden="true" />
-                Clear filters
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div id="intelligence-panel" role="tabpanel" aria-labelledby={`tab-${mode}`}>
-        {loading && !data ? (
-          <div className="ci-state" role="status">
-            Loading company research…
-          </div>
-        ) : mode === 'news' ? (
-          <section aria-label="Company news feed" className="ci-news-feed">
-            <div className="ci-section-title">
-              <h2>Latest company developments</h2>
-              <span>
-                {newsLoading
-                  ? 'Loading…'
-                  : `${news?.total ?? 0} matching articles`}
-              </span>
+                  {hasActiveFilters && totalAccounts > 0 && (
+                    <span className="ci-count-pct tabular-nums">
+                      · {displayedPct}% of cohort matches criteria
+                    </span>
+                  )}
+                </>
+              )}
             </div>
-            {newsError && (
-              <p role="alert" className="ci-error">
-                {newsError}
-              </p>
-            )}
-            {newsLoading ? (
-              <div className="ci-state" role="status">
-                Finding articles in your saved research…
-              </div>
-            ) : !news?.articles.length ? (
-              <div className="ci-state">
-                <h3>No matching news</h3>
-                <p>
-                  Try another company, topic or date window. Missing news does not
-                  mean nothing happened.
-                </p>
+            <div className="ci-count-right">
+              {!loading && totalAccounts > 0 && (
+                <div className="ci-count-meter" aria-hidden="true">
+                  <span style={{ width: `${displayedPct}%` }} />
+                </div>
+              )}
+              {hasActiveFilters && (
                 <button
-                  className="ci-button"
-                  onClick={() => {
-                    setQuery('');
-                    setNewsCompany('');
-                    setDays('180');
-                    setOffset(0);
-                  }}
+                  type="button"
+                  className="ci-clear-inline"
+                  onClick={resetFilters}
                 >
+                  <X size={13} aria-hidden="true" />
                   Clear filters
                 </button>
-              </div>
-            ) : (
-              <>
-                {news.articles.map((a) => (
-                  <article
-                    className="ci-news-item"
-                    key={`${a.company_domain}-${a.url}`}
-                  >
-                    <div className="ci-news-meta">
-                      <button
-                        onClick={() => {
-                          setSelected(a.company_domain);
-                          setMode('enrichment');
-                          setPortfolioView('list');
-                          setQuery('');
-                          setStatus('all');
-                          setAttractiveness('all');
-                          setIndustry('all');
-                        }}
-                      >
-                        {a.company_name}
-                      </button>
-                      <span>{displayDate(a.published_at)}</span>
-                    </div>
-                    <div>
-                      <h3>
-                        <a
-                          href={a.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {a.title}
-                          <ArrowUpRight size={15} />
-                        </a>
-                      </h3>
-                      <p>{a.summary}</p>
-                      <div className="ci-news-source">
-                        {a.publisher}
-                        {a.event_date && a.event_date !== a.published_at && (
-                          <span> · Event: {displayDate(a.event_date)}</span>
-                        )}
-                      </div>
-                      <p className="ci-relevance">{a.relevance}</p>
-                    </div>
-                  </article>
-                ))}
-                <footer className="ci-pagination">
-                  <span>
-                    {offset + 1}–{Math.min(offset + 20, news.total)} of{' '}
-                    {news.total} articles
-                  </span>
-                  <div>
-                    <button
-                      className="ci-button"
-                      aria-label="Previous news page"
-                      disabled={offset === 0}
-                      onClick={() => setOffset((n) => Math.max(0, n - 20))}
-                    >
-                      <ChevronLeft size={16} />
-                      Previous
-                    </button>
-                    <button
-                      className="ci-button"
-                      disabled={news.next_offset === null}
-                      onClick={() => setOffset(news.next_offset ?? offset)}
-                    >
-                      Next
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-                </footer>
-              </>
-            )}
-          </section>
-        ) : portfolioView === 'map' ? (
-          <IntelligencePortfolioMap
-            companies={companies}
-            totalAccounts={totalAccounts}
-            selectedDomain={selected}
-            onSelectAccount={(domain) => setSelected(domain)}
-            onInspectAccount={handleInspectAccount}
-            onQuickView={openQuickView}
-          />
-        ) : portfolioView === 'density' ? (
-          <IntelligenceDensityView
-            companies={companies}
-            totalAccounts={totalAccounts}
-            selectedDomain={selected}
-            selectedIndustry={industry}
-            onSelectIndustry={(nextIndustry) => {
-              setIndustry(nextIndustry);
-              setListPage(0);
-            }}
-            onSelectAccount={(domain) => setSelected(domain)}
-            onInspectAccount={handleInspectAccount}
-            onQuickView={openQuickView}
-          />
-        ) : (
-          <div className="ci-workspace">
-            <aside className="ci-company-list" aria-label="Research accounts">
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {loading && !data ? (
+        <div className="ci-surface-empty ci-state" role="status">
+          Loading company research…
+        </div>
+      ) : portfolioView === 'map' ? (
+        <IntelligencePortfolioMap
+          companies={companies}
+          totalAccounts={totalAccounts}
+          selectedDomain={selected}
+          onSelectAccount={(domain) => setSelected(domain)}
+          onInspectAccount={handleInspectAccount}
+          onQuickView={openQuickView}
+        />
+      ) : portfolioView === 'density' ? (
+        <IntelligenceDensityView
+          companies={companies}
+          totalAccounts={totalAccounts}
+          selectedDomain={selected}
+          selectedIndustry={industry}
+          onSelectIndustry={(nextIndustry) => {
+            setIndustry(nextIndustry);
+            setListPage(0);
+          }}
+          onSelectAccount={(domain) => setSelected(domain)}
+          onInspectAccount={handleInspectAccount}
+          onQuickView={openQuickView}
+        />
+      ) : (
+        <div className="ci-workspace">
+          <aside className="ci-company-list" aria-label="Accounts browser">
+            <div className="ci-browser-top">
               <div className="ci-list-heading">
-                <h2 className="tabular-nums">
-                  {companies.length} of {totalAccounts} accounts
-                </h2>
-                <span>Composite / 100</span>
+                <div className="ci-list-title-group">
+                  <h2>Accounts</h2>
+                  <span
+                    className="ci-list-count tabular-nums"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {companies.length.toLocaleString()} of{' '}
+                    {totalAccounts.toLocaleString()}
+                  </span>
+                </div>
+                {hasActiveFilters ? (
+                  <button
+                    type="button"
+                    className="ci-clear-inline"
+                    onClick={resetFilters}
+                  >
+                    Clear
+                  </button>
+                ) : (
+                  <span className="ci-list-col-caption">Composite</span>
+                )}
               </div>
-              <div className="ci-company-rows">
-                {pagedCompanies.map((c) => {
-                  const assessment = assessAccount(c.score);
-                  const isSelected = c.domain === selected;
-                  const hasFitEvidence = Boolean(
-                    c.score && c.score.fit_evidence_fraction > 0
-                  );
-                  return (
+
+              <label className="ci-list-search">
+                <Search size={15} aria-hidden="true" />
+                <span className="sr-only">Search companies</span>
+                <input
+                  value={query}
+                  type="search"
+                  placeholder="Search account, domain or industry"
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setListPage(0);
+                  }}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="ci-search-clear"
+                    aria-label="Clear account search"
+                    onClick={() => {
+                      setQuery('');
+                      setListPage(0);
+                    }}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </label>
+
+              <div className="ci-list-controls">
+                <label>
+                  <span className="sr-only">Sort accounts</span>
+                  <select
+                    value={sort}
+                    onChange={(e) => {
+                      setSort(e.target.value);
+                      setListPage(0);
+                    }}
+                  >
+                    <option value="name">Sort: Name A–Z</option>
+                    <option value="fit">Sort: Highest ICP fit</option>
+                    <option value="score">Sort: Highest composite</option>
+                    <option value="coverage">Sort: Research coverage</option>
+                    <option value="news">Sort: Most news</option>
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">Account attractiveness</span>
+                  <select
+                    value={attractiveness}
+                    onChange={(e) => {
+                      setAttractiveness(e.target.value);
+                      setListPage(0);
+                    }}
+                  >
+                    <option value="all">All ICP fit</option>
+                    <option value="strong">Strong ICP fit</option>
+                    <option value="moderate">Moderate ICP fit</option>
+                    <option value="limited">Limited ICP fit</option>
+                    <option value="low">Low ICP fit</option>
+                    <option value="unknown">Fit not established</option>
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">Research status</span>
+                  <select
+                    value={status}
+                    onChange={(e) => {
+                      setStatus(e.target.value);
+                      setListPage(0);
+                    }}
+                  >
+                    <option value="all">All research</option>
+                    <option value="complete">Completed</option>
+                    <option value="pending">Pending</option>
+                  </select>
+                </label>
+                {industries.length > 0 && (
+                  <label>
+                    <span className="sr-only">Industry filter</span>
+                    <select
+                      value={industry}
+                      onChange={(e) => {
+                        setIndustry(e.target.value);
+                        setListPage(0);
+                      }}
+                    >
+                      <option value="all">
+                        All industries ({industries.length})
+                      </option>
+                      {industries.map((ind) => (
+                        <option key={ind} value={ind}>
+                          {ind}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div className="ci-company-rows">
+              {pagedCompanies.map((c) => {
+                const isSelected = c.domain === selected;
+                return (
+                  <div
+                    key={c.domain}
+                    className={`ci-company-row ${isSelected ? 'is-selected' : ''}`}
+                  >
                     <button
-                      key={c.domain}
                       type="button"
                       aria-pressed={isSelected}
                       className={`ci-company ${isSelected ? 'is-selected' : ''}`}
-                      onClick={() => setSelected(c.domain)}
+                      onClick={() => handleSelectAccount(c.domain)}
                     >
-                      <span className="ci-company-top">
-                        <span className="ci-company-identity">
-                          <strong className="ci-company-name">{c.name}</strong>
-                          <span className="ci-company-domain">{c.domain}</span>
-                        </span>
-                        <span className="ci-company-score-col tabular-nums">
-                          <strong className="ci-company-composite">
-                            {c.score ? c.score.composite.toFixed(1) : '—'}
-                          </strong>
-                          <span className="ci-company-score-caption">
-                            Composite
-                          </span>
+                      <span className="ci-company-identity">
+                        <strong className="ci-company-name">{c.name}</strong>
+                        <span className="ci-company-domain">{c.domain}</span>
+                      </span>
+                      <span className="ci-company-score-col tabular-nums">
+                        <strong className="ci-company-composite">
+                          {c.score ? c.score.composite.toFixed(1) : '—'}
+                        </strong>
+                        <span className="ci-company-score-caption">
+                          Composite
                         </span>
                       </span>
-                      <span className="ci-company-fit-row">
-                        <span className={`ci-fit-label is-${assessment.band}`}>
-                          {assessment.label}
-                        </span>
-                        {hasFitEvidence && c.score && (
-                          <span className="ci-company-fit-score tabular-nums">
-                            ICP fit {c.score.fit.toFixed(0)}/100
-                          </span>
-                        )}
-                      </span>
-                      <span className="ci-company-bottom tabular-nums">
-                        {c.status === 'complete'
-                          ? `${c.known_fields}/${c.total_fields} researched fields · ${c.news_count} ${
-                              c.news_count === 1 ? 'article' : 'articles'
-                            }`
-                          : 'Research processing'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {companies.length > LIST_PAGE_SIZE && (
-                <div className="ci-list-pager" aria-label="Account list pagination">
-                  <span className="tabular-nums">
-                    {clampedPage * LIST_PAGE_SIZE + 1}–
-                    {Math.min(
-                      (clampedPage + 1) * LIST_PAGE_SIZE,
-                      companies.length
-                    )}{' '}
-                    of {companies.length}
-                  </span>
-                  <div>
-                    <button
-                      type="button"
-                      className="ci-pager-btn"
-                      aria-label="Previous account page"
-                      disabled={clampedPage === 0}
-                      onClick={() => setListPage((p) => Math.max(0, p - 1))}
-                    >
-                      <ChevronLeft size={14} />
                     </button>
                     <button
                       type="button"
-                      className="ci-pager-btn"
-                      aria-label="Next account page"
-                      disabled={clampedPage >= totalListPages - 1}
-                      onClick={() =>
-                        setListPage((p) => Math.min(totalListPages - 1, p + 1))
-                      }
+                      className="ci-company-quick-view"
+                      aria-label={`Quick view ${c.name}`}
+                      title={`Quick view ${c.name}`}
+                      onClick={() => openQuickView(c.domain)}
                     >
-                      <ChevronRight size={14} />
+                      <Eye size={16} aria-hidden="true" />
                     </button>
                   </div>
-                </div>
-              )}
+                );
+              })}
               {!companies.length && (
-                <p className="ci-state">
-                  No companies match. Try a broader search or clear active filters.
-                </p>
+                <div className="ci-list-empty">
+                  <p>No accounts match the active filters.</p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="ci-button"
+                      onClick={resetFilters}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
               )}
-            </aside>
+            </div>
 
-            <div className="ci-detail">
-              {detailLoading ? (
-                <div className="ci-state" role="status">
-                  Loading account intelligence…
+            {companies.length > LIST_PAGE_SIZE && (
+              <div
+                className="ci-list-pager"
+                aria-label="Account list pagination"
+              >
+                <span className="tabular-nums">
+                  {clampedPage * LIST_PAGE_SIZE + 1}–
+                  {Math.min(
+                    (clampedPage + 1) * LIST_PAGE_SIZE,
+                    companies.length
+                  )}{' '}
+                  of {companies.length}
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    className="ci-pager-btn"
+                    aria-label="Previous account page"
+                    disabled={clampedPage === 0}
+                    onClick={() => setListPage((p) => Math.max(0, p - 1))}
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ci-pager-btn"
+                    aria-label="Next account page"
+                    disabled={clampedPage >= totalListPages - 1}
+                    onClick={() =>
+                      setListPage((p) => Math.min(totalListPages - 1, p + 1))
+                    }
+                  >
+                    <ChevronRight size={15} />
+                  </button>
                 </div>
-              ) : detailError ? (
-                <div role="alert" className="ci-error">
-                  {detailError}
-                </div>
-              ) : !company ? (
-                <div className="ci-state">
-                  Choose an account to inspect its research.
-                </div>
-              ) : (
-                <>
-                  <header className="ci-account-heading">
-                    <div>
+              </div>
+            )}
+          </aside>
+
+          <section className="ci-detail" aria-label="Selected account profile">
+            {!company ? (
+              <div className="ci-detail-body">
+                {mode === 'news' ? (
+                  renderNewsRegion()
+                ) : (
+                  <div className="ci-state">
+                    <h3>No account selected</h3>
+                    <p>
+                      {hasActiveFilters
+                        ? 'Clear active filters or pick another account from the browser.'
+                        : 'Choose an account from the left browser to inspect its research.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <header className="ci-profile-header">
+                  <div className="ci-account-heading">
+                    <div className="ci-account-identity">
                       <h2>{company.name}</h2>
-                      <a
-                        href={`https://${company.domain}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {company.domain}
-                        <ArrowUpRight size={13} />
-                      </a>
+                      <div className="ci-account-meta-line">
+                        <a
+                          href={`https://${company.domain}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {company.domain}
+                          <ArrowUpRight size={13} aria-hidden="true" />
+                        </a>
+                        <span aria-hidden="true">·</span>
+                        <span className="ci-research-status">
+                          {research
+                            ? `Research collected ${displayDate(
+                                research.retrieved_at
+                              )}`
+                            : company.status === 'complete'
+                            ? 'Research collected'
+                            : 'Research processing'}
+                        </span>
+                      </div>
                     </div>
-                    <span className="ci-status">
-                      {research ? 'Research collected' : 'Research processing'}
-                    </span>
-                  </header>
-                  <p className="ci-provenance">
-                    {research
-                      ? `Collected ${displayDate(
-                          research.retrieved_at
-                        )} · Source-backed candidates`
-                      : 'Available source evidence will appear while detailed research completes.'}
-                  </p>
-                  {mode === 'overview' ? (
-                    <AccountIntelligenceSummary
-                      key={`${selected}-${refresh}`}
-                      company={company}
-                      detail={detail}
-                      onOpen={(view) => {
-                        setMode(view);
-                        setQuery('');
-                        setOffset(0);
-                        if (view === 'news') setNewsCompany(selected);
-                      }}
-                    />
+                    <div className="ci-profile-actions">
+                      <button
+                        type="button"
+                        className="ci-button"
+                        onClick={() => openQuickView(company.domain)}
+                      >
+                        <Eye size={15} aria-hidden="true" />
+                        Quick view
+                      </button>
+                      {mode !== 'ads' && (
+                        <button
+                          type="button"
+                          className="ci-button ci-primary"
+                          onClick={exportView}
+                          disabled={exportDisabled}
+                        >
+                          <ArrowDownToLine size={15} aria-hidden="true" />
+                          {exportLabel}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <dl
+                    className="ci-profile-summary"
+                    aria-label="Selected account summary"
+                  >
+                    <div>
+                      <dt>Composite score</dt>
+                      <dd className="tabular-nums">
+                        {selectedScore
+                          ? `${selectedScore.composite.toFixed(1)} / 100`
+                          : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>ICP fit</dt>
+                      <dd>
+                        <span
+                          className={`ci-fit-label is-${selectedAssessment.band}`}
+                        >
+                          {selectedAssessment.label}
+                          {selectedHasFit && selectedScore ? (
+                            <span className="ci-summary-sub tabular-nums">
+                              {' '}
+                              · {selectedScore.fit.toFixed(0)}/100
+                            </span>
+                          ) : null}
+                        </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Researched fields</dt>
+                      <dd className="tabular-nums">
+                        {company.status === 'complete'
+                          ? `${company.known_fields} / ${company.total_fields}`
+                          : 'Processing'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Dated articles</dt>
+                      <dd className="tabular-nums">
+                        {company.news_count}{' '}
+                        {company.news_count === 1 ? 'article' : 'articles'}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div
+                    className="ci-tabs ci-profile-tabs"
+                    role="tablist"
+                    aria-label="Account intelligence sections"
+                    onKeyDown={(e) => {
+                      const tabs = Array.from(
+                        e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                          '[role=tab]'
+                        )
+                      );
+                      const i = tabs.indexOf(
+                        document.activeElement as HTMLButtonElement
+                      );
+                      let n = i;
+                      if (e.key === 'ArrowRight') n = (i + 1) % tabs.length;
+                      else if (e.key === 'ArrowLeft')
+                        n = (i - 1 + tabs.length) % tabs.length;
+                      else if (e.key === 'Home') n = 0;
+                      else if (e.key === 'End') n = tabs.length - 1;
+                      else return;
+                      e.preventDefault();
+                      tabs[n]?.focus();
+                      tabs[n]?.click();
+                    }}
+                  >
+                    {profileTabs.map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        tabIndex={mode === id ? 0 : -1}
+                        aria-selected={mode === id}
+                        aria-controls="intelligence-panel"
+                        id={`tab-${id}`}
+                        onClick={() => handleModeChange(id)}
+                      >
+                        {label}
+                        {id === 'news' && (
+                          <span className="tabular-nums">
+                            {company.news_count}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="ci-view-select">
+                    <span>Section</span>
+                    <select
+                      value={mode}
+                      onChange={(e) =>
+                        handleModeChange(e.target.value as Mode)
+                      }
+                    >
+                      <option value="overview">Overview</option>
+                      <option value="enrichment">Profile &amp; scores</option>
+                      <option value="lookalikes">Lookalikes</option>
+                      <option value="news">
+                        News ({company.news_count})
+                      </option>
+                      <option value="ads">Ad creatives</option>
+                    </select>
+                  </label>
+                </header>
+
+                <div
+                  id="intelligence-panel"
+                  role="tabpanel"
+                  aria-labelledby={`tab-${mode}`}
+                  className="ci-detail-body"
+                >
+                  {mode === 'news' ? (
+                    renderNewsRegion()
                   ) : mode === 'ads' ? (
                     <AdIntelligencePanel
                       key={selected}
                       domain={selected}
                       name={company.name}
                     />
+                  ) : detailLoading ? (
+                    <div className="ci-state" role="status">
+                      Loading account intelligence…
+                    </div>
+                  ) : detailError ? (
+                    <div role="alert" className="ci-error">
+                      {detailError}
+                    </div>
+                  ) : mode === 'overview' ? (
+                    <AccountIntelligenceSummary
+                      key={`${selected}-${refresh}`}
+                      company={company}
+                      detail={detail}
+                      onOpen={(view) => handleModeChange(view)}
+                    />
                   ) : mode === 'enrichment' ? (
-                    <>
+                    <div className="ci-enrichment-regions">
                       <Score
                         score={detail?.score}
                         company={company.name}
                         profileFields={company.known_fields}
                         totalFields={company.total_fields}
                         newsCount={company.news_count}
-                        onNews={() => {
-                          setNewsCompany(selected);
-                          setMode('news');
-                          setQuery('');
-                          setOffset(0);
-                        }}
-                        onPeers={() => setMode('lookalikes')}
+                        onNews={() => handleModeChange('news')}
+                        onPeers={() => handleModeChange('lookalikes')}
                       />
-                      <div className="ci-research-section">
-                        <h3>Company profile</h3>
-                        <span>
-                          {company.known_fields} of {company.total_fields}{' '}
-                          researched fields available
-                        </span>
-                      </div>
-                      {fields ? (
-                        <>
-                          <div className="ci-quick-facts">
+
+                      <section
+                        className="ci-content-region"
+                        aria-label="Researched company profile"
+                      >
+                        <div className="ci-research-section">
+                          <h3>Company profile</h3>
+                          <span className="tabular-nums">
+                            {company.known_fields} of {company.total_fields}{' '}
+                            researched fields available
+                          </span>
+                        </div>
+                        {fields ? (
+                          <>
+                            <div className="ci-quick-facts">
+                              {[
+                                'industry',
+                                'headquarters',
+                                'founded',
+                                'company_status',
+                              ].map((k) => (
+                                <div key={k}>
+                                  <span>{labels[k]}</span>
+                                  <p>{fields[k]?.value || 'Unknown'}</p>
+                                  {sources(fields[k])}
+                                </div>
+                              ))}
+                            </div>
+                            <Fact
+                              name="Company overview"
+                              fact={fields.business_description}
+                            />
+                            <div className="ci-profile-fields">
+                              {[
+                                'products',
+                                'target_customers',
+                                'employee_count',
+                                'leadership',
+                                'funding',
+                                'investors',
+                                'pricing',
+                                'partnerships',
+                              ].map((k) => (
+                                <Fact
+                                  key={k}
+                                  name={labels[k]}
+                                  fact={fields[k]}
+                                />
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <div className="ci-state">
+                            <p>
+                              {detail?.quote ||
+                                'Detailed profile is not available yet.'}
+                            </p>
+                            {detail?.source_url && (
+                              <a
+                                href={detail.source_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                Read official source ↗
+                              </a>
+                            )}
+                          </div>
+                        )}
+
+                        {!!research?.profile.gaps.length && (
+                          <details className="ci-gaps">
+                            <summary>
+                              Research gaps · {research.profile.gaps.length}
+                            </summary>
+                            <ul>
+                              {research.profile.gaps.map((g) => (
+                                <li key={g}>{g}</li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </section>
+                    </div>
+                  ) : (
+                    <div className="ci-lookalikes-region">
+                      <section className="ci-content-region">
+                        <div className="ci-section-title">
+                          <h3>Accounts with a similar business</h3>
+                          <span>Within this cohort</span>
+                        </div>
+                        <p className="ci-caption">
+                          Compared on industry, business description, products
+                          and target customers. Low similarity can mean no close
+                          peer exists in this cohort. Similarity is not buying
+                          intent or proof of direct competition.
+                        </p>
+                        <div className="ci-peers">
+                          {detail?.lookalikes?.map((p) => (
+                            <button
+                              key={p.domain}
+                              type="button"
+                              className={
+                                p.domain === peerDomain ? 'is-selected' : ''
+                              }
+                              onClick={() => setPeerDomain(p.domain)}
+                            >
+                              <div>
+                                <strong>{p.name}</strong>
+                                <span>{p.domain}</span>
+                                <small>
+                                  {p.matched_on
+                                    .map((m) => m.field.replaceAll('_', ' '))
+                                    .join(' · ')}
+                                </small>
+                              </div>
+                              <div>
+                                <b>{p.similarity.toFixed(1)}</b>
+                                <small>/ 100 similarity</small>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                        {!detail?.lookalikes?.length && (
+                          <div className="ci-state">
+                            No supported lookalike match was found in this
+                            cohort.
+                          </div>
+                        )}
+                        {peerError && (
+                          <p role="alert" className="ci-error">
+                            {peerError}
+                          </p>
+                        )}
+                        {peerDomain && !peer && !peerError && (
+                          <p role="status" className="ci-caption">
+                            Loading peer comparison…
+                          </p>
+                        )}
+                        {peer?.detailed_profile && fields && (
+                          <section className="ci-comparison">
+                            <h3>Business comparison</h3>
+                            <div className="ci-comparison-head">
+                              <span>Evidence</span>
+                              <strong>{company.name}</strong>
+                              <strong>
+                                {peer.detailed_profile.profile.company_name}
+                              </strong>
+                            </div>
                             {[
                               'industry',
-                              'headquarters',
-                              'founded',
-                              'company_status',
-                            ].map((k) => (
-                              <div key={k}>
-                                <span>{labels[k]}</span>
-                                <p>{fields[k]?.value || 'Unknown'}</p>
-                                {sources(fields[k])}
-                              </div>
-                            ))}
-                          </div>
-                          <Fact
-                            name="Company overview"
-                            fact={fields.business_description}
-                          />
-                          <div className="ci-profile-fields">
-                            {[
                               'products',
                               'target_customers',
-                              'employee_count',
-                              'leadership',
-                              'funding',
-                              'investors',
                               'pricing',
-                              'partnerships',
+                              'market_position',
                             ].map((k) => (
-                              <Fact key={k} name={labels[k]} fact={fields[k]} />
+                              <div className="ci-comparison-row" key={k}>
+                                <h4>{labels[k]}</h4>
+                                <div>
+                                  <p>{fields[k]?.value || 'Not established'}</p>
+                                  {sources(fields[k])}
+                                </div>
+                                <div>
+                                  <p>
+                                    {peer.detailed_profile!.profile.fields[k]
+                                      ?.value || 'Not established'}
+                                  </p>
+                                  {sources(
+                                    peer.detailed_profile!.profile.fields[k]
+                                  )}
+                                </div>
+                              </div>
                             ))}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="ci-state">
-                          <p>
-                            {detail?.quote ||
-                              'Detailed profile is not available yet.'}
-                          </p>
-                          {detail?.source_url && (
-                            <a
-                              href={detail.source_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Read official source ↗
-                            </a>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <div className="ci-section-title">
-                        <h3>Accounts with a similar business</h3>
-                        <span>Within this cohort</span>
-                      </div>
-                      <p className="ci-caption">
-                        Compared on industry, business description, products and
-                        target customers. Low similarity can mean no close peer
-                        exists in this cohort. Similarity is not buying intent or
-                        proof of direct competition.
-                      </p>
-                      <div className="ci-peers">
-                        {detail?.lookalikes?.map((p) => (
-                          <button
-                            key={p.domain}
-                            className={
-                              p.domain === peerDomain ? 'is-selected' : ''
-                            }
-                            onClick={() => setPeerDomain(p.domain)}
-                          >
-                            <div>
-                              <strong>{p.name}</strong>
-                              <span>{p.domain}</span>
-                              <small>
-                                {p.matched_on
-                                  .map((m) => m.field.replaceAll('_', ' '))
-                                  .join(' · ')}
-                              </small>
-                            </div>
-                            <div>
-                              <b>{p.similarity.toFixed(1)}</b>
-                              <small>/ 100 similarity</small>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                      {!detail?.lookalikes?.length && (
-                        <div className="ci-state">
-                          No supported lookalike match was found in this cohort.
-                        </div>
-                      )}
-                      {peerError && (
-                        <p role="alert" className="ci-error">
-                          {peerError}
-                        </p>
-                      )}
-                      {peerDomain && !peer && !peerError && (
-                        <p role="status" className="ci-caption">
-                          Loading peer comparison…
-                        </p>
-                      )}
-                      {peer?.detailed_profile && fields && (
-                        <section className="ci-comparison">
-                          <h3>Business comparison</h3>
-                          <div className="ci-comparison-head">
-                            <span>Evidence</span>
-                            <strong>{company.name}</strong>
-                            <strong>
-                              {peer.detailed_profile.profile.company_name}
-                            </strong>
-                          </div>
-                          {[
-                            'industry',
-                            'products',
-                            'target_customers',
-                            'pricing',
-                            'market_position',
-                          ].map((k) => (
-                            <div className="ci-comparison-row" key={k}>
-                              <h4>{labels[k]}</h4>
-                              <div>
-                                <p>{fields[k]?.value || 'Not established'}</p>
-                                {sources(fields[k])}
-                              </div>
-                              <div>
-                                <p>
-                                  {peer.detailed_profile!.profile.fields[k]
-                                    ?.value || 'Not established'}
-                                </p>
-                                {sources(
-                                  peer.detailed_profile!.profile.fields[k]
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </section>
-                      )}
-                      <Fact
-                        name="Reported competitive context"
-                        fact={fields?.competitors}
-                      />
-                      <Fact
-                        name="Market position"
-                        fact={fields?.market_position}
-                      />
-                    </>
+                          </section>
+                        )}
+                      </section>
+
+                      <section className="ci-content-region">
+                        <Fact
+                          name="Reported competitive context"
+                          fact={fields?.competitors}
+                        />
+                        <Fact
+                          name="Market position"
+                          fact={fields?.market_position}
+                        />
+                      </section>
+                    </div>
                   )}
-                  {mode === 'enrichment' && !!research?.profile.gaps.length && (
-                    <details className="ci-gaps">
-                      <summary>
-                        Research gaps · {research.profile.gaps.length}
-                      </summary>
-                      <ul>
-                        {research.profile.gaps.map((g) => (
-                          <li key={g}>{g}</li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
+
                   <footer className="ci-detail-footer">
-                    This is company context. Contacts, consent and engagement must
-                    come from verified operational data.
+                    This is company context. Contacts, consent and engagement
+                    must come from verified operational data.
                   </footer>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
 
       {quickViewCompany && (
         <AccountQuickViewModal
