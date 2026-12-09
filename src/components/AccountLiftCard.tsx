@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { fetchPlaybookLift, PlaybookLiftResponse } from '../services/api';
+import { buildWorkspaceHref } from '../demo/demoMode';
 import './playbook-lift.css';
 
 interface AccountLiftCardProps {
@@ -88,7 +89,10 @@ export const AccountLiftCard: React.FC<AccountLiftCardProps> = ({
           )}
         </div>
         <a
-          href="/?playbook_view=lift#playbooks"
+          href={buildWorkspaceHref({
+            hash: 'playbooks',
+            params: { playbook_view: 'lift', account: domain },
+          })}
           className="ci-lift-link"
         >
           Playbook Lift

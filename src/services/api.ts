@@ -10,13 +10,9 @@ import {
   CustomPlaybook,
 } from '../types';
 import {
-  MOCK_DEMAND_UNITS,
-  MOCK_TASKS,
-  MOCK_SIGNALS,
-  MOCK_CONNECTORS,
-  MOCK_PLAYBOOKS,
   INITIAL_SCORING_WEIGHTS,
 } from '../data/mockData';
+import { workspaceFetch } from '../demo/demoFetch';
 
 const API_BASE = '';
 export const DEMO_DATA_ENABLED = import.meta.env.VITE_ENABLE_DEMO_DATA === 'true';
@@ -81,7 +77,7 @@ export interface HistoricalReplaySnapshot {
 
 export async function fetchHistoricalReplay(dataset: 'actual' | 'synthetic' = 'actual'): Promise<HistoricalReplaySnapshot | null> {
   const endpoint = dataset === 'synthetic' ? 'synthetic' : 'snapshot';
-  const response = await fetch(`${API_BASE}/v1/simulator/${endpoint}`, { credentials: 'include' });
+  const response = await workspaceFetch(`${API_BASE}/v1/simulator/${endpoint}`, { credentials: 'include' });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Historical replay request failed (${response.status})`);
   return response.json();
@@ -150,7 +146,7 @@ export interface ScoreSnapshot {
 }
 
 export async function fetchScoreHistory(demandUnitKey: string): Promise<ScoreSnapshot[]> {
-  const res = await fetch(`${API_BASE}/v1/demand-units/${encodeURIComponent(demandUnitKey)}/score-history?limit=10`, { credentials: 'include' });
+  const res = await workspaceFetch(`${API_BASE}/v1/demand-units/${encodeURIComponent(demandUnitKey)}/score-history?limit=10`, { credentials: 'include' });
   if (!res.ok) throw new Error(`Score history request failed (${res.status})`);
   const data = await res.json();
   return Array.isArray(data.history) ? data.history : [];
@@ -166,9 +162,9 @@ export async function saveScoringPolicy(weights: { fit: number; intent: number; 
   rescore?: 'queued' | 'queue_failed';
   error?: string;
 }> {
-  const me = await fetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
+  const me = await workspaceFetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
   const session = me.ok ? await me.json() : {};
-  const res = await fetch(`${API_BASE}/v1/scoring-policy`, {
+  const res = await workspaceFetch(`${API_BASE}/v1/scoring-policy`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -205,9 +201,9 @@ export async function saveActivityScores(scores: Record<string, number>): Promis
   rescore?: 'queued' | 'queue_failed';
   error?: string;
 }> {
-  const me = await fetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
+  const me = await workspaceFetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
   const session = me.ok ? await me.json() : {};
-  const res = await fetch(`${API_BASE}/v1/activity-scores`, {
+  const res = await workspaceFetch(`${API_BASE}/v1/activity-scores`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -227,9 +223,9 @@ export async function addActivityType(body: { label: string; source: 'marketo' |
   rescore?: 'queued' | 'queue_failed';
   error?: string;
 }> {
-  const me = await fetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
+  const me = await workspaceFetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
   const session = me.ok ? await me.json() : {};
-  const res = await fetch(`${API_BASE}/v1/activity-types`, {
+  const res = await workspaceFetch(`${API_BASE}/v1/activity-types`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -245,7 +241,7 @@ export async function addActivityType(body: { label: string; source: 'marketo' |
 
 export async function fetchJevAutomationStatus(): Promise<JevAutomationStatus | null> {
   try {
-    const res = await fetch(`${API_BASE}/v1/automation/status`, { credentials: 'include' });
+    const res = await workspaceFetch(`${API_BASE}/v1/automation/status`, { credentials: 'include' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err) {
@@ -404,7 +400,7 @@ function transformTask(task: any, index: number): OperationalTask {
 // ----------------------------------------------------------------------
 
 async function productGet(path: string, signal?: AbortSignal): Promise<any> {
-  const response = await fetch(`${API_BASE}${path}`, { credentials: 'include', signal });
+  const response = await workspaceFetch(`${API_BASE}${path}`, { credentials: 'include', signal });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) throw new Error('Your workspace session is unavailable. Sign in to load your data.');
     const body = await response.json().catch(() => null);
@@ -446,7 +442,7 @@ export async function createTask(task: Omit<OperationalTask, 'id' | 'createdAt'>
 }
 
 export async function getConnectorInventory(): Promise<DataConnector[]> {
-    const res = await fetch(`${API_BASE}/v1/connectors`, {
+    const res = await workspaceFetch(`${API_BASE}/v1/connectors`, {
       credentials: 'include',
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -480,10 +476,10 @@ export async function fetchConnectors(): Promise<DataConnector[]> {
 }
 
 async function connectorPost(path: string, body: Record<string, unknown>): Promise<any> {
-  const me = await fetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
+  const me = await workspaceFetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
   if (!me.ok) throw new Error('Sign in again to manage this connection');
   const session = await me.json();
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await workspaceFetch(`${API_BASE}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -594,7 +590,7 @@ export interface AudiencePlaybookConfig {
 
 export async function fetchAudiencePlaybookConfig(demandUnitKey: string, playCode = "*"): Promise<AudiencePlaybookConfig> {
   const query = new URLSearchParams({ demand_unit_key: demandUnitKey, play_code: playCode });
-  const response = await fetch(`${API_BASE}/v1/audience-playbook/config?${query}`, { credentials: 'include' });
+  const response = await workspaceFetch(`${API_BASE}/v1/audience-playbook/config?${query}`, { credentials: 'include' });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Could not load playbook settings (${response.status})`);
   return data;
@@ -609,7 +605,7 @@ export function saveAudiencePlaybookConfig(demandUnitKey: string, marketoListId:
 export async function previewAudiencePlaybook(demandUnitKey: string, marketoListId: string, playCode = "*"): Promise<AudiencePlaybookPreview> {
   const query = new URLSearchParams({ demand_unit_key: demandUnitKey, play_code: playCode });
   if (marketoListId.trim()) query.set('marketo_list_id', marketoListId.trim());
-  const response = await fetch(`${API_BASE}/v1/audience-playbook/preview?${query}`, { credentials: 'include' });
+  const response = await workspaceFetch(`${API_BASE}/v1/audience-playbook/preview?${query}`, { credentials: 'include' });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Preview failed (${response.status})`);
   return data;
@@ -646,14 +642,14 @@ export interface MarketoPlaybookAssets {
 }
 
 export async function fetchMarketoPlaybookAssets(): Promise<MarketoPlaybookAssets> {
-  const response = await fetch(`${API_BASE}/v1/marketo/playbook-assets`, { credentials: 'include' });
+  const response = await workspaceFetch(`${API_BASE}/v1/marketo/playbook-assets`, { credentials: 'include' });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Could not load Marketo playbook assets (${response.status})`);
   return data;
 }
 
 export async function fetchMarketoStaticLists(): Promise<Array<{ id: number; name: string }>> {
-  const response = await fetch(`${API_BASE}/v1/marketo/static-lists`, { credentials: 'include' });
+  const response = await workspaceFetch(`${API_BASE}/v1/marketo/static-lists`, { credentials: 'include' });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Could not load Marketo lists (${response.status})`);
   return Array.isArray(data.lists) ? data.lists.filter((item: any) => Number.isInteger(item.id) && item.name) : [];
@@ -661,7 +657,7 @@ export async function fetchMarketoStaticLists(): Promise<Array<{ id: number; nam
 
 export async function fetchFunnelMetrics(): Promise<any> {
   try {
-    const res = await fetch(`${API_BASE}/v1/funnel-metrics`, {
+    const res = await workspaceFetch(`${API_BASE}/v1/funnel-metrics`, {
       credentials: 'include',
     });
     if (res.ok) return await res.json();
@@ -673,7 +669,7 @@ export async function fetchFunnelMetrics(): Promise<any> {
 
 export async function fetchSignals(): Promise<TelemetrySignal[]> {
   try {
-    const res = await fetch(`${API_BASE}/v1/signals?limit=50`, {
+    const res = await workspaceFetch(`${API_BASE}/v1/signals?limit=50`, {
       credentials: 'include',
     });
     if (!res.ok) throw new Error(`Workspace signals request failed (${res.status})`);
@@ -704,7 +700,7 @@ export async function fetchSignals(): Promise<TelemetrySignal[]> {
 
 export async function fetchPlaybooks(): Promise<AutomationPlaybook[]> {
   try {
-    const res = await fetch(`${API_BASE}/v1/playbooks`, {
+    const res = await workspaceFetch(`${API_BASE}/v1/playbooks`, {
       credentials: 'include',
     });
     if (!res.ok) throw new Error(`Workspace playbooks request failed (${res.status})`);
@@ -731,7 +727,7 @@ export async function fetchPlaybooks(): Promise<AutomationPlaybook[]> {
 
 export async function fetchRules(): Promise<ScoringWeights> {
   try {
-    const res = await fetch(`${API_BASE}/v1/rules`, {
+    const res = await workspaceFetch(`${API_BASE}/v1/rules`, {
       credentials: 'include',
     });
     if (res.ok) {
@@ -766,7 +762,7 @@ export interface EvidencePreview {
 export interface EvidenceConfiguration {settings: EvidenceSettings; revision:number; updated_at:string|null; fixed_gates:string[]; can_edit?:boolean;
   sample_profile?: {available:boolean; marketo_rows:number; ads_rows:number; recommendation:string; activity_types:Array<{id:string;label:string;events:number}>}; rescore?:string; }
 export async function fetchEvidenceConfiguration(): Promise<EvidenceConfiguration> {
-  const response = await fetch(`${API_BASE}/v1/scoring-configuration`, {credentials:'include'});
+  const response = await workspaceFetch(`${API_BASE}/v1/scoring-configuration`, {credentials:'include'});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Could not load evidence settings');
   return data;
@@ -780,7 +776,7 @@ export function previewEvidenceConfiguration(settings: EvidenceSettings, demandU
 
 export async function fetchJevDecision(demandUnitKey: string): Promise<JevDecision | null> {
   try {
-    const res = await fetch(`${API_BASE}/v1/demand-units/${encodeURIComponent(demandUnitKey)}/jev-decision`, {
+    const res = await workspaceFetch(`${API_BASE}/v1/demand-units/${encodeURIComponent(demandUnitKey)}/jev-decision`, {
       credentials: 'include',
     });
     if (!res.ok) return null;
@@ -793,7 +789,7 @@ export async function fetchJevDecision(demandUnitKey: string): Promise<JevDecisi
 }
 
 export async function fetchCustomPlaybooks(): Promise<CustomPlaybook[]> {
-  const response = await fetch(`${API_BASE}/v1/custom-playbooks`, {credentials: 'include'});
+  const response = await workspaceFetch(`${API_BASE}/v1/custom-playbooks`, {credentials: 'include'});
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Could not load custom rules');
   return data;
@@ -816,7 +812,7 @@ export async function deleteCustomPlaybook(id: string): Promise<{ id: string; de
 
 export async function fetchCustomPlaybookMatches(id: string): Promise<any[]> {
   try {
-    const res = await fetch(`${API_BASE}/v1/custom-playbooks/${encodeURIComponent(id)}/matches`, {
+    const res = await workspaceFetch(`${API_BASE}/v1/custom-playbooks/${encodeURIComponent(id)}/matches`, {
       credentials: 'include',
     });
     if (!res.ok) return [];
@@ -897,7 +893,7 @@ export interface HistoricalImport {
     issues:Array<{row:number;reason:string}>};
 }
 export async function fetchHistoricalImports(): Promise<HistoricalImport[]> {
-  const response=await fetch(`${API_BASE}/v1/imports`,{credentials:'include'});
+  const response=await workspaceFetch(`${API_BASE}/v1/imports`,{credentials:'include'});
   const data=await response.json().catch(()=>({}));
   if (!response.ok) throw new Error(data.error || 'Could not read import history');
   return data.imports;
@@ -919,7 +915,7 @@ export interface SegmentAccountDetail {account:AccountSegmentRow;profile:{status
 export interface CampaignSegmentAsset {cursor:string;platform:string;asset_type:string;external_id:string;name:string;description:string;observed_at:string;status:string;classification:{labels:Array<{id:string;name:string;probability:number}>;evidence?:{name:string;description:string;source:string;observed_at:string};evaluated_at?:string}}
 export interface CampaignSegmentCatalog {assets:CampaignSegmentAsset[];total:number;next_after_key:string|null;labels:Record<string,string>}
 async function segmentGet<T>(path:string,signal?:AbortSignal):Promise<T> {
-  const response=await fetch(`${API_BASE}${path}`,{credentials:'include',signal});
+  const response=await workspaceFetch(`${API_BASE}${path}`,{credentials:'include',signal});
   const data=await response.json();
   if (!response.ok || data.success===false) throw new Error(data.error || 'Segments could not load');
   return data;

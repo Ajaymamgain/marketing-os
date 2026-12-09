@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Download, Grid2X2, List, Search, SlidersHorizontal } from 'lucide-react';
 import { AccountDemandUnit, ActiveNavTab } from '../types';
+import { normalizeAccountDomain, useAccountContext } from '../context/AccountContext';
 import './account-matrix.css';
 
 interface Props {
@@ -44,6 +45,7 @@ function AccountLane({ account }: { account: AccountDemandUnit }) {
 }
 
 export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelectAccount, onNavigateTab }) => {
+  const { focusedDomain, focusAccount } = useAccountContext();
   const [mode, setMode] = useState<'matrix' | 'table'>(() => window.location.hash.toLowerCase() === '#matrix' ? 'matrix' : 'table');
   const [cellId, setCellId] = useState('all');
   const [query, setQuery] = useState('');
@@ -182,8 +184,10 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
           <div className="am-table-scroll">
             <table className="am-table">
               <thead><tr><th scope="col">Account</th><th scope="col">Need</th><th scope="col">Composite</th><th scope="col">Fit</th><th scope="col">Intent</th><th scope="col">Coverage</th><th scope="col">Operating lane</th></tr></thead>
-              <tbody>{visible.map(account => <tr key={account.id}>
-                <td><button type="button" className="am-account-link" onClick={() => onSelectAccount(account)}>
+              <tbody>{visible.map(account => {
+                const isFocused = Boolean(focusedDomain && normalizeAccountDomain(account.domain) === focusedDomain);
+                return <tr key={account.id} aria-current={isFocused ? 'true' : undefined} className={isFocused ? 'bg-[#f8fbff]' : undefined}>
+                <td><button type="button" className="am-account-link" onClick={() => { focusAccount(account); onSelectAccount(account); }}>
                   {accountName(account)}<ArrowUpRight size={13} aria-hidden="true" />
                 </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></td>
                 <td>{need(account)}</td>
@@ -192,12 +196,15 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
                 <td>{display(intent(account))}</td>
                 <td>{display(coverage(account))}{coverage(account) !== null && '%'}</td>
                 <td><AccountLane account={account} /></td>
-              </tr>)}</tbody>
+              </tr>;
+              })}</tbody>
             </table>
           </div>
-          <ul className="am-mobile-accounts">{visible.map(account => <li key={account.id}>
+          <ul className="am-mobile-accounts">{visible.map(account => {
+            const isFocused = Boolean(focusedDomain && normalizeAccountDomain(account.domain) === focusedDomain);
+            return <li key={account.id} className={isFocused ? 'border-[#93c5fd] bg-[#f8fbff]' : undefined}>
             <div className="am-mobile-top">
-              <div><button type="button" className="am-account-link" onClick={() => onSelectAccount(account)}>
+              <div><button type="button" className="am-account-link" onClick={() => { focusAccount(account); onSelectAccount(account); }}>
                 {accountName(account)}<ArrowUpRight size={13} aria-hidden="true" />
               </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></div>
               <div className="am-mobile-score"><span>Composite</span><AccountScore value={composite(account)} /></div>
@@ -208,7 +215,8 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
               <div><dt>Intent</dt><dd>{display(intent(account))}</dd></div>
               <div><dt>Coverage</dt><dd>{display(coverage(account))}{coverage(account) !== null && '%'}</dd></div>
             </dl>
-          </li>)}</ul>
+          </li>;
+          })}</ul>
           <footer className="am-table-footer">
             <span>Showing 1–{visible.length} of {shown.length.toLocaleString()}</span>
             {shown.length > limit && <button type="button" className="dm-button" onClick={() => setLimit(value => value + PAGE_SIZE)}>Show {Math.min(PAGE_SIZE, shown.length - limit)} more</button>}

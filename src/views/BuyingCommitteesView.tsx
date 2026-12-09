@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { AccountDemandUnit, CommitteeMember } from "../types";
 import { verifyMemberRole, fetchWorkspaceAccess } from "../services/api";
+import { AccountContextNotFound, useAccountContext } from "../context/AccountContext";
 interface Props {
   accounts: AccountDemandUnit[];
   onSelectAccount: (account: AccountDemandUnit) => void;
@@ -41,9 +42,14 @@ export const BuyingCommitteesView: React.FC<Props> = ({
   onSelectAccount,
   onApplied,
 }) => {
+  const {
+    accountsLoading,
+    focusAccount,
+    clearAccountContext,
+    resolveSelection,
+  } = useAccountContext();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const [selectedId, setSelectedId] = useState("");
   const [limit, setLimit] = useState(12);
   const [verification, setVerification] = useState<{
     email: string;
@@ -76,7 +82,13 @@ export const BuyingCommitteesView: React.FC<Props> = ({
         : a.committee.missingRoles.includes(filter));
     return matchesSearch && matchesCoverage;
   });
-  const selected = filtered.find((a) => a.id === selectedId) || filtered[0];
+  const selection = resolveSelection(accounts, accountsLoading);
+  const selected =
+    selection.status === "loading" || selection.status === "not_found"
+      ? null
+      : selection.status === "matched" && selection.account
+        ? selection.account
+        : filtered[0] || accounts[0] || null;
   useEffect(() => {
     setVerification(null);
     setConfirmed(false);
@@ -262,7 +274,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
               key={a.id}
               type="button"
               className={`dm-committee-unit ${selected?.id === a.id ? "is-selected" : ""}`}
-              onClick={() => setSelectedId(a.id)}
+              onClick={() => focusAccount(a)}
             >
               <div className="flex justify-between items-start gap-3">
                 <div className="min-w-0">
@@ -503,6 +515,16 @@ export const BuyingCommitteesView: React.FC<Props> = ({
                 </form>
               )}
             </>
+          ) : selection.status === "loading" ? (
+            <p className="dm-empty" role="status">
+              Loading buying group for {selection.requestedDomain || "requested account"}…
+            </p>
+          ) : selection.status === "not_found" ? (
+            <AccountContextNotFound
+              domain={selection.requestedDomain}
+              unitId={selection.requestedUnitId}
+              onClearContext={clearAccountContext}
+            />
           ) : (
             <p className="dm-empty">
               Select a demand unit to review its buying group.

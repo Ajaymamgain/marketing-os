@@ -9,14 +9,17 @@ import {
   Settings2,
   SlidersHorizontal,
 } from 'lucide-react';
-import { AccountDemandUnit } from '../types';
+import { AccountDemandUnit, ActiveNavTab } from '../types';
 import { fetchScoreHistory, fetchScoringPolicy, ScoreSnapshot, ScoringPolicy } from '../services/api';
 import { JevDecisionCard } from '../components/JevDecisionCard';
+import { AccountContextNotFound, useAccountContext } from '../context/AccountContext';
+import { buildWorkspaceHref } from '../demo/demoMode';
 
 interface DemandUnitScoringViewProps {
   accounts: AccountDemandUnit[];
   theme?: 'dark' | 'light';
   onSelectAccount: (account: AccountDemandUnit) => void;
+  onNavigateTab?: (tab: ActiveNavTab) => void;
   onApplied?: () => void;
 }
 
@@ -63,9 +66,15 @@ function scoredAt(value: string | null | undefined) {
 export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
   accounts,
   onSelectAccount,
+  onNavigateTab,
 }) => {
   const topRef = useRef<HTMLDivElement>(null);
-  const [selectedId, setSelectedId] = useState('');
+  const {
+    accountsLoading,
+    focusAccount,
+    clearAccountContext,
+    resolveSelection,
+  } = useAccountContext();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<PortfolioFilter>('all');
   const [sort, setSort] = useState<PortfolioSort>('highest');
@@ -92,17 +101,14 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!accounts.some((item) => item.id === selectedId)) setSelectedId(accounts[0]?.id || '');
-  }, [accounts, selectedId]);
-
-  useEffect(() => {
     setVisibleCount(20);
   }, [query, filter, sort]);
 
   const weights = policy
     ? { fit: policy.fit_percent, intent: policy.intent_percent, coverage: policy.coverage_percent }
     : defaultWeights;
-  const selected = accounts.find((item) => item.id === selectedId) || accounts[0];
+  const selection = resolveSelection(accounts, accountsLoading);
+  const selected = selection.account;
 
   useEffect(() => {
     if (!selected?.id) {
@@ -361,6 +367,16 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
             )}
           </section>
         </div>
+      ) : selection.status === 'loading' ? (
+        <section className="score-studio-empty" role="status">
+          Loading account score for {selection.requestedDomain || 'requested account'}…
+        </section>
+      ) : selection.status === 'not_found' ? (
+        <AccountContextNotFound
+          domain={selection.requestedDomain}
+          unitId={selection.requestedUnitId}
+          onClearContext={clearAccountContext}
+        />
       ) : (
         <section className="score-studio-empty">
           No demand units are available in this workspace yet. Import identified activity to start
@@ -455,8 +471,24 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
             )}
 
             <a
-              href="#playbooks"
-              onClick={() => sessionStorage.setItem('dm-playbook-demand-unit', selected.id)}
+              href={buildWorkspaceHref({
+                hash: 'playbooks',
+                params: {
+                  account: selected.domain,
+                  unit: selected.id,
+                  playbook_view: 'preview',
+                },
+              })}
+              onClick={(event) => {
+                focusAccount(selected);
+                if (onNavigateTab) {
+                  event.preventDefault();
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('playbook_view', 'preview');
+                  window.history.replaceState(window.history.state, '', url);
+                  onNavigateTab('SIGNALS');
+                }
+              }}
               className="score-studio-text-link"
             >
               Review playbook and delivery state <ArrowRight size={15} aria-hidden="true" />
@@ -607,7 +639,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedId(item.id);
+                        focusAccount(item);
                         topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       }}
                       aria-label={`Review score for ${item.accountName}`}

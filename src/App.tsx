@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, lazy, Suspense, useCallback } from 'react';
 import {
   ActiveNavTab,
   AccountDemandUnit,
@@ -7,17 +7,17 @@ import {
   DataConnector,
   OperationalTask,
 } from './types';
-import {
-  MOCK_DEMAND_UNITS,
-  MOCK_SIGNALS,
-  MOCK_CONNECTORS,
-  MOCK_TASKS,
-} from './data/mockData';
 import { Header } from './components/Header';
 import { Navigation } from './components/Navigation';
 import { WorkspaceSubNav } from './components/WorkspaceSubNav';
 import { AccountDrawer } from './components/AccountDrawer';
+import { AccountContextBar } from './components/AccountContextBar';
 import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary';
+import {
+  AccountContextProvider,
+  useAccountContext,
+} from './context/AccountContext';
+import { isDemoMode } from './demo/demoMode';
 import {
   HASH_TO_TAB,
   TAB_TO_HASH,
@@ -33,7 +33,6 @@ import {
   fetchConnectors,
   fetchSignals,
   fetchPlaybooks,
-  DEMO_DATA_ENABLED,
 } from './services/api';
 
 const DemandOverviewView = lazy(() =>
@@ -99,189 +98,97 @@ const CompanyIntelligenceView = lazy(() =>
   import('./views/CompanyIntelligenceView').then((m) => ({ default: m.CompanyIntelligenceView }))
 );
 
-export function App() {
+const ACCOUNT_CONTEXT_TABS = new Set<ActiveNavTab>([
+  'OVERVIEW',
+  'ACCOUNTS',
+  'FUNNEL',
+  'JOURNEY',
+  'COMMITTEES',
+  'COVERAGE',
+  'DEMAND_UNITS',
+  'DECISION_OPS',
+  'SIGNALS',
+  'INTELLIGENCE',
+]);
+
+interface WorkspaceShellProps {
+  activeTab: ActiveNavTab;
+  setActiveTab: (tab: ActiveNavTab) => void;
+  accounts: AccountDemandUnit[];
+  visibleAccounts: AccountDemandUnit[];
+  signals: TelemetrySignal[];
+  playbooks: AutomationPlaybook[];
+  connectors: DataConnector[];
+  tasks: OperationalTask[];
+  searchFilter: string;
+  setSearchFilter: (q: string) => void;
+  theme: 'dark' | 'light';
+  handleToggleTheme: () => void;
+  isSidebarHidden: boolean;
+  setIsSidebarHidden: React.Dispatch<React.SetStateAction<boolean>>;
+  isSidebarCompact: boolean;
+  handleToggleCompact: () => void;
+  refreshNonce: number;
+  setRefreshNonce: React.Dispatch<React.SetStateAction<number>>;
+  scoreFormula: string;
+  isLoading: boolean;
+  loadError: string;
+  lastUpdated: string | null;
+  runtime: JevAutomationStatus | null;
+  independentView: boolean;
+  demoMode: boolean;
+}
+
+const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
+  activeTab,
+  setActiveTab,
+  accounts,
+  visibleAccounts,
+  signals,
+  playbooks,
+  connectors,
+  tasks,
+  searchFilter,
+  setSearchFilter,
+  theme,
+  handleToggleTheme,
+  isSidebarHidden,
+  setIsSidebarHidden,
+  isSidebarCompact,
+  handleToggleCompact,
+  refreshNonce,
+  setRefreshNonce,
+  scoreFormula,
+  isLoading,
+  loadError,
+  lastUpdated,
+  runtime,
+  independentView,
+  demoMode,
+}) => {
   const mainRef = React.useRef<HTMLElement>(null);
-  const [activeTab, setActiveTabState] = useState<ActiveNavTab>(
-    () => HASH_TO_TAB[window.location.hash.replace(/^#/, '').toLowerCase()] || 'LANDING'
-  );
-
-  const setActiveTab = (tab: ActiveNavTab) => {
-    setActiveTabState(tab);
-    const nextHash = TAB_TO_HASH[tab];
-    if (nextHash && window.location.hash !== `#${nextHash}`) {
-      window.location.hash = nextHash;
-    }
-  };
-
-  const [accounts, setAccounts] = useState<AccountDemandUnit[]>(
-    DEMO_DATA_ENABLED ? MOCK_DEMAND_UNITS : []
-  );
-  const [signals, setSignals] = useState<TelemetrySignal[]>(DEMO_DATA_ENABLED ? MOCK_SIGNALS : []);
-  const [playbooks, setPlaybooks] = useState<AutomationPlaybook[]>([]);
-  const [connectors, setConnectors] = useState<DataConnector[]>(
-    DEMO_DATA_ENABLED ? MOCK_CONNECTORS : []
-  );
-  const [tasks, setTasks] = useState<OperationalTask[]>(DEMO_DATA_ENABLED ? MOCK_TASKS : []);
-  const [selectedAccount, setSelectedAccount] = useState<AccountDemandUnit | null>(null);
-  const [searchFilter, setSearchFilter] = useState('');
-  const [theme, setTheme] = useState<'dark' | 'light'>('light');
-  const [isSidebarHidden, setIsSidebarHidden] = useState(
-    () => window.matchMedia('(max-width: 767px)').matches
-  );
-  const [isSidebarCompact, setIsSidebarCompact] = useState(false);
-  const [refreshNonce, setRefreshNonce] = useState(0);
-  const [scoreFormula, setScoreFormula] = useState('fit × 0.35 + intent × 0.40 + coverage × 0.25');
-
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [runtime, setRuntime] = useState<JevAutomationStatus | null>(null);
+  const {
+    drawerAccount,
+    openAccountDrawer,
+    closeAccountDrawer,
+    focusAccount,
+  } = useAccountContext();
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
   }, [activeTab]);
 
-  // Research-view parameters belong to Intelligence, not to the demand dashboard.
-  useEffect(() => {
-    if (activeTab === 'INTELLIGENCE') return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.has('intelligence_view')) {
-      url.searchParams.delete('intelligence_view');
-      window.history.replaceState(window.history.state, '', url);
-    }
-  }, [activeTab]);
-
-  // URL hash sync for deep linking between views
-  useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash.replace(/^#/, '').toLowerCase();
-      if (hash in HASH_TO_TAB) {
-        setActiveTabState(HASH_TO_TAB[hash]);
-      }
-    };
-    handleHashChange();
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  const handleToggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
-
-  const handleToggleSidebar = () => {
-    setIsSidebarHidden((prev) => !prev);
-  };
-
-  const handleToggleCompact = () => {
-    setIsSidebarCompact((prev) => !prev);
-  };
-
-  const isLanding = activeTab === 'LANDING';
-  const independentView = INDEPENDENT_TABS.has(activeTab);
-
-  // Load live data from Dual Motion backend
-  useEffect(() => {
-    if (independentView || isLanding) {
-      setIsLoading(false);
-      return;
-    }
-    let isMounted = true;
-    async function loadBackendData() {
-      setIsLoading(true);
-      try {
-        const [liveUnits, liveTasks, liveConnectors, liveSignals, livePlaybooks, policy] =
-          await Promise.all([
-            fetchDemandUnits(),
-            fetchTasks(),
-            fetchConnectors(),
-            fetchSignals(),
-            fetchPlaybooks(),
-            fetchScoringPolicy(),
-          ]);
-        if (!isMounted) return;
-        if (policy?.formula) {
-          setScoreFormula(policy.formula.replaceAll('×', ' × ').replaceAll('  ', ' '));
-        }
-        setAccounts(liveUnits);
-        setTasks(liveTasks);
-        setConnectors(liveConnectors);
-        setSignals(liveSignals);
-        setPlaybooks(livePlaybooks);
-        setSelectedAccount((current) =>
-          current ? liveUnits.find((unit) => unit.id === current.id) || null : null
-        );
-        setLastUpdated(new Date().toISOString());
-        setLoadError('');
-        const status = await fetchJevAutomationStatus();
-        if (isMounted) setRuntime(status);
-      } catch (err) {
-        if (isMounted) {
-          setLoadError(err instanceof Error ? err.message : 'Workspace data is unavailable.');
-        }
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    }
-    loadBackendData();
-    const refresh = window.setInterval(() => {
-      if (document.visibilityState === 'visible') loadBackendData();
-    }, 60_000);
-    return () => {
-      window.clearInterval(refresh);
-      isMounted = false;
-    };
-  }, [refreshNonce, independentView, isLanding]);
-
-  // Demo telemetry simulation when explicitly enabled
-  useEffect(() => {
-    if (!DEMO_DATA_ENABLED || isLanding) return;
-
-    const interval = setInterval(() => {
-      setAccounts((prevAccounts) => {
-        if (!prevAccounts.length) return prevAccounts;
-        const targetIdx = Math.floor(Math.random() * prevAccounts.length);
-        const updated = [...prevAccounts];
-        const acc = { ...updated[targetIdx] };
-
-        const delta = Math.floor(Math.random() * 5) - 2;
-        acc.scores = {
-          ...acc.scores,
-          productTelemetry: Math.min(100, Math.max(20, acc.scores.productTelemetry + delta)),
-        };
-        acc.telemetry = {
-          ...acc.telemetry,
-          activeUsers7d: Math.max(5, acc.telemetry.activeUsers7d + (delta > 0 ? 1 : 0)),
-        };
-
-        acc.compositeScore = Math.round(
-          (acc.scores.firmographicFit ?? 85) * 0.35 +
-            (acc.scores.intentSurge ?? 80) * 0.4 +
-            (acc.committee.coverageScore ?? 0) * 0.25
-        );
-
-        updated[targetIdx] = acc;
-        return updated;
-      });
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [activeTab]);
-
   const handleTriggerPlaybook = (_playbookId: string, _accountName: string) => {
-    if (selectedAccount) sessionStorage.setItem('dm-playbook-demand-unit', selectedAccount.id);
-    setSelectedAccount(null);
+    if (drawerAccount) {
+      focusAccount(drawerAccount);
+    }
+    closeAccountDrawer();
+    const url = new URL(window.location.href);
+    url.searchParams.set('playbook_view', 'preview');
+    url.hash = '#playbooks';
+    window.history.pushState(window.history.state, '', url);
     setActiveTab('SIGNALS');
   };
-
-  const visibleAccounts = accounts.filter((a) => {
-    if (!searchFilter) return true;
-    const query = searchFilter.toLowerCase();
-    return (
-      a.accountName.toLowerCase().includes(query) ||
-      a.domain.toLowerCase().includes(query) ||
-      a.solutionTarget.toLowerCase().includes(query)
-    );
-  });
 
   const urgentTaskCount = tasks.filter(
     (t) =>
@@ -291,6 +198,7 @@ export function App() {
   ).length;
   const coverageHoldCount = visibleAccounts.filter((a) => a.committee.coverageScore === 0).length;
   const { section: activeSection } = getWorkspaceSection(activeTab);
+  const showAccountContextBar = ACCOUNT_CONTEXT_TABS.has(activeTab);
 
   return (
     <div
@@ -311,11 +219,22 @@ export function App() {
         Skip to main content
       </a>
 
+      {demoMode && activeTab !== 'LANDING' && (
+        <div className="dm-sample-bar" role="status">
+          <span>
+            <strong>Sample workspace · Read-only</strong>
+          </span>
+          <span className="dm-sample-bar-note">
+            Synthetic .example workspace data · provider writes and edits are disabled
+          </span>
+        </div>
+      )}
+
       {activeTab === 'LANDING' ? (
         <Suspense fallback={<div className="dm-empty" role="status">Loading product website…</div>}>
           <LandingPageView
             onNavigateTab={(tab) => setActiveTab(tab)}
-            onSelectAccount={(acc) => setSelectedAccount(acc)}
+            onSelectAccount={(acc) => openAccountDrawer(acc)}
             accounts={visibleAccounts}
             theme={theme}
             onToggleTheme={handleToggleTheme}
@@ -328,13 +247,15 @@ export function App() {
             independentView={independentView}
             isLoading={isLoading}
             lastUpdated={lastUpdated}
-            integrationMode={runtime?.execution_policy.integration_mode}
+            integrationMode={
+              demoMode ? 'dry_run' : runtime?.execution_policy.integration_mode
+            }
             onRefresh={() => setRefreshNonce((current) => current + 1)}
             searchQuery={searchFilter}
             onSearchAccount={(query) => setSearchFilter(query)}
             activeAccountCount={accounts.length}
             isSidebarHidden={isSidebarHidden}
-            onToggleSidebar={handleToggleSidebar}
+            onToggleSidebar={() => setIsSidebarHidden((prev) => !prev)}
             onNavigateTab={(tab) => setActiveTab(tab)}
           />
 
@@ -372,6 +293,10 @@ export function App() {
                     COVERAGE: coverageHoldCount,
                   }}
                 />
+              )}
+
+              {showAccountContextBar && (
+                <AccountContextBar accounts={accounts} loading={isLoading} />
               )}
 
               <WorkspaceErrorBoundary key={activeTab}>
@@ -459,7 +384,7 @@ export function App() {
                       signals={signals}
                       tasks={tasks}
                       theme="light"
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                       onNavigateTab={(tab) => setActiveTab(tab)}
                       scoreFormula={scoreFormula}
                       runtime={runtime}
@@ -470,7 +395,8 @@ export function App() {
                     <DemandUnitScoringView
                       accounts={visibleAccounts}
                       theme="light"
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
+                      onNavigateTab={(tab) => setActiveTab(tab)}
                       onApplied={() => setRefreshNonce((value) => value + 1)}
                     />
                   )}
@@ -478,7 +404,7 @@ export function App() {
                   {activeTab === 'FUNNEL' && (
                     <DemandFunnelView
                       accounts={visibleAccounts}
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                     />
                   )}
 
@@ -486,7 +412,7 @@ export function App() {
                     <CustomerJourneyView
                       accounts={visibleAccounts}
                       signals={signals}
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                       onNavigateTab={(tab) => setActiveTab(tab)}
                     />
                   )}
@@ -496,7 +422,7 @@ export function App() {
                       accounts={visibleAccounts}
                       loading={isLoading && !lastUpdated}
                       theme="light"
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                       onNavigateTab={(tab) => setActiveTab(tab)}
                     />
                   )}
@@ -504,7 +430,7 @@ export function App() {
                   {activeTab === 'COMMITTEES' && (
                     <BuyingCommitteesView
                       accounts={visibleAccounts}
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                       onApplied={() => setRefreshNonce((value) => value + 1)}
                     />
                   )}
@@ -512,7 +438,7 @@ export function App() {
                   {activeTab === 'COVERAGE' && (
                     <CommitteeCoverageInspectorView
                       accounts={visibleAccounts}
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                     />
                   )}
 
@@ -520,7 +446,7 @@ export function App() {
                     <DecisionOperationsView
                       signals={signals}
                       accounts={visibleAccounts}
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                       onNavigateTab={(tab) => setActiveTab(tab)}
                     />
                   )}
@@ -555,7 +481,7 @@ export function App() {
                       key={refreshNonce}
                       signals={signals}
                       accounts={visibleAccounts}
-                      onOpenFullDrawer={(acc) => setSelectedAccount(acc)}
+                      onOpenFullDrawer={(acc) => openAccountDrawer(acc)}
                     />
                   )}
                   {activeTab === 'CONNECTORS' && (
@@ -570,7 +496,7 @@ export function App() {
                     <TasksActivityView
                       tasks={tasks}
                       accounts={visibleAccounts}
-                      onSelectAccount={(acc) => setSelectedAccount(acc)}
+                      onSelectAccount={(acc) => openAccountDrawer(acc)}
                     />
                   )}
 
@@ -590,14 +516,221 @@ export function App() {
           </div>
 
           <AccountDrawer
-            account={selectedAccount}
-            onClose={() => setSelectedAccount(null)}
+            account={drawerAccount}
+            onClose={closeAccountDrawer}
             playbooks={playbooks}
             onTriggerPlaybook={handleTriggerPlaybook}
           />
         </>
       )}
     </div>
+  );
+};
+
+export function App() {
+  const [activeTab, setActiveTabState] = useState<ActiveNavTab>(
+    () => HASH_TO_TAB[window.location.hash.replace(/^#/, '').toLowerCase()] || 'LANDING'
+  );
+  const [demoMode, setDemoMode] = useState<boolean>(() => isDemoMode());
+
+  const setActiveTab = useCallback((tab: ActiveNavTab) => {
+    setActiveTabState(tab);
+    const nextHash = TAB_TO_HASH[tab];
+    if (nextHash && window.location.hash !== `#${nextHash}`) {
+      window.location.hash = nextHash;
+    }
+  }, []);
+
+  const [accounts, setAccounts] = useState<AccountDemandUnit[]>([]);
+  const [signals, setSignals] = useState<TelemetrySignal[]>([]);
+  const [playbooks, setPlaybooks] = useState<AutomationPlaybook[]>([]);
+  const [connectors, setConnectors] = useState<DataConnector[]>([]);
+  const [tasks, setTasks] = useState<OperationalTask[]>([]);
+  const [drawerAccount, setDrawerAccount] = useState<AccountDemandUnit | null>(null);
+  const [searchFilter, setSearchFilter] = useState('');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
+  const [isSidebarHidden, setIsSidebarHidden] = useState(
+    () => window.matchMedia('(max-width: 767px)').matches
+  );
+  const [isSidebarCompact, setIsSidebarCompact] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [scoreFormula, setScoreFormula] = useState('fit × 0.35 + intent × 0.40 + coverage × 0.25');
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [runtime, setRuntime] = useState<JevAutomationStatus | null>(null);
+
+  // Clean up view-specific query params when leaving those views while keeping account, unit, and demo.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    let mutated = false;
+    if (activeTab !== 'INTELLIGENCE') {
+      if (url.searchParams.has('intelligence_view')) {
+        url.searchParams.delete('intelligence_view');
+        mutated = true;
+      }
+      if (url.searchParams.has('layout')) {
+        url.searchParams.delete('layout');
+        mutated = true;
+      }
+    }
+    if (activeTab !== 'SIGNALS' && url.searchParams.has('playbook_view')) {
+      url.searchParams.delete('playbook_view');
+      mutated = true;
+    }
+    if (mutated) {
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }, [activeTab]);
+
+  // URL hash & popstate sync for deep linking and browser back/forward
+  useEffect(() => {
+    const syncLocation = () => {
+      const hash = window.location.hash.replace(/^#/, '').toLowerCase();
+      if (hash in HASH_TO_TAB) {
+        setActiveTabState(HASH_TO_TAB[hash]);
+      }
+      setDemoMode(isDemoMode());
+    };
+    syncLocation();
+    window.addEventListener('hashchange', syncLocation);
+    window.addEventListener('popstate', syncLocation);
+    return () => {
+      window.removeEventListener('hashchange', syncLocation);
+      window.removeEventListener('popstate', syncLocation);
+    };
+  }, []);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const handleToggleCompact = () => {
+    setIsSidebarCompact((prev) => !prev);
+  };
+
+  const isLanding = activeTab === 'LANDING';
+  const independentView = INDEPENDENT_TABS.has(activeTab);
+
+  // Load workspace data from Dual Motion backend (or explicit read-only ?demo=1 fixture router)
+  useEffect(() => {
+    if (isLanding) {
+      setIsLoading(false);
+      return;
+    }
+
+    // Independent views (e.g. Intelligence) still benefit from lightweight demand-unit context
+    // for AccountContextBar and AccountDrawer without blocking the independent screen.
+    if (independentView) {
+      setIsLoading(false);
+      if (activeTab === 'INTELLIGENCE' && accounts.length === 0) {
+        let live = true;
+        fetchDemandUnits()
+          .then((units) => {
+            if (live && units.length) setAccounts(units);
+          })
+          .catch(() => {});
+        return () => {
+          live = false;
+        };
+      }
+      return;
+    }
+
+    let isMounted = true;
+    async function loadBackendData() {
+      setIsLoading(true);
+      try {
+        const [liveUnits, liveTasks, liveConnectors, liveSignals, livePlaybooks, policy] =
+          await Promise.all([
+            fetchDemandUnits(),
+            fetchTasks(),
+            fetchConnectors(),
+            fetchSignals(),
+            fetchPlaybooks(),
+            fetchScoringPolicy(),
+          ]);
+        if (!isMounted) return;
+        if (policy?.formula) {
+          setScoreFormula(policy.formula.replaceAll('×', ' × ').replaceAll('  ', ' '));
+        }
+        setAccounts(liveUnits);
+        setTasks(liveTasks);
+        setConnectors(liveConnectors);
+        setSignals(liveSignals);
+        setPlaybooks(livePlaybooks);
+        setDrawerAccount((current) =>
+          current ? liveUnits.find((unit) => unit.id === current.id) || null : null
+        );
+        setLastUpdated(new Date().toISOString());
+        setLoadError('');
+        const status = await fetchJevAutomationStatus();
+        if (isMounted) setRuntime(status);
+      } catch (err) {
+        if (isMounted) {
+          setLoadError(err instanceof Error ? err.message : 'Workspace data is unavailable.');
+        }
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+    loadBackendData();
+    const refresh = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadBackendData();
+    }, 60_000);
+    return () => {
+      window.clearInterval(refresh);
+      isMounted = false;
+    };
+  }, [refreshNonce, independentView, isLanding, demoMode, activeTab]);
+
+  const visibleAccounts = accounts.filter((a) => {
+    if (!searchFilter) return true;
+    const query = searchFilter.toLowerCase();
+    return (
+      a.accountName.toLowerCase().includes(query) ||
+      a.domain.toLowerCase().includes(query) ||
+      a.solutionTarget.toLowerCase().includes(query)
+    );
+  });
+
+  return (
+    <AccountContextProvider
+      accounts={accounts}
+      accountsLoading={isLoading}
+      drawerAccount={drawerAccount}
+      onOpenDrawer={(acc) => setDrawerAccount(acc)}
+      onCloseDrawer={() => setDrawerAccount(null)}
+    >
+      <WorkspaceShell
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        accounts={accounts}
+        visibleAccounts={visibleAccounts}
+        signals={signals}
+        playbooks={playbooks}
+        connectors={connectors}
+        tasks={tasks}
+        searchFilter={searchFilter}
+        setSearchFilter={setSearchFilter}
+        theme={theme}
+        handleToggleTheme={handleToggleTheme}
+        isSidebarHidden={isSidebarHidden}
+        setIsSidebarHidden={setIsSidebarHidden}
+        isSidebarCompact={isSidebarCompact}
+        handleToggleCompact={handleToggleCompact}
+        refreshNonce={refreshNonce}
+        setRefreshNonce={setRefreshNonce}
+        scoreFormula={scoreFormula}
+        isLoading={isLoading}
+        loadError={loadError}
+        lastUpdated={lastUpdated}
+        runtime={runtime}
+        independentView={independentView}
+        demoMode={demoMode}
+      />
+    </AccountContextProvider>
   );
 }
 

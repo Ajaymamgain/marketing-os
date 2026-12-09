@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Search, ShieldCheck, X } from 'lucide-react';
 import { TelemetrySignal, AccountDemandUnit, ActiveNavTab } from '../types';
 import { fetchDecisionRecommendations, DecisionRecommendation } from '../services/api';
+import { useAccountContext } from '../context/AccountContext';
+import { buildWorkspaceHref } from '../demo/demoMode';
 
 interface Props {
   signals: TelemetrySignal[];
@@ -18,6 +20,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
   onSelectAccount,
   onNavigateTab,
 }) => {
+  const { focusAccount } = useAccountContext();
   const [items, setItems] = useState<DecisionRecommendation[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -325,11 +328,24 @@ export const DecisionOperationsView: React.FC<Props> = ({
                   )}
                   <a
                     className="dm-text-button"
-                    href="#playbooks"
+                    href={buildWorkspaceHref({
+                      hash: 'playbooks',
+                      params: {
+                        account: item.account_domain,
+                        unit: item.demand_unit_key,
+                        playbook_view: 'preview',
+                      },
+                    })}
                     onClick={(event) => {
-                      sessionStorage.setItem('dm-playbook-demand-unit', item.demand_unit_key);
+                      focusAccount({
+                        domain: item.account_domain,
+                        unitId: item.demand_unit_key,
+                      });
                       if (onNavigateTab) {
                         event.preventDefault();
+                        const url = new URL(window.location.href);
+                        url.searchParams.set('playbook_view', 'preview');
+                        window.history.replaceState(window.history.state, '', url);
                         onNavigateTab('SIGNALS');
                       }
                     }}

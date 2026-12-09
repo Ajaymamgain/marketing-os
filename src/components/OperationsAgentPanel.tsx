@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw, ArrowRight, Activity } from 'lucide-react';
+import { workspaceFetch } from '../demo/demoFetch';
 
 type Review = { success: boolean; run_id?: string; status: string; stop_reason?: string; steps: Array<{ action: string; status: string; result?: Record<string, unknown> }> };
 type OperatorStatus = { enabled: boolean; installed: boolean; runs: Array<{ id: string; status: string; completed_at: string | null; result: Review }> };
@@ -15,7 +16,7 @@ export function OperationsAgentPanel({ light }: { light: boolean }) {
     let active = true;
     async function load() {
       try {
-        const [state, me] = await Promise.all([fetch('/v1/operator/status', { credentials: 'include' }), fetch('/v1/auth/me', { credentials: 'include' })]);
+        const [state, me] = await Promise.all([workspaceFetch('/v1/operator/status', { credentials: 'include' }), workspaceFetch('/v1/auth/me', { credentials: 'include' })]);
         if (!state.ok || !me.ok) throw new Error('Operations runtime status could not load.');
         const [next, session] = await Promise.all([state.json(), me.json()]);
         if (active) { setStatus(next); setOwner(session.role === 'owner'); }
@@ -27,10 +28,10 @@ export function OperationsAgentPanel({ light }: { light: boolean }) {
   async function run() {
     setRunning(true); setError('');
     try {
-      const me = await fetch('/v1/auth/me', { credentials: 'include' });
+      const me = await workspaceFetch('/v1/auth/me', { credentials: 'include' });
       if (!me.ok) throw new Error('Sign in again to run an operations review.');
       const session = await me.json();
-      const response = await fetch('/v1/operator/run', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token }, body: JSON.stringify({ goal: 'workspace_review' }), signal: AbortSignal.timeout(100_000) });
+      const response = await workspaceFetch('/v1/operator/run', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token }, body: JSON.stringify({ goal: 'workspace_review' }), signal: AbortSignal.timeout(100_000) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || (response.status === 429 ? 'A review is already running. Try again shortly.' : 'The operations review could not complete.'));
       setReview(result);

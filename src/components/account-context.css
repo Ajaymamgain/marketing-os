@@ -1,0 +1,363 @@
+/* Understated global Account context bar & read-only sample indicator */
+
+.ac-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  max-width: 1440px;
+  margin: 0 auto 14px;
+  padding: 7px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  color: #0f172a;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+.ac-bar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.ac-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.ac-picker-wrap {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 320px;
+}
+
+.ac-trigger {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ac-trigger:hover {
+  border-color: #94a3b8;
+  background: #ffffff;
+}
+
+.ac-trigger.is-focused {
+  background: #f8fbff;
+  border-color: #93c5fd;
+}
+
+.ac-trigger:focus-visible,
+.ac-unit-select select:focus-visible,
+.ac-action-btn:focus-visible,
+.ac-option:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.ac-trigger-text {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ac-trigger-name {
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-trigger-domain {
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-trigger-chevron {
+  flex: none;
+  color: #64748b;
+}
+
+.ac-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 45;
+  width: min(360px, calc(100vw - 32px));
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.16);
+  overflow: hidden;
+}
+
+.ac-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #64748b;
+}
+
+.ac-search input {
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.ac-options {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.ac-option {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #0f172a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ac-option:hover {
+  background: #f1f5f9;
+}
+
+.ac-option.is-selected {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.ac-option-main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ac-option-main strong {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-option-main small {
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-option.is-selected .ac-option-main small {
+  color: #1d4ed8;
+}
+
+.ac-option-units {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-options-empty {
+  padding: 14px 12px;
+  font-size: 13px;
+  color: #64748b;
+  text-align: center;
+}
+
+.ac-unit-select select {
+  min-height: 36px;
+  max-width: 220px;
+  padding: 5px 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+}
+
+.ac-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ac-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #334155;
+  font: 500 12.5px 'IBM Plex Sans', system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ac-action-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.ac-clear-btn {
+  color: #475569;
+}
+
+/* Global read-only sample mode bar (shown once when ?demo=1 is active) */
+.dm-sample-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 6px 16px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  color: #334155;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.dm-sample-bar strong {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.dm-sample-bar-note {
+  color: #475569;
+}
+
+/* Reusable no-match state for explicit ?account= URLs */
+.ac-not-found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 22px 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  color: #0f172a;
+}
+
+.ac-not-found-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 66ch;
+}
+
+.ac-not-found-kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.ac-not-found-body h2 {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans', system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.ac-not-found-body p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.ac-not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .ac-bar {
+    padding: 8px 10px;
+  }
+
+  .ac-picker-wrap {
+    flex: 1 1 100%;
+  }
+
+  .ac-trigger,
+  .ac-unit-select select,
+  .ac-action-btn {
+    min-height: 44px;
+  }
+
+  .ac-unit-select {
+    width: 100%;
+  }
+
+  .ac-unit-select select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .ac-bar-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

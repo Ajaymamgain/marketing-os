@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ShieldCheck, ArrowRight, Users } from 'lucide-react';
 import { AccountDemandUnit } from '../types';
+import { AccountContextNotFound, useAccountContext } from '../context/AccountContext';
 
 interface Props {
   accounts: AccountDemandUnit[];
@@ -17,8 +18,10 @@ export const CommitteeCoverageInspectorView: React.FC<Props> = ({
   accounts,
   onSelectAccount,
 }) => {
-  const [selectedId, setSelectedId] = useState('');
-  const selected = accounts.find((a) => a.id === selectedId) || accounts[0];
+  const { accountsLoading, focusAccount, clearAccountContext, resolveSelection } =
+    useAccountContext();
+  const selection = resolveSelection(accounts, accountsLoading);
+  const selected = selection.account;
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-6">
@@ -32,8 +35,12 @@ export const CommitteeCoverageInspectorView: React.FC<Props> = ({
           <select
             className="dm-input w-full sm:min-w-[340px] sm:max-w-[420px]"
             value={selected?.id || ''}
-            onChange={(e) => setSelectedId(e.target.value)}
+            onChange={(e) => {
+              const next = accounts.find((a) => a.id === e.target.value);
+              if (next) focusAccount(next);
+            }}
           >
+            {!selected && <option value="">Select a demand unit</option>}
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.accountName} · {a.solutionTarget}
@@ -43,7 +50,17 @@ export const CommitteeCoverageInspectorView: React.FC<Props> = ({
         </label>
       </div>
 
-      {!selected ? (
+      {selection.status === 'loading' ? (
+        <div className="dm-card dm-empty" role="status">
+          Loading coverage checks for {selection.requestedDomain || 'requested account'}…
+        </div>
+      ) : selection.status === 'not_found' ? (
+        <AccountContextNotFound
+          domain={selection.requestedDomain}
+          unitId={selection.requestedUnitId}
+          onClearContext={clearAccountContext}
+        />
+      ) : !selected ? (
         <div className="dm-card dm-empty">No demand units available.</div>
       ) : (
         <>

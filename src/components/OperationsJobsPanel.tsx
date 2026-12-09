@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { ActiveNavTab } from '../types';
+import { workspaceFetch } from '../demo/demoFetch';
 import { OperationsInstructions, type InstructionProfile } from './OperationsInstructions';
 import {
   OperationsAgentBoard,
@@ -167,14 +168,14 @@ const SKILLS = [
 ] as const;
 
 async function read<T>(path: string): Promise<T> {
-  const response = await fetch(path, { credentials: 'include' });
+  const response = await workspaceFetch(path, { credentials: 'include' });
   if (!response.ok) throw new Error('Operations Desk status could not load.');
   return response.json();
 }
 
 async function mutate<T = Record<string, unknown>>(path: string, body: unknown): Promise<T> {
   const session = await read<{ csrf_token: string }>('/v1/auth/me');
-  const response = await fetch(path, {
+  const response = await workspaceFetch(path, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
@@ -309,7 +310,7 @@ export function OperationsJobsPanel({
   const loadSkills = async (showSpinner = true) => {
     if (showSpinner) setSkillsLoading(true);
     try {
-      const response = await fetch('/v1/operations/skills', { credentials: 'include' });
+      const response = await workspaceFetch('/v1/operations/skills', { credentials: 'include' });
       if (!response.ok) {
         throw new Error(
           response.status === 404

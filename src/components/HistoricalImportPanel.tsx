@@ -1,6 +1,7 @@
 import React, {useEffect,useState} from 'react';
 import {Upload,Database,RefreshCw,ShieldCheck,ArrowRight,TriangleAlert} from 'lucide-react';
 import {fetchHistoricalImports,previewHistoricalImport,updateHistoricalImport,type HistoricalImport} from '../services/api';
+import { workspaceFetch } from '../demo/demoFetch';
 
 const date=(value:string|null)=>value ? new Date(value).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : 'No accepted dates';
 async function csvText(file:File|null) {
@@ -25,7 +26,7 @@ export function HistoricalImportPanel() {
   const [releaseReview,setReleaseReview]=useState<string|null>(null);
   useEffect(()=>{
     let active=true;
-    fetch('/v1/auth/me',{credentials:'include'}).then(r=>r.ok?r.json():null)
+    workspaceFetch('/v1/auth/me',{credentials:'include'}).then(r=>r.ok?r.json():null)
       .then(s=>{if(active) setCanEdit(['owner','admin'].includes(s?.role));}).catch(()=>{});
     return ()=>{active=false;};
   },[]);

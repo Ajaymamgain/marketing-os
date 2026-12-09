@@ -29,6 +29,11 @@ import { IntelligencePortfolioMap } from '../components/IntelligencePortfolioMap
 import { IntelligenceDensityView } from '../components/IntelligenceDensityView';
 import { AccountQuickViewModal } from '../components/AccountQuickViewModal';
 import { AccountLiftCard } from '../components/AccountLiftCard';
+import {
+  AccountContextNotFound,
+  normalizeAccountDomain,
+  useAccountContext,
+} from '../context/AccountContext';
 import { AccountDemandUnit, TelemetrySignal } from '../types';
 
 type Mode = 'overview' | 'enrichment' | 'lookalikes' | 'news' | 'ads';
@@ -146,9 +151,8 @@ export function CompanyIntelligenceView({
   const [listPage, setListPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_LIST_PAGE_SIZE);
 
-  const [selected, setSelected] = useState(
-    () => new URLSearchParams(window.location.search).get('account') || ''
-  );
+  const { focusedDomain, focusAccount, clearAccountContext } = useAccountContext();
+  const [selected, setSelected] = useState(() => focusedDomain || '');
   const [quickViewDomain, setQuickViewDomain] = useState<string | null>(null);
   const [detail, setDetail] = useState<IntelligenceDetail | null>(null);
   const [detailError, setDetailError] = useState('');
@@ -170,16 +174,32 @@ export function CompanyIntelligenceView({
   const detailCacheRef = useRef<Map<string, IntelligenceDetail>>(new Map());
   const listRowsRef = useRef<HTMLDivElement | null>(null);
 
+  // Sync only intelligence-specific query params; AccountContext owns ?account= on explicit selection.
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (mode === 'ads') url.searchParams.set('intelligence_view', 'ads');
-    else url.searchParams.delete('intelligence_view');
-    if (portfolioView !== 'list') url.searchParams.set('layout', portfolioView);
-    else url.searchParams.delete('layout');
-    if (selected) url.searchParams.set('account', selected);
-    else url.searchParams.delete('account');
-    window.history.replaceState(window.history.state, '', url);
-  }, [mode, portfolioView, selected]);
+    let mutated = false;
+    if (mode === 'ads') {
+      if (url.searchParams.get('intelligence_view') !== 'ads') {
+        url.searchParams.set('intelligence_view', 'ads');
+        mutated = true;
+      }
+    } else if (url.searchParams.has('intelligence_view')) {
+      url.searchParams.delete('intelligence_view');
+      mutated = true;
+    }
+    if (portfolioView !== 'list') {
+      if (url.searchParams.get('layout') !== portfolioView) {
+        url.searchParams.set('layout', portfolioView);
+        mutated = true;
+      }
+    } else if (url.searchParams.has('layout')) {
+      url.searchParams.delete('layout');
+      mutated = true;
+    }
+    if (mutated) {
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }, [mode, portfolioView]);
 
   useEffect(() => {
     let live = true;
@@ -271,12 +291,33 @@ export function CompanyIntelligenceView({
     setListPage(0);
   };
 
+  const focusedCompanyMatch = useMemo(() => {
+    if (!focusedDomain || !data) return null;
+    return (
+      data.companies.find((c) => normalizeAccountDomain(c.domain) === focusedDomain) ||
+      null
+    );
+  }, [data, focusedDomain]);
+
+  const focusedAccountMissing = Boolean(focusedDomain && data && !focusedCompanyMatch);
+
+  // Sync local view selection from shared AccountContext or local default without mutating URL.
   useEffect(() => {
     if (!data) return;
+    if (focusedDomain) {
+      if (focusedCompanyMatch) {
+        if (selected !== focusedCompanyMatch.domain) {
+          setSelected(focusedCompanyMatch.domain);
+        }
+      } else if (selected !== '') {
+        setSelected('');
+      }
+      return;
+    }
     if (!companies.some((c) => c.domain === selected)) {
       setSelected(companies[0]?.domain || '');
     }
-  }, [companies, selected, data]);
+  }, [companies, selected, data, focusedDomain, focusedCompanyMatch]);
 
   // Keep paginated List view synced to the currently selected account and page size
   const totalListPages = Math.max(1, Math.ceil(companies.length / pageSize));
@@ -446,12 +487,14 @@ export function CompanyIntelligenceView({
     const next = companies[quickViewIndex + delta];
     if (next) {
       setSelected(next.domain);
+      focusAccount({ domain: next.domain });
       setQuickViewDomain(next.domain);
     }
   };
 
   const handleSelectAccount = (domain: string) => {
     setSelected(domain);
+    focusAccount({ domain });
     if (mode === 'news') {
       setNewsCompany(domain);
       setOffset(0);
@@ -468,6 +511,7 @@ export function CompanyIntelligenceView({
 
   const handleInspectAccount = (domain: string, targetMode: Mode = 'overview') => {
     setSelected(domain);
+    focusAccount({ domain });
     setQuickViewDomain(null);
     setMode(targetMode);
     setPortfolioView('list');
@@ -1008,7 +1052,7 @@ export function CompanyIntelligenceView({
           companies={companies}
           totalAccounts={totalAccounts}
           selectedDomain={selected}
-          onSelectAccount={(domain) => setSelected(domain)}
+          onSelectAccount={handleSelectAccount}
           onInspectAccount={handleInspectAccount}
           onQuickView={openQuickView}
         />
@@ -1022,7 +1066,7 @@ export function CompanyIntelligenceView({
             setIndustry(nextIndustry);
             setListPage(0);
           }}
-          onSelectAccount={(domain) => setSelected(domain)}
+          onSelectAccount={handleSelectAccount}
           onInspectAccount={handleInspectAccount}
           onQuickView={openQuickView}
         />
@@ -1267,7 +1311,14 @@ export function CompanyIntelligenceView({
           </aside>
 
           <section className="ci-detail" aria-label="Selected account profile">
-            {!company ? (
+            {focusedAccountMissing ? (
+              <div className="ci-detail-body">
+                <AccountContextNotFound
+                  domain={focusedDomain}
+                  onClearContext={clearAccountContext}
+                />
+              </div>
+            ) : !company ? (
               <div className="ci-detail-body">
                 {mode === 'news' ? (
                   renderNewsRegion()

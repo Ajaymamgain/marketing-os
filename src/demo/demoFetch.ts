@@ -1,0 +1,480 @@
+import { isDemoMode } from './demoMode';
+import {
+  DEMO_MANAGED_PLAYBOOKS,
+  buildDemoAudiencePlaybookConfig,
+  buildDemoAudiencePlaybookPreview,
+  buildDemoCustomPlaybooks,
+  buildDemoDecisionRecommendations,
+  buildDemoDemandUnitInspection,
+  buildDemoDemandUnitsDossiers,
+  buildDemoIntelligenceDetail,
+  buildDemoIntelligenceNews,
+  buildDemoIntelligencePortfolio,
+  buildDemoPlaybookLift,
+  buildDemoPlaybookSkills,
+  buildDemoScoreHistory,
+  buildDemoSignals,
+  buildDemoTasks,
+  SAMPLE_UNITS,
+} from './demoFixtures';
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function handleDemoRequest(url: URL, method: string): Response {
+  const upperMethod = method.toUpperCase();
+  const path = url.pathname;
+
+  // Block all mutations / writes locally in read-only sample mode — zero network or provider calls.
+  if (upperMethod !== 'GET' && upperMethod !== 'HEAD') {
+    return jsonResponse(
+      {
+        success: false,
+        error:
+          'Sample workspace is read-only. Saving changes, imports, and provider actions are disabled in sample mode.',
+      },
+      403
+    );
+  }
+
+  // Auth / session (read-only sample viewer — no passwords, tokens, or live session)
+  if (path === '/v1/auth/me') {
+    return jsonResponse({
+      role: 'viewer',
+      email: 'sample-viewer@workspace.example',
+      tenant_id: 'sample-workspace',
+      local_workspace: true,
+      sample_mode: true,
+    });
+  }
+
+  // Demand units list, exact detail inspection, score history, jev decision
+  if (path === '/v1/demand-units') {
+    return jsonResponse(buildDemoDemandUnitsDossiers());
+  }
+
+  const scoreHistoryMatch = path.match(/^\/v1\/demand-units\/([^/]+)\/score-history$/);
+  if (scoreHistoryMatch) {
+    const key = decodeURIComponent(scoreHistoryMatch[1]);
+    const result = buildDemoScoreHistory(key);
+    return result ? jsonResponse(result) : jsonResponse({ error: 'Demand unit not found' }, 404);
+  }
+
+  const jevDecisionMatch = path.match(/^\/v1\/demand-units\/([^/]+)\/jev-decision$/);
+  if (jevDecisionMatch) {
+    const key = decodeURIComponent(jevDecisionMatch[1]);
+    const dossier = buildDemoDemandUnitsDossiers().find(
+      (d) => d.demand_unit.demand_unit_key === key
+    );
+    return dossier
+      ? jsonResponse({ jev_decision: dossier.jev_decision })
+      : jsonResponse({ error: 'Demand unit not found' }, 404);
+  }
+
+  const demandUnitDetailMatch = path.match(/^\/v1\/demand-units\/([^/]+)$/);
+  if (demandUnitDetailMatch) {
+    const key = decodeURIComponent(demandUnitDetailMatch[1]);
+    const inspection = buildDemoDemandUnitInspection(key);
+    return inspection
+      ? jsonResponse(inspection)
+      : jsonResponse({ error: 'Demand unit not found' }, 404);
+  }
+
+  // Tasks & Signals
+  if (path === '/v1/tasks') {
+    return jsonResponse(buildDemoTasks());
+  }
+  if (path === '/v1/signals') {
+    return jsonResponse(buildDemoSignals());
+  }
+
+  // Scoring policy & configuration
+  if (path === '/v1/scoring-policy') {
+    return jsonResponse({
+      fit: 0.35,
+      intent: 0.4,
+      coverage: 0.25,
+      fit_percent: 35,
+      intent_percent: 40,
+      coverage_percent: 25,
+      formula: 'fit × 0.35 + intent × 0.40 + coverage × 0.25',
+      updated_at: '2026-11-15T00:00:00Z',
+    });
+  }
+  if (path === '/v1/scoring-configuration') {
+    return jsonResponse({
+      policy: {
+        fit: 0.35,
+        intent: 0.4,
+        coverage: 0.25,
+        fit_percent: 35,
+        intent_percent: 40,
+        coverage_percent: 25,
+        formula: 'fit × 0.35 + intent × 0.40 + coverage × 0.25',
+        updated_at: '2026-11-15T00:00:00Z',
+      },
+      activity_scores: [
+        { activity_type: 'pricing_page_visit', points: 25, decay_days: 30, repeat_cap: 2 },
+        { activity_type: 'webinar_attended', points: 20, decay_days: 45, repeat_cap: 3 },
+        { activity_type: 'sandbox_benchmark', points: 30, decay_days: 30, repeat_cap: 2 },
+        { activity_type: 'content_download', points: 10, decay_days: 60, repeat_cap: 3 },
+      ],
+      can_edit: false,
+    });
+  }
+  if (path === '/v1/activity-scores') {
+    return jsonResponse({
+      activity_scores: [
+        { activity_type: 'pricing_page_visit', points: 25, decay_days: 30, repeat_cap: 2 },
+        { activity_type: 'webinar_attended', points: 20, decay_days: 45, repeat_cap: 3 },
+        { activity_type: 'sandbox_benchmark', points: 30, decay_days: 30, repeat_cap: 2 },
+      ],
+    });
+  }
+  if (path === '/v1/scoring-models') {
+    const sampleDoc = {
+      settings: {
+        intent_window_days: 90,
+        default_half_life_days: 21,
+        repeat_multiplier: 0.5,
+        daily_event_cap: 3,
+        activity_points_cap: 100,
+        normalization_scale: 100,
+        exclude_bots: true,
+        half_lives: { pricing_page_visit: 14, webinar_attended: 30, sandbox_benchmark: 21 },
+        activity_rules: [],
+        fit: {
+          target_industries: ['Cloud Infrastructure', 'Biotechnology & Life Sciences', 'Logistics & Supply Chain'],
+          target_technologies: ['Kubernetes', 'Snowflake', 'Marketo'],
+          headcount_min: 200,
+          headcount_max: 10000,
+          revenue_min: 25000000,
+          revenue_max: 2000000000,
+          component_weights: { headcount: 0.25, industry: 0.35, revenue: 0.2, technology: 0.2 },
+          minimum_known_weight: 0.5,
+          tier_multipliers: { tier_1: 1.0, tier_2: 0.9, tier_3: 0.75 },
+        },
+        coverage: {
+          recency_window_days: 45,
+          role_points: { economic_buyer: 35, champion: 35, technical_evaluator: 30 },
+          two_role_bonus: 10,
+          three_role_bonus: 20,
+        },
+      },
+      weights: { fit: 0.35, intent: 0.4, coverage: 0.25 },
+      activity_points: { pricing_page_visit: 25, webinar_attended: 20, sandbox_benchmark: 30 },
+    };
+    return jsonResponse({
+      observed_events: [
+        { event_type: 'pricing_page_visit', label: 'Pricing page visit', events: 14 },
+        { event_type: 'webinar_attended', label: 'Webinar attended', events: 9 },
+        { event_type: 'sandbox_benchmark', label: 'Sandbox benchmark', events: 7 },
+      ],
+      models: [
+        {
+          model_id: 'sample-default-v1',
+          name: 'Dual Motion Sample Model (read-only)',
+          description: 'Read-only sample composite weighting (35% fit / 40% intent / 25% coverage).',
+          revision: 1,
+          published_revision: 1,
+          updated_at: '2026-11-15T00:00:00Z',
+          document: sampleDoc,
+        },
+      ],
+      active_model_id: 'sample-default-v1',
+      workspace: { document: sampleDoc, token: 'sample-readonly', revision: 1 },
+      can_edit: false,
+    });
+  }
+
+  // Connectors (honest read-only sample state — no live tokens or fabricated active writes)
+  if (path === '/v1/connectors') {
+    return jsonResponse({
+      connectors: [
+        {
+          id: 'marketo_mcp_sample',
+          name: 'Adobe Marketo MCP (sample)',
+          kind: 'MARKETING_AUTOMATION',
+          transport: 'mcp',
+          status: 'DRY_RUN',
+          role: 'audience_delivery',
+          mcp: {
+            configured: false,
+            published: true,
+            header_names: [],
+          },
+        },
+        {
+          id: 'crm_readonly_sample',
+          name: 'CRM Opportunity Feed (sample)',
+          kind: 'CRM',
+          transport: 'snapshot',
+          status: 'SAMPLE_SNAPSHOT',
+          role: 'revenue_context',
+        },
+      ],
+    });
+  }
+
+  // Playbooks, Custom Playbooks, Audience Playbook Preview/Config/Runs, Marketo catalog & Skills
+  if (path === '/v1/playbooks') {
+    return jsonResponse(DEMO_MANAGED_PLAYBOOKS);
+  }
+  if (path === '/v1/custom-playbooks') {
+    return jsonResponse(buildDemoCustomPlaybooks());
+  }
+  const customMatchesRoute = path.match(/^\/v1\/custom-playbooks\/([^/]+)\/matches$/);
+  if (customMatchesRoute) {
+    const id = decodeURIComponent(customMatchesRoute[1]);
+    const found = buildDemoCustomPlaybooks().find((p) => p.id === id);
+    return jsonResponse({ matched_units: found?.matched_units || [] });
+  }
+
+  if (path === '/v1/audience-playbook/config') {
+    const unitKey = url.searchParams.get('demand_unit_key') || '';
+    const playCode = url.searchParams.get('play_code') || '*';
+    const cfg = buildDemoAudiencePlaybookConfig(unitKey, playCode);
+    return cfg ? jsonResponse(cfg) : jsonResponse({ error: 'Demand unit not found' }, 404);
+  }
+  if (path === '/v1/audience-playbook/preview') {
+    const unitKey = url.searchParams.get('demand_unit_key') || '';
+    const listId = url.searchParams.get('marketo_list_id');
+    const playCode = url.searchParams.get('play_code') || '*';
+    const preview = buildDemoAudiencePlaybookPreview(unitKey, listId, playCode);
+    return preview ? jsonResponse(preview) : jsonResponse({ error: 'Demand unit not found' }, 404);
+  }
+  if (path === '/v1/audience-playbook/runs') {
+    return jsonResponse({ runs: [] });
+  }
+  if (path === '/v1/playbook-skills') {
+    return jsonResponse(buildDemoPlaybookSkills());
+  }
+  if (path === '/v1/marketo/static-lists') {
+    return jsonResponse({
+      lists: [
+        { id: 4102, name: 'DM Sample · Educational Nurture Static List' },
+        { id: 4108, name: 'DM Sample · Executive Briefing Assist List' },
+      ],
+    });
+  }
+  if (path === '/v1/marketo/playbook-assets') {
+    return jsonResponse({
+      counts: { programs: 2, smart_campaigns: 2, smart_lists: 2 },
+      programs: [
+        {
+          id: 9001,
+          name: 'Sample Educational Nurture Program',
+          type: 'Engagement',
+          status: 'Sample preview',
+          folder: 'Dual Motion Sample',
+        },
+        {
+          id: 9002,
+          name: 'Sample Executive Technical Briefing',
+          type: 'Default',
+          status: 'Sample preview',
+          folder: 'Dual Motion Sample',
+        },
+      ],
+      smart_campaigns: [
+        {
+          id: 9101,
+          name: 'Sample · Added to Educational Nurture List',
+          is_active: false,
+          status: 'Dry run',
+          smart_list_id: 9201,
+        },
+        {
+          id: 9102,
+          name: 'Sample · Consent & Opt-out Guard',
+          is_active: false,
+          status: 'Dry run',
+          smart_list_id: 9202,
+        },
+      ],
+      smart_lists: [
+        { id: 9201, name: 'Sample · Eligible Consented Contacts', folder: 'Dual Motion Sample' },
+        { id: 9202, name: 'Sample · Marketing Opt-out Exclusions', folder: 'Dual Motion Sample' },
+      ],
+    });
+  }
+
+  // Playbook Lift (verbatim offline CausalML 0.18.0 simulation)
+  if (path === '/v1/playbook-lift') {
+    const account = url.searchParams.get('account');
+    return jsonResponse(buildDemoPlaybookLift(account));
+  }
+
+  // Company Intelligence & News & Ad Creatives
+  if (path === '/v1/company-intelligence') {
+    return jsonResponse(buildDemoIntelligencePortfolio());
+  }
+  if (path === '/v1/company-intelligence/news') {
+    return jsonResponse(buildDemoIntelligenceNews(url.searchParams));
+  }
+  const intelDetailMatch = path.match(/^\/v1\/company-intelligence\/accounts\/([^/]+)$/);
+  if (intelDetailMatch) {
+    const domain = decodeURIComponent(intelDetailMatch[1]);
+    const detail = buildDemoIntelligenceDetail(domain);
+    return detail ? jsonResponse(detail) : jsonResponse({ error: 'Account research not found' }, 404);
+  }
+  if (path === '/v1/ad-intelligence') {
+    const domain = url.searchParams.get('domain') || '';
+    return jsonResponse({
+      domain,
+      ads: [],
+      total: 0,
+      matching_records: 0,
+      counts: { linkedin: 0, meta: 0 },
+      summary: {
+        collected: 0,
+        previews: 0,
+        formats: [],
+        timeline: [],
+        first_reported: null,
+        latest_reported: null,
+      },
+      creative_research: { configured: false, manual_only: true, batch_limit: 6 },
+      changes: [],
+      collections: [],
+      connections: {
+        linkedin: { token_saved: false, live_api_verified: false, last_verified_at: null, error: null, direct_refresh: false },
+        meta: { token_saved: false, live_api_verified: false, last_verified_at: null, error: null, direct_refresh: false },
+      },
+      coverage: { linkedin: 'Not collected in sample workspace', meta: 'Not collected in sample workspace' },
+      can_edit: false,
+      next_offset: null,
+    });
+  }
+  if (path === '/v1/ad-intelligence/overview') {
+    return jsonResponse({
+      brands: [],
+      ads: [],
+      total: 0,
+      matching_records: 0,
+      matching_brands: 0,
+      next_offset: null,
+      summary: {
+        researched_accounts: 12,
+        brands_with_images: 0,
+        collected_ads: 0,
+        ads_with_images: 0,
+        visual_groups: 0,
+      },
+    });
+  }
+
+  // Decision Operations, Automation Status, Funnel Metrics, Rules
+  if (path === '/v1/operator/recommendations') {
+    return jsonResponse(buildDemoDecisionRecommendations());
+  }
+  if (path === '/v1/operator/status') {
+    return jsonResponse({
+      enabled: false,
+      installed: false,
+      runs: [],
+    });
+  }
+  if (path === '/v1/automation/status') {
+    return jsonResponse({
+      success: true,
+      automation: {
+        enabled: false,
+        running: false,
+        cadence_seconds: 300,
+        cycles_completed: 0,
+        units_evaluated: SAMPLE_UNITS.length,
+        decisions_applied: SAMPLE_UNITS.length,
+        changes_applied: 0,
+        failed_units: 0,
+        recent_decisions: [],
+      },
+      decision_engine: {
+        configured: false,
+        provider: 'sample_offline',
+        model: 'sample-policy-v1',
+        architecture: 'read_only_sample',
+      },
+      execution_policy: {
+        score_formula: 'fit × 0.35 + intent × 0.40 + coverage × 0.25',
+        coverage_zero_block: true,
+        tenant_scoped: true,
+        strict_jev: true,
+        integration_mode: 'dry_run',
+      },
+    });
+  }
+  if (path === '/v1/automation/api-decisions') {
+    return jsonResponse({
+      enabled: false,
+      revision: 1,
+      can_edit: false,
+      note: 'Read-only sample workspace — API decision toggles are disabled.',
+    });
+  }
+  if (path === '/v1/funnel-metrics') {
+    const counts: Record<string, number> = {};
+    for (const u of SAMPLE_UNITS) {
+      counts[u.stage] = (counts[u.stage] || 0) + 1;
+    }
+    return jsonResponse({ stages: counts, total: SAMPLE_UNITS.length });
+  }
+  if (path === '/v1/rules') {
+    return jsonResponse({ rules: [] });
+  }
+  if (path === '/v1/imports') {
+    return jsonResponse({ imports: [] });
+  }
+  if (path === '/v1/operations/skills') {
+    return jsonResponse({ skills: [] });
+  }
+  if (path === '/v1/segments/sources') {
+    return jsonResponse({
+      api_enabled: false,
+      marketo: {
+        mcp_verified: false,
+        native_adapter_configured: false,
+        last_activity_sync: null,
+        catalog: { status: 'sample_empty', stored_assets: 0 },
+      },
+    });
+  }
+  if (path === '/v1/segments/accounts' || path === '/v1/segments/assets') {
+    return jsonResponse({ accounts: [], assets: [], total: 0 });
+  }
+  if (path === '/v1/simulator/snapshot' || path === '/v1/simulator/synthetic') {
+    return jsonResponse({ error: 'Historical replay files are unavailable in read-only sample mode.' }, 404);
+  }
+
+  // Minimal honest empty response for any other unsupported sample GET route
+  return jsonResponse({});
+}
+
+/**
+ * Shared fetch wrapper for Dual Motion API requests.
+ * - On normal non-demo URLs: delegates 100% directly to native fetch().
+ * - On explicit ?demo=1 URLs (when allowed): serves read-only sample fixtures
+ *   for relative /v1/* endpoints and blocks all write mutations locally.
+ */
+export async function workspaceFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  if (!isDemoMode()) {
+    return fetch(input, init);
+  }
+
+  const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  const resolved = new URL(rawUrl, window.location.origin);
+
+  if (!resolved.pathname.startsWith('/v1/')) {
+    return fetch(input, init);
+  }
+
+  const method = init?.method || (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET') || 'GET';
+  return handleDemoRequest(resolved, method);
+}

@@ -35,6 +35,7 @@ import {
   fetchScoreHistory,
   inspectDemandUnit,
 } from '../services/api';
+import { AccountContextNotFound, useAccountContext } from '../context/AccountContext';
 
 interface Props {
   accounts: AccountDemandUnit[];
@@ -111,8 +112,13 @@ export const CustomerJourneyView: React.FC<Props> = ({
   onSelectAccount,
   onNavigateTab,
 }) => {
+  const {
+    accountsLoading,
+    focusAccount,
+    clearAccountContext,
+    resolveSelection,
+  } = useAccountContext();
   const [viewMode, setViewMode] = useState<'journey' | 'heatmap'>('journey');
-  const [selectedId, setSelectedId] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [accountSearch, setAccountSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<'all' | 'holds' | FunnelStage>('all');
@@ -188,15 +194,20 @@ export const CustomerJourneyView: React.FC<Props> = ({
     });
   }, [accounts, accountSearch, stageFilter, sortMode]);
 
+  const selection = useMemo(
+    () => resolveSelection(accounts, accountsLoading),
+    [resolveSelection, accounts, accountsLoading]
+  );
+
   const selected = useMemo(() => {
-    if (selectedId) {
-      const inFiltered = filteredAccounts.find((a) => a.id === selectedId);
-      if (inFiltered) return inFiltered;
-      const inAll = accounts.find((a) => a.id === selectedId);
-      if (inAll && stageFilter === 'all' && !accountSearch.trim()) return inAll;
+    if (selection.status === 'loading' || selection.status === 'not_found') {
+      return null;
+    }
+    if (selection.status === 'matched' && selection.account) {
+      return selection.account;
     }
     return filteredAccounts[0] || accounts[0] || null;
-  }, [accounts, filteredAccounts, selectedId, stageFilter, accountSearch]);
+  }, [selection, filteredAccounts, accounts]);
 
   const currentIdxInCohort = selected
     ? filteredAccounts.findIndex((a) => a.id === selected.id)
@@ -206,7 +217,7 @@ export const CustomerJourneyView: React.FC<Props> = ({
     if (!filteredAccounts.length) return;
     const base = currentIdxInCohort >= 0 ? currentIdxInCohort : 0;
     const nextIdx = (base + delta + filteredAccounts.length) % filteredAccounts.length;
-    setSelectedId(filteredAccounts[nextIdx].id);
+    focusAccount(filteredAccounts[nextIdx]);
   };
 
   // Load demand unit evidence + score history with instant cache lookup
@@ -463,7 +474,7 @@ export const CustomerJourneyView: React.FC<Props> = ({
       .filter((a) => normalizeStage(a.stage) === stageId)
       .sort((a, b) => b.compositeScore - a.compositeScore)[0];
     if (firstInStage) {
-      setSelectedId(firstInStage.id);
+      focusAccount(firstInStage);
     }
   };
 
@@ -597,7 +608,7 @@ export const CustomerJourneyView: React.FC<Props> = ({
                           key={acc.id}
                           type="button"
                           onClick={() => {
-                            setSelectedId(acc.id);
+                            focusAccount(acc);
                             setPickerOpen(false);
                           }}
                           className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs transition-colors ${
@@ -694,12 +705,6 @@ export const CustomerJourneyView: React.FC<Props> = ({
                   aria-pressed={active}
                   onClick={() => {
                     setStageFilter(item.id);
-                    if (item.id !== 'all' && item.id !== 'holds') {
-                      const match = accounts
-                        .filter((a) => normalizeStage(a.stage) === item.id)
-                        .sort((a, b) => b.compositeScore - a.compositeScore)[0];
-                      if (match) setSelectedId(match.id);
-                    }
                   }}
                   className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
                     active
@@ -734,11 +739,21 @@ export const CustomerJourneyView: React.FC<Props> = ({
         <JourneyPathHeatmap
           accounts={stageFilter === 'all' && !accountSearch.trim() ? accounts : filteredAccounts}
           onInspectAccountJourney={(acc) => {
-            setSelectedId(acc.id);
+            focusAccount(acc);
             setViewMode('journey');
           }}
           onSelectAccountDrawer={onSelectAccount}
           onNavigateTab={onNavigateTab}
+        />
+      ) : selection.status === 'loading' ? (
+        <div className="dm-card dm-empty" role="status">
+          Loading journey timeline for {selection.requestedDomain || 'requested account'}…
+        </div>
+      ) : selection.status === 'not_found' ? (
+        <AccountContextNotFound
+          domain={selection.requestedDomain}
+          unitId={selection.requestedUnitId}
+          onClearContext={clearAccountContext}
         />
       ) : !selected ? (
         <div className="dm-card dm-empty">
