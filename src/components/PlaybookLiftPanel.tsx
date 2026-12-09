@@ -1,0 +1,1202 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, RefreshCw, Upload } from 'lucide-react';
+import {
+  explainPlaybookLift,
+  fetchPlaybookLift,
+  importPlaybookLiftStudy,
+  PlaybookLiftArm,
+  PlaybookLiftExplanation,
+  PlaybookLiftResponse,
+  PlaybookLiftScenario,
+  PlaybookLiftStatus,
+  PlaybookLiftStudy,
+} from '../services/api';
+import './playbook-lift.css';
+
+type SourceTab = 'imported' | 'simulated';
+
+const EXPECTED_CSV_HEADINGS =
+  'account_id,arm,assigned_on,observed_through,qualified_opportunity_on,opt_out_on';
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+const formatDate = (value?: string | null): string => {
+  if (!value) return 'Not recorded';
+  const parsed = new Date(value.length === 10 ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat('en', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(parsed);
+};
+
+const formatRatePct = (rate: number | null): string =>
+  isFiniteNumber(rate) ? `${(rate * 100).toFixed(2)}%` : 'Awaiting maturity';
+
+const formatSignedPp = (value: number | null): string => {
+  if (!isFiniteNumber(value)) return '—';
+  const sign = value > 0 ? '+' : '';
+  return `${sign}${value.toFixed(2)} pp`;
+};
+
+const formatSignedNumber = (value: number): string => {
+  if (!isFiniteNumber(value)) return '—';
+  const sign = value > 0 ? '+' : '';
+  return `${sign}${value.toFixed(2)}`;
+};
+
+const formatNumber = (value: number): string =>
+  isFiniteNumber(value) ? value.toFixed(2) : '—';
+
+const statusLabel = (
+  status: PlaybookLiftStatus,
+  mode: 'simulated' | 'imported'
+): string => {
+  if (status === 'increase') {
+    return mode === 'simulated'
+      ? 'Simulated positive lift'
+      : 'Qualified opportunity lift';
+  }
+  if (status === 'decrease') {
+    return mode === 'simulated'
+      ? 'Simulated lower rate'
+      : 'Lower opportunity rate';
+  }
+  if (status === 'awaiting_outcomes') return 'Awaiting mature outcomes';
+  return 'Insufficient evidence';
+};
+
+const todayIsoDate = (): string => new Date().toISOString().slice(0, 10);
+
+function armCountSummary(arm: PlaybookLiftArm): string {
+  const opps = isFiniteNumber(arm.opportunities)
+    ? arm.opportunities.toLocaleString()
+    : '0';
+  const mature = isFiniteNumber(arm.mature) ? arm.mature.toLocaleString() : '0';
+  const assigned = isFiniteNumber(arm.assigned)
+    ? arm.assigned.toLocaleString()
+    : '0';
+  const optOuts = isFiniteNumber(arm.opt_outs)
+    ? arm.opt_outs.toLocaleString()
+    : '0';
+  return `${opps} qualified opps / ${mature} mature · ${assigned} assigned · ${optOuts} opt-outs`;
+}
+
+export const PlaybookLiftPanel: React.FC = () => {
+  const [data, setData] = useState<PlaybookLiftResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [sourceTab, setSourceTab] = useState<SourceTab>('simulated');
+  const [scenarioId, setScenarioId] = useState('');
+  const [budgetPct, setBudgetPct] = useState<number | null>(null);
+  const [studyId, setStudyId] = useState('');
+
+  // Explanation state (on-demand only via Explain button)
+  const [explainLoading, setExplainLoading] = useState(false);
+  const [explainError, setExplainError] = useState<string | null>(null);
+  const [explanation, setExplanation] = useState<{
+    key: string;
+    result: PlaybookLiftExplanation;
+  } | null>(null);
+
+  // Owner CSV import state
+  const [importLabel, setImportLabel] = useState('');
+  const [importAsOf, setImportAsOf] = useState(todayIsoDate);
+  const [importCsv, setImportCsv] = useState('');
+  const [importFileName, setImportFileName] = useState('');
+  const [importRowCount, setImportRowCount] = useState<number | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const loadLift = useCallback(
+    async (options?: {
+      preferImported?: boolean;
+      preferredStudyId?: string;
+      signal?: AbortSignal;
+    }) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const next = await fetchPlaybookLift(undefined, options?.signal);
+        if (options?.signal?.aborted) return;
+        setData(next);
+
+        const scenarios = next.simulation?.scenarios || [];
+        const savedStudies = next.studies || [];
+        const hasImported = savedStudies.length > 0;
+        const hasSim = scenarios.length > 0;
+
+        setSourceTab((prev) => {
+          if (options?.preferImported && hasImported) return 'imported';
+          if (prev === 'imported' && !hasImported && hasSim) return 'simulated';
+          if (prev === 'simulated' && !hasSim && hasImported) return 'imported';
+          if (!prev) return hasImported ? 'imported' : 'simulated';
+          return prev;
+        });
+
+        setScenarioId((prev) => {
+          if (scenarios.some((s) => s.id === prev)) return prev;
+          return scenarios[0]?.id || '';
+        });
+
+        setStudyId((prev) => {
+          if (
+            options?.preferredStudyId &&
+            savedStudies.some((s) => s.id === options.preferredStudyId)
+          ) {
+            return options.preferredStudyId;
+          }
+          if (savedStudies.some((s) => s.id === prev)) return prev;
+          return savedStudies[0]?.id || '';
+        });
+      } catch (cause) {
+        if (options?.signal?.aborted) return;
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : 'Playbook Lift could not load.'
+        );
+      } finally {
+        if (!options?.signal?.aborted) setLoading(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadLift({ signal: controller.signal });
+    return () => controller.abort();
+  }, [loadLift]);
+
+  const scenarios = useMemo(
+    () => data?.simulation?.scenarios || [],
+    [data]
+  );
+  const savedStudies = useMemo(() => data?.studies || [], [data]);
+  const hasSimulation = scenarios.length > 0;
+  const hasSavedStudies = savedStudies.length > 0;
+
+  const effectiveSource: SourceTab =
+    sourceTab === 'imported' && hasSavedStudies
+      ? 'imported'
+      : hasSimulation
+        ? 'simulated'
+        : 'imported';
+
+  const activeScenario: PlaybookLiftScenario | null = useMemo(() => {
+    if (effectiveSource !== 'simulated' || !scenarios.length) return null;
+    return scenarios.find((s) => s.id === scenarioId) || scenarios[0] || null;
+  }, [effectiveSource, scenarios, scenarioId]);
+
+  const availablePolicies = useMemo(() => {
+    const list = activeScenario?.policies || [];
+    return [...list]
+      .filter((p) => isFiniteNumber(p.budget_pct) && Array.isArray(p.rows))
+      .sort((a, b) => a.budget_pct - b.budget_pct);
+  }, [activeScenario]);
+
+  useEffect(() => {
+    if (!availablePolicies.length) {
+      setBudgetPct(null);
+      return;
+    }
+    setBudgetPct((prev) => {
+      if (prev !== null && availablePolicies.some((p) => p.budget_pct === prev)) {
+        return prev;
+      }
+      const preferred = availablePolicies.find((p) => p.budget_pct === 25);
+      return preferred ? preferred.budget_pct : availablePolicies[0].budget_pct;
+    });
+  }, [availablePolicies]);
+
+  const activePolicy = useMemo(() => {
+    if (!availablePolicies.length) return null;
+    return (
+      availablePolicies.find((p) => p.budget_pct === budgetPct) ||
+      availablePolicies[0] ||
+      null
+    );
+  }, [availablePolicies, budgetPct]);
+
+  const activeStudy: PlaybookLiftStudy | null = useMemo(() => {
+    if (effectiveSource === 'simulated') {
+      return activeScenario?.study || null;
+    }
+    return savedStudies.find((s) => s.id === studyId) || savedStudies[0] || null;
+  }, [effectiveSource, activeScenario, savedStudies, studyId]);
+
+  const activeExplainKey = activeStudy
+    ? `${activeStudy.id}::${effectiveSource === 'simulated' ? activeScenario?.id || '' : 'imported'}`
+    : '';
+
+  const currentExplanation =
+    explanation && explanation.key === activeExplainKey
+      ? explanation.result
+      : null;
+
+  useEffect(() => {
+    setExplainError(null);
+  }, [activeExplainKey]);
+
+  const handleExplain = async () => {
+    if (!data?.can_explain || !activeStudy || explainLoading) return;
+    setExplainLoading(true);
+    setExplainError(null);
+    const key = activeExplainKey;
+    try {
+      const result = await explainPlaybookLift({
+        study_id: activeStudy.id,
+        scenario_id:
+          effectiveSource === 'simulated' && activeScenario
+            ? activeScenario.id
+            : undefined,
+      });
+      setExplanation({ key, result });
+    } catch (cause) {
+      setExplainError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not generate an explanation for this study.'
+      );
+    } finally {
+      setExplainLoading(false);
+    }
+  };
+
+  const handleCsvFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    setImportError(null);
+    setImportSuccess(null);
+    const file = event.target.files?.[0];
+    if (!file) {
+      setImportCsv('');
+      setImportFileName('');
+      setImportRowCount(null);
+      return;
+    }
+    try {
+      const text = await file.text();
+      const nonEmptyLines = text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (nonEmptyLines.length < 2) {
+        setImportError(
+          'The selected CSV needs a header row and at least one account assignment row.'
+        );
+        setImportCsv('');
+        setImportFileName(file.name);
+        setImportRowCount(0);
+        return;
+      }
+      setImportCsv(text);
+      setImportFileName(file.name);
+      setImportRowCount(nonEmptyLines.length - 1);
+      if (!importLabel.trim()) {
+        setImportLabel(file.name.replace(/\.csv$/i, '').slice(0, 120));
+      }
+    } catch {
+      setImportError('Could not read the selected CSV file.');
+      setImportCsv('');
+      setImportFileName('');
+      setImportRowCount(null);
+    }
+  };
+
+  const handleImportSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!data?.can_import || importBusy) return;
+
+    const trimmedLabel = importLabel.trim();
+    if (!trimmedLabel) {
+      setImportError('Enter a study label before importing.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(importAsOf)) {
+      setImportError('Enter a valid ISO as-of date (YYYY-MM-DD).');
+      return;
+    }
+    if (!importCsv.trim()) {
+      setImportError('Choose a CSV file containing account holdout records.');
+      return;
+    }
+
+    setImportBusy(true);
+    setImportError(null);
+    setImportSuccess(null);
+    try {
+      const response = await importPlaybookLiftStudy({
+        label: trimmedLabel,
+        as_of: importAsOf,
+        csv: importCsv,
+      });
+      const createdId =
+        typeof response?.id === 'string'
+          ? response.id
+          : typeof (response?.study as { id?: unknown } | undefined)?.id ===
+              'string'
+            ? String((response.study as { id: string }).id)
+            : undefined;
+      setImportLabel('');
+      setImportCsv('');
+      setImportFileName('');
+      setImportRowCount(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setImportSuccess(`Imported holdout study “${trimmedLabel}”.`);
+      await loadLift({ preferImported: true, preferredStudyId: createdId });
+    } catch (cause) {
+      setImportError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not import the holdout CSV.'
+      );
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  // Same-scale ceiling for Control vs Treatment opportunity-rate bars
+  const rateScaleMax = useMemo(() => {
+    if (!activeStudy) return 0.1;
+    const controlRate = isFiniteNumber(activeStudy.arms.control.rate)
+      ? Math.max(0, activeStudy.arms.control.rate)
+      : 0;
+    const treatmentRate = isFiniteNumber(activeStudy.arms.treatment.rate)
+      ? Math.max(0, activeStudy.arms.treatment.rate)
+      : 0;
+    const rawMax = Math.max(controlRate, treatmentRate);
+    if (rawMax <= 0) return 0.1;
+    const padded = rawMax * 1.25;
+    if (padded >= 1) return 1;
+    const step = padded <= 0.05 ? 0.01 : padded <= 0.2 ? 0.02 : 0.05;
+    return Math.min(1, Math.ceil(padded / step) * step);
+  }, [activeStudy]);
+
+  // Interval dot plot geometry (always includes 0 pp reference)
+  const intervalGeometry = useMemo(() => {
+    if (!activeStudy) return null;
+    const { lift_pp, ci_low_pp, ci_high_pp } = activeStudy;
+    if (
+      !isFiniteNumber(lift_pp) ||
+      !isFiniteNumber(ci_low_pp) ||
+      !isFiniteNumber(ci_high_pp)
+    ) {
+      return null;
+    }
+    const low = Math.min(ci_low_pp, lift_pp);
+    const high = Math.max(ci_high_pp, lift_pp);
+    const rawMin = Math.min(0, low);
+    const rawMax = Math.max(0, high);
+    const span = Math.max(rawMax - rawMin, 2);
+    const pad = span * 0.18;
+    const axisMin = rawMin - pad;
+    const axisMax = rawMax + pad;
+    const toX = (val: number) => ((val - axisMin) / (axisMax - axisMin)) * 100;
+    return {
+      axisMin,
+      axisMax,
+      zeroX: toX(0),
+      lowX: toX(low),
+      highX: toX(high),
+      liftX: toX(lift_pp),
+      lift: lift_pp,
+      low,
+      high,
+    };
+  }, [activeStudy]);
+
+  const showPolicyBenchmark =
+    effectiveSource === 'simulated' &&
+    activeStudy?.mode === 'simulated' &&
+    Boolean(activeScenario) &&
+    Boolean(activePolicy) &&
+    (activePolicy?.rows.length || 0) > 0;
+
+  return (
+    <div className="pl-root" aria-label="Playbook Lift">
+      {loading && !data && (
+        <section className="pl-panel pl-state" role="status">
+          <h2>Playbook Lift</h2>
+          <p>Loading lift studies and scenario benchmarks…</p>
+        </section>
+      )}
+
+      {error && !data && (
+        <section className="pl-panel pl-state" role="alert">
+          <h2>Playbook Lift unavailable</h2>
+          <p>{error}</p>
+          <div>
+            <button
+              type="button"
+              className="pl-btn"
+              onClick={() => loadLift()}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              Retry
+            </button>
+          </div>
+        </section>
+      )}
+
+      {data && (
+        <>
+          {error && (
+            <div className="pl-notice is-error" role="alert">
+              <span>{error}</span>
+              <button
+                type="button"
+                className="pl-btn"
+                onClick={() => loadLift()}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* Decision block at top */}
+          <section className="pl-panel" aria-labelledby="pl-heading">
+            <div className="pl-decision-head">
+              <div className="pl-decision-lead">
+                <div className="pl-kicker">
+                  <span>Playbook Lift</span>
+                  {activeStudy && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={`pl-kicker-mode is-${activeStudy.mode}`}
+                      >
+                        {activeStudy.mode === 'simulated'
+                          ? 'Simulated study'
+                          : 'Imported study'}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <h2 id="pl-heading" className="pl-question">
+                  Does one extra email create more qualified opportunities?
+                </h2>
+                <p className="pl-distinction">
+                  Demand priority score ranks account fit and activity. Playbook
+                  Lift separates that ranking from causal evidence on whether
+                  adding one Marketo nurture email increases qualified
+                  opportunities.
+                </p>
+              </div>
+              <div className="pl-head-actions">
+                {data.can_explain && activeStudy && (
+                  <button
+                    type="button"
+                    className="pl-btn pl-btn-primary"
+                    disabled={explainLoading}
+                    onClick={handleExplain}
+                  >
+                    {explainLoading ? 'Explaining…' : 'Explain'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pl-btn"
+                  disabled={loading}
+                  onClick={() => loadLift()}
+                >
+                  <RefreshCw
+                    size={15}
+                    aria-hidden="true"
+                    className={loading ? 'animate-spin' : ''}
+                  />
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            {(hasSimulation || hasSavedStudies) && (
+              <div className="pl-controls">
+                {hasSimulation && hasSavedStudies && (
+                  <div
+                    className="pl-source-switch"
+                    role="group"
+                    aria-label="Study source"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={effectiveSource === 'imported'}
+                      onClick={() => setSourceTab('imported')}
+                    >
+                      Imported ({savedStudies.length})
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={effectiveSource === 'simulated'}
+                      onClick={() => setSourceTab('simulated')}
+                    >
+                      Simulated ({scenarios.length})
+                    </button>
+                  </div>
+                )}
+
+                <div className="pl-select-group">
+                  {effectiveSource === 'simulated' && hasSimulation && (
+                    <>
+                      <label className="pl-field" htmlFor="pl-scenario-select">
+                        <span>Scenario (simulated)</span>
+                        <select
+                          id="pl-scenario-select"
+                          value={activeScenario?.id || ''}
+                          onChange={(e) => setScenarioId(e.target.value)}
+                        >
+                          {scenarios.map((scenario) => (
+                            <option key={scenario.id} value={scenario.id}>
+                              {scenario.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {availablePolicies.length > 0 && (
+                        <label
+                          className="pl-field is-compact"
+                          htmlFor="pl-budget-select"
+                        >
+                          <span>Identical budget</span>
+                          <select
+                            id="pl-budget-select"
+                            value={
+                              activePolicy
+                                ? String(activePolicy.budget_pct)
+                                : ''
+                            }
+                            onChange={(e) =>
+                              setBudgetPct(Number(e.target.value))
+                            }
+                          >
+                            {availablePolicies.map((policy) => (
+                              <option
+                                key={policy.budget_pct}
+                                value={policy.budget_pct}
+                              >
+                                {policy.budget_pct}% budget (
+                                {policy.accounts.toLocaleString()} accounts)
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </>
+                  )}
+
+                  {effectiveSource === 'imported' && hasSavedStudies && (
+                    <label className="pl-field" htmlFor="pl-study-select">
+                      <span>Saved study</span>
+                      <select
+                        id="pl-study-select"
+                        value={activeStudy?.id || ''}
+                        onChange={(e) => setStudyId(e.target.value)}
+                      >
+                        {savedStudies.map((study) => (
+                          <option key={study.id} value={study.id}>
+                            {study.label} · as of {formatDate(study.as_of)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeStudy ? (
+              <div className="pl-verdict">
+                <div className="pl-verdict-top">
+                  <span
+                    className={`pl-status-text is-${activeStudy.status}`}
+                  >
+                    {statusLabel(activeStudy.status, activeStudy.mode)}
+                  </span>
+                  <div className="pl-meta-line">
+                    <span>{activeStudy.label}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {activeStudy.mode === 'simulated'
+                        ? 'Simulated benchmark'
+                        : 'Imported holdout study'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>As of {formatDate(activeStudy.as_of)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeStudy.horizon_days}-day horizon</span>
+                    {effectiveSource === 'simulated' &&
+                      data.simulation?.play && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{data.simulation.play}</span>
+                        </>
+                      )}
+                  </div>
+                </div>
+                <p className="pl-recommendation">
+                  {activeStudy.recommendation}
+                </p>
+                <p className="pl-provenance-note">
+                  {activeStudy.mode === 'simulated'
+                    ? 'Simulated study only: results illustrate how targeting rules behave under synthetic conditions and do not claim observed production lift.'
+                    : 'Imported study: summary of uploaded account-level holdout records; no synthetic model benchmark is shown for imported studies.'}
+                </p>
+              </div>
+            ) : (
+              <div className="pl-verdict">
+                <p className="pl-recommendation">
+                  No simulated scenarios or imported holdout studies are
+                  available yet.
+                </p>
+                <p className="pl-provenance-note">
+                  {data.can_import
+                    ? 'Import an account-level holdout CSV below to evaluate qualified opportunity lift for your Marketo nurture play.'
+                    : 'A workspace owner can import an account-level holdout CSV to evaluate qualified opportunity lift.'}
+                </p>
+              </div>
+            )}
+
+            {explainError && (
+              <div className="pl-notice is-error pl-notice-top" role="alert">
+                <span>{explainError}</span>
+              </div>
+            )}
+
+            {currentExplanation && (
+              <section
+                className="pl-explanation"
+                aria-label="Study explanation"
+                aria-live="polite"
+              >
+                <div className="pl-explanation-head">
+                  <h3>Explanation</h3>
+                  <span className="pl-explanation-source">
+                    Source: {currentExplanation.source}
+                  </span>
+                </div>
+                <p>{currentExplanation.summary}</p>
+              </section>
+            )}
+          </section>
+
+          {/* One flat evidence panel: same-scale bars, interval dot with zero ref, compact policy table */}
+          {activeStudy && (
+            <section
+              className="pl-panel pl-evidence"
+              aria-label="Playbook Lift evidence"
+            >
+              <div className="pl-evidence-grid">
+                {/* 1. Two same-scale opportunity-rate bars + exact counts */}
+                <div className="pl-evidence-block">
+                  <div className="pl-block-head">
+                    <h3>Qualified opportunity rate by arm</h3>
+                    <span className="pl-block-caption">
+                      Same scale · 0% to {(rateScaleMax * 100).toFixed(0)}%
+                    </span>
+                  </div>
+
+                  <div className="pl-bars">
+                    {(
+                      [
+                        {
+                          key: 'control',
+                          label: 'Control (no extra email)',
+                          arm: activeStudy.arms.control,
+                          fillClass: 'is-control',
+                        },
+                        {
+                          key: 'treatment',
+                          label: 'Treatment (Marketo nurture)',
+                          arm: activeStudy.arms.treatment,
+                          fillClass: 'is-treatment',
+                        },
+                      ] as const
+                    ).map(({ key, label, arm, fillClass }) => {
+                      const rate = arm.rate;
+                      const hasRate = isFiniteNumber(rate);
+                      const widthPct = hasRate
+                        ? Math.max(
+                            0,
+                            Math.min(100, (rate / rateScaleMax) * 100)
+                          )
+                        : 0;
+                      return (
+                        <div key={key} className="pl-bar-row">
+                          <div className="pl-bar-top">
+                            <span className="pl-bar-label">{label}</span>
+                            <span
+                              className={
+                                hasRate
+                                  ? 'pl-bar-value'
+                                  : 'pl-bar-value is-muted'
+                              }
+                            >
+                              {formatRatePct(arm.rate)}
+                            </span>
+                          </div>
+                          <div
+                            className="pl-bar-track"
+                            role="img"
+                            aria-label={`${label}: ${formatRatePct(arm.rate)} on a 0% to ${(rateScaleMax * 100).toFixed(0)}% scale`}
+                          >
+                            {hasRate && (
+                              <div
+                                className={`pl-bar-fill ${fillClass}`}
+                                style={{ width: `${widthPct}%` }}
+                              />
+                            )}
+                          </div>
+                          <div className="pl-bar-counts">
+                            {armCountSummary(arm)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pl-bar-scale" aria-hidden="true">
+                    <span>0%</span>
+                    <span>{((rateScaleMax * 100) / 2).toFixed(1)}%</span>
+                    <span>{(rateScaleMax * 100).toFixed(1)}%</span>
+                  </div>
+                </div>
+
+                {/* 2. Interval dot with zero reference */}
+                <div className="pl-evidence-block">
+                  <div className="pl-block-head">
+                    <h3>Estimated lift (treatment minus control)</h3>
+                    <span className="pl-block-caption">
+                      Percentage points · 0 pp reference
+                    </span>
+                  </div>
+
+                  <div className="pl-interval-readout">
+                    <span className="pl-interval-point">
+                      {formatSignedPp(activeStudy.lift_pp)}
+                    </span>
+                    <span className="pl-interval-ci">
+                      {isFiniteNumber(activeStudy.ci_low_pp) &&
+                      isFiniteNumber(activeStudy.ci_high_pp)
+                        ? `95% CI ${formatSignedPp(activeStudy.ci_low_pp)} to ${formatSignedPp(activeStudy.ci_high_pp)}`
+                        : 'Confidence interval unavailable until outcomes mature'}
+                    </span>
+                  </div>
+
+                  {intervalGeometry ? (
+                    <svg
+                      className="pl-interval-svg"
+                      viewBox="0 0 400 76"
+                      role="img"
+                      aria-label={`Estimated lift ${formatSignedPp(intervalGeometry.lift)}, 95% confidence interval ${formatSignedPp(intervalGeometry.low)} to ${formatSignedPp(intervalGeometry.high)}, relative to 0 percentage points.`}
+                    >
+                      {/* Horizontal baseline */}
+                      <line
+                        x1="12"
+                        y1="34"
+                        x2="388"
+                        y2="34"
+                        stroke="#e2e8f0"
+                        strokeWidth="2"
+                      />
+                      {/* Zero reference vertical rule */}
+                      <line
+                        x1={12 + (intervalGeometry.zeroX / 100) * 376}
+                        y1="10"
+                        x2={12 + (intervalGeometry.zeroX / 100) * 376}
+                        y2="56"
+                        stroke="#64748b"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                      />
+                      {/* Confidence interval whisker */}
+                      <line
+                        x1={12 + (intervalGeometry.lowX / 100) * 376}
+                        y1="34"
+                        x2={12 + (intervalGeometry.highX / 100) * 376}
+                        y2="34"
+                        stroke={
+                          activeStudy.status === 'increase'
+                            ? '#15803d'
+                            : activeStudy.status === 'decrease'
+                              ? '#b91c1c'
+                              : '#1d4ed8'
+                        }
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                      />
+                      {/* Whisker end caps */}
+                      <line
+                        x1={12 + (intervalGeometry.lowX / 100) * 376}
+                        y1="27"
+                        x2={12 + (intervalGeometry.lowX / 100) * 376}
+                        y2="41"
+                        stroke={
+                          activeStudy.status === 'increase'
+                            ? '#15803d'
+                            : activeStudy.status === 'decrease'
+                              ? '#b91c1c'
+                              : '#1d4ed8'
+                        }
+                        strokeWidth="2"
+                      />
+                      <line
+                        x1={12 + (intervalGeometry.highX / 100) * 376}
+                        y1="27"
+                        x2={12 + (intervalGeometry.highX / 100) * 376}
+                        y2="41"
+                        stroke={
+                          activeStudy.status === 'increase'
+                            ? '#15803d'
+                            : activeStudy.status === 'decrease'
+                              ? '#b91c1c'
+                              : '#1d4ed8'
+                        }
+                        strokeWidth="2"
+                      />
+                      {/* Point estimate dot */}
+                      <circle
+                        cx={12 + (intervalGeometry.liftX / 100) * 376}
+                        cy="34"
+                        r="6"
+                        fill={
+                          activeStudy.status === 'increase'
+                            ? '#15803d'
+                            : activeStudy.status === 'decrease'
+                              ? '#b91c1c'
+                              : '#1d4ed8'
+                        }
+                        stroke="#ffffff"
+                        strokeWidth="2"
+                      />
+                      {/* Axis tick labels */}
+                      <text
+                        x="12"
+                        y="70"
+                        fill="#64748b"
+                        fontSize="11"
+                        textAnchor="start"
+                      >
+                        {formatSignedPp(intervalGeometry.axisMin)}
+                      </text>
+                      <text
+                        x={12 + (intervalGeometry.zeroX / 100) * 376}
+                        y="70"
+                        fill="#334155"
+                        fontSize="11"
+                        fontWeight="600"
+                        textAnchor="middle"
+                      >
+                        0 pp
+                      </text>
+                      <text
+                        x="388"
+                        y="70"
+                        fill="#64748b"
+                        fontSize="11"
+                        textAnchor="end"
+                      >
+                        {formatSignedPp(intervalGeometry.axisMax)}
+                      </text>
+                    </svg>
+                  ) : (
+                    <svg
+                      className="pl-interval-svg"
+                      viewBox="0 0 400 76"
+                      role="img"
+                      aria-label="Zero reference axis awaiting mature lift estimate."
+                    >
+                      <line
+                        x1="12"
+                        y1="34"
+                        x2="388"
+                        y2="34"
+                        stroke="#e2e8f0"
+                        strokeWidth="2"
+                      />
+                      <line
+                        x1="200"
+                        y1="10"
+                        x2="200"
+                        y2="56"
+                        stroke="#64748b"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                      />
+                      <text
+                        x="200"
+                        y="70"
+                        fill="#334155"
+                        fontSize="11"
+                        fontWeight="600"
+                        textAnchor="middle"
+                      >
+                        0 pp (no difference)
+                      </text>
+                    </svg>
+                  )}
+
+                  <p className="pl-interval-note">
+                    Intervals that cross 0 pp do not rule out zero effect.
+                    {activeStudy.mode === 'simulated'
+                      ? ' Values above come from the selected simulated scenario.'
+                      : ' Values above come from mature accounts in this imported holdout study.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* 3. Compact policy comparison table (simulated scenarios only, never imported) */}
+              {showPolicyBenchmark && activeScenario && activePolicy && (
+                <div className="pl-policy-section">
+                  <div className="pl-block-head">
+                    <h3>
+                      Simulated policy comparison at {activePolicy.budget_pct}%
+                      equal budget
+                    </h3>
+                    <span className="pl-block-caption">
+                      {activePolicy.accounts.toLocaleString()} accounts targeted
+                      · Train {activeScenario.training_accounts.toLocaleString()}{' '}
+                      / Test {activeScenario.test_accounts.toLocaleString()}
+                      {activeScenario.causalml_version
+                        ? ` · CausalML ${activeScenario.causalml_version}`
+                        : ''}
+                    </span>
+                  </div>
+
+                  <div className="pl-table-wrap">
+                    <table className="pl-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Targeting policy</th>
+                          <th scope="col" className="is-num">
+                            Synthetic oracle (expected incremental)
+                          </th>
+                          <th scope="col" className="is-num">
+                            Held-out estimate
+                          </th>
+                          <th scope="col" className="is-num">
+                            95% CI (held-out)
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activePolicy.rows.map((row) => (
+                          <tr key={row.id}>
+                            <td>{row.label}</td>
+                            <td className="is-num">
+                              {formatSignedNumber(
+                                row.incremental_opportunities
+                              )}
+                            </td>
+                            <td className="is-num">
+                              {formatNumber(row.estimated_opportunities)}
+                            </td>
+                            <td className="is-num">
+                              {formatNumber(row.ci_low)} to{' '}
+                              {formatNumber(row.ci_high)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <p className="pl-table-footnote">
+                    Synthetic oracle expected incremental opportunities are
+                    computed from the simulation data-generating process at
+                    identical budget and are not observed production outcomes.
+                    Held-out estimates and 95% confidence intervals reflect
+                    randomized evaluation on the test split and do not promise
+                    future campaign gains.
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Owner CSV import */}
+          {data.can_import && (
+            <section
+              className="pl-panel"
+              aria-labelledby="pl-import-heading"
+            >
+              <div className="pl-import-head">
+                <h3 id="pl-import-heading">Import holdout study (CSV)</h3>
+                <span>Workspace owner · account-level records</span>
+              </div>
+
+              <div className="pl-csv-spec">
+                <p>Required CSV headings:</p>
+                <code className="pl-csv-headings">{EXPECTED_CSV_HEADINGS}</code>
+                <p>
+                  Allowed arms: <code>control</code> or <code>treatment</code>.
+                  Use ISO dates (<code>YYYY-MM-DD</code>) and opaque{' '}
+                  <code>account_id</code> values. Outcome columns (
+                  <code>qualified_opportunity_on</code>,{' '}
+                  <code>opt_out_on</code>) may be empty.
+                </p>
+              </div>
+
+              {importError && (
+                <div
+                  className="pl-notice is-error pl-notice-bottom"
+                  role="alert"
+                >
+                  <span>{importError}</span>
+                </div>
+              )}
+              {importSuccess && (
+                <div
+                  className="pl-notice is-success pl-notice-bottom"
+                  role="status"
+                >
+                  <span>{importSuccess}</span>
+                </div>
+              )}
+
+              <form className="pl-import-form" onSubmit={handleImportSubmit}>
+                <div className="pl-import-grid">
+                  <label className="pl-field" htmlFor="pl-import-label">
+                    <span>Study label</span>
+                    <input
+                      id="pl-import-label"
+                      type="text"
+                      required
+                      maxLength={140}
+                      placeholder="e.g. Q3 Marketo nurture holdout"
+                      value={importLabel}
+                      onChange={(e) => setImportLabel(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="pl-field" htmlFor="pl-import-as-of">
+                    <span>As-of date</span>
+                    <input
+                      id="pl-import-as-of"
+                      type="date"
+                      required
+                      value={importAsOf}
+                      onChange={(e) => setImportAsOf(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="pl-field" htmlFor="pl-import-file">
+                    <span>Holdout CSV file</span>
+                    <input
+                      ref={fileInputRef}
+                      id="pl-import-file"
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="pl-file-input"
+                      onChange={handleCsvFileChange}
+                    />
+                  </label>
+                </div>
+
+                <div className="pl-import-footer">
+                  <span className="pl-file-meta">
+                    {importFileName
+                      ? `${importFileName}${importRowCount !== null ? ` · ${importRowCount.toLocaleString()} account rows` : ''}`
+                      : 'Choose a local CSV file matching the headings above.'}
+                  </span>
+                  <button
+                    type="submit"
+                    className="pl-btn pl-btn-primary"
+                    disabled={
+                      importBusy ||
+                      !importLabel.trim() ||
+                      !importAsOf ||
+                      !importCsv.trim()
+                    }
+                  >
+                    <Upload size={15} aria-hidden="true" />
+                    {importBusy ? 'Importing…' : 'Import study'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {/* Methods disclosure */}
+          <details className="pl-methods">
+            <summary>
+              Methods and interpretation
+              <span>
+                Identical budget, account-level assignment, and 30-day horizon
+                <ChevronDown
+                  size={15}
+                  aria-hidden="true"
+                  className="pl-methods-chevron"
+                />
+              </span>
+            </summary>
+            <dl className="pl-methods-list">
+              <div>
+                <dt>Demand priority score vs. action evidence</dt>
+                <dd>
+                  Demand priority score summarizes account fit, activity intent,
+                  and buying-group coverage. Playbook Lift answers a separate
+                  causal question: whether sending one additional Marketo
+                  nurture email increases qualified opportunities compared with
+                  holding an account out.
+                </dd>
+              </div>
+              <div>
+                <dt>Identical budget</dt>
+                <dd>
+                  Policy comparisons evaluate every targeting rule at the exact
+                  same account budget (such as 10%, 25%, or 50% of eligible
+                  accounts) so rules compete on targeting quality rather than
+                  send volume.
+                </dd>
+              </div>
+              <div>
+                <dt>Account-level assignment</dt>
+                <dd>
+                  Accounts are assigned as whole units to <code>control</code>{' '}
+                  or <code>treatment</code> (Marketo nurture) rather than
+                  splitting contacts inside the same company, preventing
+                  spillover across a buying group.
+                </dd>
+              </div>
+              <div>
+                <dt>30-day horizon and maturity</dt>
+                <dd>
+                  Qualified opportunities and opt-outs are measured over a fixed
+                  observation window (typically 30 days from assignment). Only
+                  mature accounts that have completed the window enter rate and
+                  lift estimates so immature records do not bias results.
+                </dd>
+              </div>
+              <div>
+                <dt>Simulated benchmark vs. imported study</dt>
+                <dd>
+                  Simulated scenarios (including CausalML uplift benchmarks)
+                  test policy behavior on synthetic data and never establish
+                  real campaign lift. Imported studies summarize real holdout
+                  CSV records and intentionally omit synthetic model benchmarks.
+                </dd>
+              </div>
+              <div>
+                <dt>Synthetic oracle vs. held-out randomized estimate</dt>
+                <dd>
+                  In simulated policy tables, synthetic oracle incremental
+                  opportunities come from the simulation&apos;s underlying
+                  truth, whereas held-out estimates and 95% confidence intervals
+                  are estimated from randomized test assignments.
+                </dd>
+              </div>
+            </dl>
+          </details>
+        </>
+      )}
+    </div>
+  );
+};

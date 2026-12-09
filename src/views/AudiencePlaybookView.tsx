@@ -3,6 +3,7 @@ import { ArrowRight, RefreshCw, Sparkles, Database, ShieldCheck, Activity, Check
 import { AccountDemandUnit, ActiveNavTab, CustomPlaybook } from '../types';
 import { JevDecisionCard } from '../components/JevDecisionCard';
 import { PlaybookSkillPanel, PlaybookRunHistory } from './PlaybookSkillPanel';
+import { PlaybookLiftPanel } from '../components/PlaybookLiftPanel';
 import {
   AudiencePlaybookConfig,
   AudiencePlaybookPreview,
@@ -24,7 +25,7 @@ import {
 
 interface Props { accounts: AccountDemandUnit[]; loading?: boolean; onNavigateTab?: (tab: ActiveNavTab) => void }
 
-type PlaybookSurface = 'library' | 'preview' | 'setup';
+type PlaybookSurface = 'library' | 'preview' | 'setup' | 'lift';
 
 type ManagedPlaybook = {
   id: string;
@@ -39,7 +40,13 @@ const surfaces: Array<{ id: PlaybookSurface; label: string }> = [
   { id: 'library', label: 'Library' },
   { id: 'preview', label: 'Account preview' },
   { id: 'setup', label: 'Marketo setup' },
+  { id: 'lift', label: 'Lift' },
 ];
+
+const readPlaybookSurface = (): PlaybookSurface => {
+  const param = new URLSearchParams(window.location.search).get('playbook_view');
+  return param === 'lift' ? 'lift' : 'library';
+};
 
 export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = false, onNavigateTab }) => {
   const [selectedKey, setSelectedKey] = useState(() => sessionStorage.getItem('dm-playbook-demand-unit') || accounts[0]?.id || '');
@@ -53,7 +60,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
   const [busy, setBusy] = useState<'lists' | 'apply' | 'config' | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [configLoading, setConfigLoading] = useState(false);
-  const [surface, setSurface] = useState<PlaybookSurface>('library');
+  const [surface, setSurface] = useState<PlaybookSurface>(readPlaybookSurface);
   const surfaceNav = useRef<HTMLElement>(null);
   const [managed, setManaged] = useState<ManagedPlaybook[] | null>(null);
   const [managedError, setManagedError] = useState('');
@@ -95,6 +102,31 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
   useEffect(() => {
     surfaceNav.current?.scrollIntoView({ block: 'nearest' });
   }, [surface]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (surface === 'lift') {
+      if (url.searchParams.get('playbook_view') === 'lift') return;
+      url.searchParams.set('playbook_view', 'lift');
+    } else {
+      if (!url.searchParams.has('playbook_view')) return;
+      url.searchParams.delete('playbook_view');
+    }
+    window.history.replaceState(window.history.state, '', url);
+  }, [surface]);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const param = new URLSearchParams(window.location.search).get('playbook_view');
+      if (param === 'lift') setSurface('lift');
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
+  }, []);
 
   useEffect(() => {
     if (surface !== 'library') return;
@@ -365,8 +397,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
     </nav>
     {!canEdit && <p className="pb-access-note">A workspace owner can edit playbooks and approve delivery tools.</p>}
 
-    {surface !== 'library' && error && <div role="alert" className="dm-notice dm-notice-warning">{error}</div>}
-    {result && <div role="status" className="dm-notice">{result}</div>}
+    {(surface === 'preview' || surface === 'setup') && error && <div role="alert" className="dm-notice dm-notice-warning">{error}</div>}
+    {surface !== 'lift' && result && <div role="status" className="dm-notice">{result}</div>}
 
     {surface === 'library' && <>
       <section className="dm-panel pb-catalog" aria-labelledby="pb-managed-title">
@@ -940,6 +972,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({ accounts, loading = fals
         </div>
       </>;
     })()}
+
+    {surface === 'lift' && <PlaybookLiftPanel />}
 
     {isModalOpen && <dialog ref={dialogRef} className="dm-playbook-dialog pb-create-dialog" aria-labelledby="dm-rule-title" onCancel={() => setIsModalOpen(false)}>
       <div className="dm-section-heading"><div><h2 id="dm-rule-title">Create playbook</h2></div><button type="button" className="dm-button dm-button-secondary" aria-label="Close create playbook" onClick={() => setIsModalOpen(false)}><X size={18}/></button></div>

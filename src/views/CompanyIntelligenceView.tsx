@@ -28,6 +28,7 @@ import { assessAccount } from '../scoring/intelligence-assessment';
 import { IntelligencePortfolioMap } from '../components/IntelligencePortfolioMap';
 import { IntelligenceDensityView } from '../components/IntelligenceDensityView';
 import { AccountQuickViewModal } from '../components/AccountQuickViewModal';
+import { AccountLiftCard } from '../components/AccountLiftCard';
 import { AccountDemandUnit, TelemetrySignal } from '../types';
 
 type Mode = 'overview' | 'enrichment' | 'lookalikes' | 'news' | 'ads';
@@ -1464,12 +1465,18 @@ export function CompanyIntelligenceView({
                       {detailError}
                     </div>
                   ) : mode === 'overview' ? (
-                    <AccountIntelligenceSummary
-                      key={`${selected}-${refresh}`}
-                      company={company}
-                      detail={detail}
-                      onOpen={(view) => handleModeChange(view)}
-                    />
+                    <>
+                      <AccountLiftCard
+                        domain={company.domain}
+                        companyName={company.name}
+                      />
+                      <AccountIntelligenceSummary
+                        key={`${selected}-${refresh}`}
+                        company={company}
+                        detail={detail}
+                        onOpen={(view) => handleModeChange(view)}
+                      />
+                    </>
                   ) : mode === 'enrichment' ? (
                     <div className="ci-enrichment-regions">
                       <Score

@@ -403,10 +403,12 @@ function transformTask(task: any, index: number): OperationalTask {
 // Exported API Methods
 // ----------------------------------------------------------------------
 
-async function productGet(path: string): Promise<any> {
-  const response = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+async function productGet(path: string, signal?: AbortSignal): Promise<any> {
+  const response = await fetch(`${API_BASE}${path}`, { credentials: 'include', signal });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) throw new Error('Your workspace session is unavailable. Sign in to load your data.');
+    const body = await response.json().catch(() => null);
+    if (body && typeof body.error === 'string' && body.error.trim()) throw new Error(body.error);
     throw new Error(`Workspace data request failed (${response.status}). Retry or check the service.`);
   }
   return response.json();
@@ -1115,3 +1117,134 @@ export const approvePlaybookSkill = (skill_digest: string, tool_digest: string) 
 export const fetchPlaybookRuns = (demandUnitKey: string) => productGet('/v1/audience-playbook/runs?' + new URLSearchParams({
   demand_unit_key: demandUnitKey,
 })) as Promise<{runs: PlaybookRun[]}>;
+
+export interface PlaybookLiftArm {
+  assigned: number;
+  mature: number;
+  opportunities: number;
+  opt_outs: number;
+  rate: number | null;
+}
+
+export type PlaybookLiftStatus =
+  | 'awaiting_outcomes'
+  | 'insufficient_evidence'
+  | 'increase'
+  | 'decrease';
+
+export interface PlaybookLiftStudy {
+  id: string;
+  label: string;
+  mode: 'simulated' | 'imported';
+  as_of: string;
+  horizon_days: number;
+  arms: {
+    control: PlaybookLiftArm;
+    treatment: PlaybookLiftArm;
+  };
+  lift_pp: number | null;
+  ci_low_pp: number | null;
+  ci_high_pp: number | null;
+  status: PlaybookLiftStatus;
+  recommendation: string;
+}
+
+export interface PlaybookLiftPolicyRow {
+  id: string;
+  label: string;
+  incremental_opportunities: number;
+  estimated_opportunities: number;
+  ci_low: number;
+  ci_high: number;
+}
+
+export interface PlaybookLiftPolicyBudget {
+  budget_pct: number;
+  accounts: number;
+  rows: PlaybookLiftPolicyRow[];
+}
+
+export interface PlaybookLiftScenario {
+  id: string;
+  label: string;
+  study: PlaybookLiftStudy;
+  policies: PlaybookLiftPolicyBudget[];
+  training_accounts: number;
+  test_accounts: number;
+  causalml_version: string;
+}
+
+export interface PlaybookLiftSimulation {
+  play: string;
+  endpoint: string;
+  horizon_days: number;
+  scenarios: PlaybookLiftScenario[];
+}
+
+export interface PlaybookLiftAccountAction {
+  domain: string;
+  label: string;
+  reason: string;
+}
+
+export interface PlaybookLiftResponse {
+  simulation: PlaybookLiftSimulation | null;
+  studies: PlaybookLiftStudy[];
+  can_import: boolean;
+  can_explain: boolean;
+  account?: PlaybookLiftAccountAction | null;
+}
+
+export interface PlaybookLiftExplanation {
+  summary: string;
+  source: string;
+}
+
+export async function fetchPlaybookLift(
+  accountDomain?: string,
+  signal?: AbortSignal
+): Promise<PlaybookLiftResponse> {
+  const path = accountDomain
+    ? `/v1/playbook-lift?${new URLSearchParams({ account: accountDomain })}`
+    : '/v1/playbook-lift';
+  const data = await productGet(path, signal);
+  return {
+    simulation: data?.simulation ?? null,
+    studies: Array.isArray(data?.studies) ? data.studies : [],
+    can_import: Boolean(data?.can_import),
+    can_explain: Boolean(data?.can_explain),
+    account: data?.account ?? null,
+  };
+}
+
+export async function importPlaybookLiftStudy(body: {
+  label: string;
+  as_of: string;
+  csv: string;
+}): Promise<Record<string, unknown>> {
+  return connectorPost('/v1/playbook-lift', {
+    action: 'import',
+    label: body.label,
+    as_of: body.as_of,
+    csv: body.csv,
+  });
+}
+
+export async function explainPlaybookLift(body: {
+  study_id: string;
+  scenario_id?: string;
+}): Promise<PlaybookLiftExplanation> {
+  const payload: Record<string, unknown> = {
+    action: 'explain',
+    study_id: body.study_id,
+  };
+  if (body.scenario_id) payload.scenario_id = body.scenario_id;
+  const data = await connectorPost('/v1/playbook-lift', payload);
+  if (!data || typeof data.summary !== 'string') {
+    throw new Error('Explanation could not be generated from the recorded study.');
+  }
+  return {
+    summary: data.summary,
+    source: typeof data.source === 'string' && data.source.trim() ? data.source : 'Recorded study',
+  };
+}
