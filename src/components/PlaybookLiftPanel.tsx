@@ -17,6 +17,14 @@ type SourceTab = 'imported' | 'simulated';
 
 const EXPECTED_CSV_HEADINGS =
   'account_id,arm,assigned_on,observed_through,qualified_opportunity_on,opt_out_on';
+const MAX_STUDY_LABEL_LENGTH = 120;
+const MAX_CSV_BYTES = 850_000;
+
+const readDesignNote = (study: PlaybookLiftStudy): string | null => {
+  const raw = (study as PlaybookLiftStudy & { design_note?: unknown })
+    .design_note;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+};
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -113,6 +121,7 @@ export const PlaybookLiftPanel: React.FC = () => {
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileReadSeqRef = useRef(0);
 
   const loadLift = useCallback(
     async (options?: {
@@ -273,6 +282,7 @@ export const PlaybookLiftPanel: React.FC = () => {
   const handleCsvFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
+    const seq = ++fileReadSeqRef.current;
     setImportError(null);
     setImportSuccess(null);
     const file = event.target.files?.[0];
@@ -282,8 +292,28 @@ export const PlaybookLiftPanel: React.FC = () => {
       setImportRowCount(null);
       return;
     }
+    if (file.size > MAX_CSV_BYTES) {
+      setImportError(
+        `The selected CSV exceeds the ${MAX_CSV_BYTES.toLocaleString()}-byte limit.`
+      );
+      setImportCsv('');
+      setImportFileName(file.name);
+      setImportRowCount(null);
+      return;
+    }
     try {
       const text = await file.text();
+      if (seq !== fileReadSeqRef.current) return;
+      const byteLength = new TextEncoder().encode(text).length;
+      if (byteLength > MAX_CSV_BYTES) {
+        setImportError(
+          `The selected CSV exceeds the ${MAX_CSV_BYTES.toLocaleString()}-byte limit.`
+        );
+        setImportCsv('');
+        setImportFileName(file.name);
+        setImportRowCount(null);
+        return;
+      }
       const nonEmptyLines = text
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -300,10 +330,14 @@ export const PlaybookLiftPanel: React.FC = () => {
       setImportCsv(text);
       setImportFileName(file.name);
       setImportRowCount(nonEmptyLines.length - 1);
-      if (!importLabel.trim()) {
-        setImportLabel(file.name.replace(/\.csv$/i, '').slice(0, 120));
-      }
+      const fallbackLabel = file.name
+        .replace(/\.csv$/i, '')
+        .slice(0, MAX_STUDY_LABEL_LENGTH);
+      setImportLabel((existing) =>
+        existing.trim() ? existing : fallbackLabel
+      );
     } catch {
+      if (seq !== fileReadSeqRef.current) return;
       setImportError('Could not read the selected CSV file.');
       setImportCsv('');
       setImportFileName('');
@@ -320,12 +354,24 @@ export const PlaybookLiftPanel: React.FC = () => {
       setImportError('Enter a study label before importing.');
       return;
     }
+    if (trimmedLabel.length > MAX_STUDY_LABEL_LENGTH) {
+      setImportError(
+        `Study label must be ${MAX_STUDY_LABEL_LENGTH} characters or fewer.`
+      );
+      return;
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(importAsOf)) {
       setImportError('Enter a valid ISO as-of date (YYYY-MM-DD).');
       return;
     }
     if (!importCsv.trim()) {
-      setImportError('Choose a CSV file containing account holdout records.');
+      setImportError('Choose a CSV file containing account assignment records.');
+      return;
+    }
+    if (new TextEncoder().encode(importCsv).length > MAX_CSV_BYTES) {
+      setImportError(
+        `CSV content exceeds the ${MAX_CSV_BYTES.toLocaleString()}-byte limit.`
+      );
       return;
     }
 
@@ -350,13 +396,13 @@ export const PlaybookLiftPanel: React.FC = () => {
       setImportFileName('');
       setImportRowCount(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      setImportSuccess(`Imported holdout study “${trimmedLabel}”.`);
+      setImportSuccess(`Imported study “${trimmedLabel}”.`);
       await loadLift({ preferImported: true, preferredStudyId: createdId });
     } catch (cause) {
       setImportError(
         cause instanceof Error
           ? cause.message
-          : 'Could not import the holdout CSV.'
+          : 'Could not import the CSV study.'
       );
     } finally {
       setImportBusy(false);
@@ -626,7 +672,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                     <span>
                       {activeStudy.mode === 'simulated'
                         ? 'Simulated benchmark'
-                        : 'Imported holdout study'}
+                        : 'Imported CSV study'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>As of {formatDate(activeStudy.as_of)}</span>
@@ -647,19 +693,19 @@ export const PlaybookLiftPanel: React.FC = () => {
                 <p className="pl-provenance-note">
                   {activeStudy.mode === 'simulated'
                     ? 'Simulated study only: results illustrate how targeting rules behave under synthetic conditions and do not claim observed production lift.'
-                    : 'Imported study: summary of uploaded account-level holdout records; no synthetic model benchmark is shown for imported studies.'}
+                    : readDesignNote(activeStudy) ||
+                      'Imported study: summarized from an uploaded CSV export (sample or production records). Randomization and Marketo delivery verification are supplied by the workspace owner; no synthetic model benchmark is shown.'}
                 </p>
               </div>
             ) : (
               <div className="pl-verdict">
                 <p className="pl-recommendation">
-                  No simulated scenarios or imported holdout studies are
-                  available yet.
+                  No simulated scenarios or imported studies are available yet.
                 </p>
                 <p className="pl-provenance-note">
                   {data.can_import
-                    ? 'Import an account-level holdout CSV below to evaluate qualified opportunity lift for your Marketo nurture play.'
-                    : 'A workspace owner can import an account-level holdout CSV to evaluate qualified opportunity lift.'}
+                    ? 'Import a randomized account-level assignment CSV below to evaluate qualified opportunity lift for your Marketo nurture play.'
+                    : 'A workspace owner can import a randomized account-level assignment CSV to evaluate qualified opportunity lift.'}
                 </p>
               </div>
             )}
@@ -708,13 +754,13 @@ export const PlaybookLiftPanel: React.FC = () => {
                       [
                         {
                           key: 'control',
-                          label: 'Control (no extra email)',
+                          label: 'Normal nurture',
                           arm: activeStudy.arms.control,
                           fillClass: 'is-control',
                         },
                         {
                           key: 'treatment',
-                          label: 'Treatment (Marketo nurture)',
+                          label: 'Normal nurture + one email',
                           arm: activeStudy.arms.treatment,
                           fillClass: 'is-treatment',
                         },
@@ -791,148 +837,125 @@ export const PlaybookLiftPanel: React.FC = () => {
                   </div>
 
                   {intervalGeometry ? (
-                    <svg
-                      className="pl-interval-svg"
-                      viewBox="0 0 400 76"
-                      role="img"
-                      aria-label={`Estimated lift ${formatSignedPp(intervalGeometry.lift)}, 95% confidence interval ${formatSignedPp(intervalGeometry.low)} to ${formatSignedPp(intervalGeometry.high)}, relative to 0 percentage points.`}
-                    >
-                      {/* Horizontal baseline */}
-                      <line
-                        x1="12"
-                        y1="34"
-                        x2="388"
-                        y2="34"
-                        stroke="#e2e8f0"
-                        strokeWidth="2"
-                      />
-                      {/* Zero reference vertical rule */}
-                      <line
-                        x1={12 + (intervalGeometry.zeroX / 100) * 376}
-                        y1="10"
-                        x2={12 + (intervalGeometry.zeroX / 100) * 376}
-                        y2="56"
-                        stroke="#64748b"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 3"
-                      />
-                      {/* Confidence interval whisker */}
-                      <line
-                        x1={12 + (intervalGeometry.lowX / 100) * 376}
-                        y1="34"
-                        x2={12 + (intervalGeometry.highX / 100) * 376}
-                        y2="34"
-                        stroke={
-                          activeStudy.status === 'increase'
-                            ? '#15803d'
-                            : activeStudy.status === 'decrease'
-                              ? '#b91c1c'
-                              : '#1d4ed8'
-                        }
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                      {/* Whisker end caps */}
-                      <line
-                        x1={12 + (intervalGeometry.lowX / 100) * 376}
-                        y1="27"
-                        x2={12 + (intervalGeometry.lowX / 100) * 376}
-                        y2="41"
-                        stroke={
-                          activeStudy.status === 'increase'
-                            ? '#15803d'
-                            : activeStudy.status === 'decrease'
-                              ? '#b91c1c'
-                              : '#1d4ed8'
-                        }
-                        strokeWidth="2"
-                      />
-                      <line
-                        x1={12 + (intervalGeometry.highX / 100) * 376}
-                        y1="27"
-                        x2={12 + (intervalGeometry.highX / 100) * 376}
-                        y2="41"
-                        stroke={
-                          activeStudy.status === 'increase'
-                            ? '#15803d'
-                            : activeStudy.status === 'decrease'
-                              ? '#b91c1c'
-                              : '#1d4ed8'
-                        }
-                        strokeWidth="2"
-                      />
-                      {/* Point estimate dot */}
-                      <circle
-                        cx={12 + (intervalGeometry.liftX / 100) * 376}
-                        cy="34"
-                        r="6"
-                        fill={
-                          activeStudy.status === 'increase'
-                            ? '#15803d'
-                            : activeStudy.status === 'decrease'
-                              ? '#b91c1c'
-                              : '#1d4ed8'
-                        }
-                        stroke="#ffffff"
-                        strokeWidth="2"
-                      />
-                      {/* Axis tick labels */}
-                      <text
-                        x="12"
-                        y="70"
-                        fill="#64748b"
-                        fontSize="11"
-                        textAnchor="start"
-                      >
-                        {formatSignedPp(intervalGeometry.axisMin)}
-                      </text>
-                      <text
-                        x={12 + (intervalGeometry.zeroX / 100) * 376}
-                        y="70"
-                        fill="#334155"
-                        fontSize="11"
-                        fontWeight="600"
-                        textAnchor="middle"
-                      >
-                        0 pp
-                      </text>
-                      <text
-                        x="388"
-                        y="70"
-                        fill="#64748b"
-                        fontSize="11"
-                        textAnchor="end"
-                      >
-                        {formatSignedPp(intervalGeometry.axisMax)}
-                      </text>
-                    </svg>
+                    (() => {
+                      const zeroPx = 12 + (intervalGeometry.zeroX / 100) * 376;
+                      const lowPx = 12 + (intervalGeometry.lowX / 100) * 376;
+                      const highPx = 12 + (intervalGeometry.highX / 100) * 376;
+                      const liftPx = 12 + (intervalGeometry.liftX / 100) * 376;
+                      const accent =
+                        activeStudy.status === 'increase'
+                          ? '#15803d'
+                          : activeStudy.status === 'decrease'
+                            ? '#b91c1c'
+                            : '#1d4ed8';
+                      const zeroLabelAnchor =
+                        zeroPx < 36 ? 'start' : zeroPx > 364 ? 'end' : 'middle';
+                      const zeroLabelX = Math.max(12, Math.min(388, zeroPx));
+                      return (
+                        <svg
+                          className="pl-interval-svg"
+                          viewBox="0 0 400 84"
+                          role="img"
+                          aria-label={`Estimated lift ${formatSignedPp(intervalGeometry.lift)}, 95% confidence interval ${formatSignedPp(intervalGeometry.low)} to ${formatSignedPp(intervalGeometry.high)}, relative to 0 percentage points.`}
+                        >
+                          {/* Zero label above dashed reference to avoid endpoint collisions */}
+                          <text
+                            x={zeroLabelX}
+                            y="13"
+                            fill="#334155"
+                            fontSize="11"
+                            fontWeight="600"
+                            textAnchor={zeroLabelAnchor}
+                          >
+                            0 pp
+                          </text>
+                          {/* Horizontal baseline */}
+                          <line
+                            x1="12"
+                            y1="42"
+                            x2="388"
+                            y2="42"
+                            stroke="#e2e8f0"
+                            strokeWidth="2"
+                          />
+                          {/* Zero reference vertical rule */}
+                          <line
+                            x1={zeroPx}
+                            y1="20"
+                            x2={zeroPx}
+                            y2="62"
+                            stroke="#64748b"
+                            strokeWidth="1.5"
+                            strokeDasharray="3 3"
+                          />
+                          {/* Confidence interval whisker */}
+                          <line
+                            x1={lowPx}
+                            y1="42"
+                            x2={highPx}
+                            y2="42"
+                            stroke={accent}
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                          {/* Whisker end caps */}
+                          <line
+                            x1={lowPx}
+                            y1="35"
+                            x2={lowPx}
+                            y2="49"
+                            stroke={accent}
+                            strokeWidth="2"
+                          />
+                          <line
+                            x1={highPx}
+                            y1="35"
+                            x2={highPx}
+                            y2="49"
+                            stroke={accent}
+                            strokeWidth="2"
+                          />
+                          {/* Point estimate dot */}
+                          <circle
+                            cx={liftPx}
+                            cy="42"
+                            r="6"
+                            fill={accent}
+                            stroke="#ffffff"
+                            strokeWidth="2"
+                          />
+                          {/* Endpoint tick labels below axis */}
+                          <text
+                            x="12"
+                            y="78"
+                            fill="#64748b"
+                            fontSize="11"
+                            textAnchor="start"
+                          >
+                            {formatSignedPp(intervalGeometry.axisMin)}
+                          </text>
+                          <text
+                            x="388"
+                            y="78"
+                            fill="#64748b"
+                            fontSize="11"
+                            textAnchor="end"
+                          >
+                            {formatSignedPp(intervalGeometry.axisMax)}
+                          </text>
+                        </svg>
+                      );
+                    })()
                   ) : (
                     <svg
                       className="pl-interval-svg"
-                      viewBox="0 0 400 76"
+                      viewBox="0 0 400 84"
                       role="img"
                       aria-label="Zero reference axis awaiting mature lift estimate."
                     >
-                      <line
-                        x1="12"
-                        y1="34"
-                        x2="388"
-                        y2="34"
-                        stroke="#e2e8f0"
-                        strokeWidth="2"
-                      />
-                      <line
-                        x1="200"
-                        y1="10"
-                        x2="200"
-                        y2="56"
-                        stroke="#64748b"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 3"
-                      />
                       <text
                         x="200"
-                        y="70"
+                        y="13"
                         fill="#334155"
                         fontSize="11"
                         fontWeight="600"
@@ -940,6 +963,23 @@ export const PlaybookLiftPanel: React.FC = () => {
                       >
                         0 pp (no difference)
                       </text>
+                      <line
+                        x1="12"
+                        y1="42"
+                        x2="388"
+                        y2="42"
+                        stroke="#e2e8f0"
+                        strokeWidth="2"
+                      />
+                      <line
+                        x1="200"
+                        y1="20"
+                        x2="200"
+                        y2="62"
+                        stroke="#64748b"
+                        strokeWidth="1.5"
+                        strokeDasharray="3 3"
+                      />
                     </svg>
                   )}
 
@@ -947,7 +987,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                     Intervals that cross 0 pp do not rule out zero effect.
                     {activeStudy.mode === 'simulated'
                       ? ' Values above come from the selected simulated scenario.'
-                      : ' Values above come from mature accounts in this imported holdout study.'}
+                      : ' Values above come from mature accounts in this imported CSV study.'}
                   </p>
                 </div>
               </div>
@@ -976,7 +1016,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                         <tr>
                           <th scope="col">Targeting policy</th>
                           <th scope="col" className="is-num">
-                            Synthetic oracle (expected incremental)
+                            Expected extra opportunities (simulation)
                           </th>
                           <th scope="col" className="is-num">
                             Held-out estimate
@@ -1009,12 +1049,11 @@ export const PlaybookLiftPanel: React.FC = () => {
                   </div>
 
                   <p className="pl-table-footnote">
-                    Synthetic oracle expected incremental opportunities are
-                    computed from the simulation data-generating process at
-                    identical budget and are not observed production outcomes.
-                    Held-out estimates and 95% confidence intervals reflect
-                    randomized evaluation on the test split and do not promise
-                    future campaign gains.
+                    Expected extra opportunities (simulation) are computed from
+                    the simulation&apos;s underlying model at identical budget
+                    and are not observed production outcomes. Held-out estimates
+                    and 95% confidence intervals reflect randomized evaluation
+                    on the test split and do not promise future campaign gains.
                   </p>
                 </div>
               )}
@@ -1028,19 +1067,21 @@ export const PlaybookLiftPanel: React.FC = () => {
               aria-labelledby="pl-import-heading"
             >
               <div className="pl-import-head">
-                <h3 id="pl-import-heading">Import holdout study (CSV)</h3>
-                <span>Workspace owner · account-level records</span>
+                <h3 id="pl-import-heading">Import study (CSV)</h3>
+                <span>Workspace owner · account-level assignment export</span>
               </div>
 
               <div className="pl-csv-spec">
                 <p>Required CSV headings:</p>
                 <code className="pl-csv-headings">{EXPECTED_CSV_HEADINGS}</code>
                 <p>
-                  Allowed arms: <code>control</code> or <code>treatment</code>.
-                  Use ISO dates (<code>YYYY-MM-DD</code>) and opaque{' '}
-                  <code>account_id</code> values. Outcome columns (
+                  Allowed arms: <code>control</code> (normal nurture) or{' '}
+                  <code>treatment</code> (normal nurture + one email). Use ISO
+                  dates (<code>YYYY-MM-DD</code>) and opaque{' '}
+                  <code>account_id</code> values; include every assigned
+                  account. Outcome columns (
                   <code>qualified_opportunity_on</code>,{' '}
-                  <code>opt_out_on</code>) may be empty.
+                  <code>opt_out_on</code>) may be empty. Max 850,000 bytes.
                 </p>
               </div>
 
@@ -1069,8 +1110,8 @@ export const PlaybookLiftPanel: React.FC = () => {
                       id="pl-import-label"
                       type="text"
                       required
-                      maxLength={140}
-                      placeholder="e.g. Q3 Marketo nurture holdout"
+                      maxLength={MAX_STUDY_LABEL_LENGTH}
+                      placeholder="e.g. Q3 Marketo nurture test"
                       value={importLabel}
                       onChange={(e) => setImportLabel(e.target.value)}
                     />
@@ -1088,7 +1129,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                   </label>
 
                   <label className="pl-field" htmlFor="pl-import-file">
-                    <span>Holdout CSV file</span>
+                    <span>Assignment CSV file</span>
                     <input
                       ref={fileInputRef}
                       id="pl-import-file"
@@ -1104,7 +1145,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                   <span className="pl-file-meta">
                     {importFileName
                       ? `${importFileName}${importRowCount !== null ? ` · ${importRowCount.toLocaleString()} account rows` : ''}`
-                      : 'Choose a local CSV file matching the headings above.'}
+                      : 'Choose a local CSV file (up to 850,000 bytes) matching the headings above.'}
                   </span>
                   <button
                     type="submit"
@@ -1143,9 +1184,9 @@ export const PlaybookLiftPanel: React.FC = () => {
                 <dd>
                   Demand priority score summarizes account fit, activity intent,
                   and buying-group coverage. Playbook Lift answers a separate
-                  causal question: whether sending one additional Marketo
-                  nurture email increases qualified opportunities compared with
-                  holding an account out.
+                  causal question: whether adding one Marketo nurture email
+                  increases qualified opportunities compared with continuing
+                  normal nurture.
                 </dd>
               </div>
               <div>
@@ -1158,39 +1199,46 @@ export const PlaybookLiftPanel: React.FC = () => {
                 </dd>
               </div>
               <div>
-                <dt>Account-level assignment</dt>
+                <dt>Account-level assignment and arms</dt>
                 <dd>
                   Accounts are assigned as whole units to <code>control</code>{' '}
-                  or <code>treatment</code> (Marketo nurture) rather than
-                  splitting contacts inside the same company, preventing
-                  spillover across a buying group.
+                  (normal nurture, with no suppression) or{' '}
+                  <code>treatment</code> (normal nurture + one Marketo email)
+                  rather than splitting contacts inside the same company,
+                  preventing spillover across a buying group.
                 </dd>
               </div>
               <div>
-                <dt>30-day horizon and maturity</dt>
+                <dt>Days 1–30 horizon and maturity</dt>
                 <dd>
-                  Qualified opportunities and opt-outs are measured over a fixed
-                  observation window (typically 30 days from assignment). Only
-                  mature accounts that have completed the window enter rate and
-                  lift estimates so immature records do not bias results.
+                  Qualified opportunities and opt-outs are counted over days
+                  1–30 from assignment. Only mature accounts that have completed
+                  the 30-day window enter rate and lift estimates so incomplete
+                  follow-up does not bias results.
                 </dd>
               </div>
               <div>
-                <dt>Simulated benchmark vs. imported study</dt>
+                <dt>Imported study requirements and provenance</dt>
+                <dd>
+                  An imported source must be a randomized account-level
+                  assignment export that includes every assigned account, not
+                  only responders or delivered contacts. Uploaded CSVs may
+                  contain production or sample records; the workspace owner
+                  supplies randomization integrity and Marketo delivery
+                  verification, and imported studies omit synthetic model
+                  benchmarks.
+                </dd>
+              </div>
+              <div>
+                <dt>Simulation benchmark definitions</dt>
                 <dd>
                   Simulated scenarios (including CausalML uplift benchmarks)
                   test policy behavior on synthetic data and never establish
-                  real campaign lift. Imported studies summarize real holdout
-                  CSV records and intentionally omit synthetic model benchmarks.
-                </dd>
-              </div>
-              <div>
-                <dt>Synthetic oracle vs. held-out randomized estimate</dt>
-                <dd>
-                  In simulated policy tables, synthetic oracle incremental
-                  opportunities come from the simulation&apos;s underlying
-                  truth, whereas held-out estimates and 95% confidence intervals
-                  are estimated from randomized test assignments.
+                  real campaign lift. In the policy table, &ldquo;Expected extra
+                  opportunities (simulation)&rdquo; is the synthetic oracle
+                  expected incremental opportunity count at identical budget,
+                  whereas held-out estimates and 95% confidence intervals are
+                  estimated from randomized test splits.
                 </dd>
               </div>
             </dl>

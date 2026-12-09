@@ -539,8 +539,9 @@
 .pl-interval-svg {
   display: block;
   width: 100%;
-  height: 76px;
-  overflow: visible;
+  max-width: 100%;
+  height: 84px;
+  overflow: hidden;
 }
 
 .pl-interval-note {
