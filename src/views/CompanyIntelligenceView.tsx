@@ -39,7 +39,8 @@ interface CompanyIntelligenceViewProps {
   onOpenFullDrawer?: (account: AccountDemandUnit) => void;
 }
 
-const LIST_PAGE_SIZE = 25;
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
+const DEFAULT_LIST_PAGE_SIZE = 25;
 
 const labels: Record<string, string> = {
   business_description: 'Company overview',
@@ -142,6 +143,7 @@ export function CompanyIntelligenceView({
   const [industry, setIndustry] = useState('all');
   const [sort, setSort] = useState('name');
   const [listPage, setListPage] = useState(0);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_LIST_PAGE_SIZE);
 
   const [selected, setSelected] = useState(
     () => new URLSearchParams(window.location.search).get('account') || ''
@@ -165,6 +167,7 @@ export function CompanyIntelligenceView({
   const [peerError, setPeerError] = useState('');
 
   const detailCacheRef = useRef<Map<string, IntelligenceDetail>>(new Map());
+  const listRowsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -274,8 +277,8 @@ export function CompanyIntelligenceView({
     }
   }, [companies, selected, data]);
 
-  // Keep paginated List view synced to the currently selected account
-  const totalListPages = Math.max(1, Math.ceil(companies.length / LIST_PAGE_SIZE));
+  // Keep paginated List view synced to the currently selected account and page size
+  const totalListPages = Math.max(1, Math.ceil(companies.length / pageSize));
   useEffect(() => {
     if (!selected) {
       setListPage(0);
@@ -283,22 +286,44 @@ export function CompanyIntelligenceView({
     }
     const idx = companies.findIndex((c) => c.domain === selected);
     if (idx >= 0) {
-      const targetPage = Math.floor(idx / LIST_PAGE_SIZE);
+      const targetPage = Math.floor(idx / pageSize);
       setListPage((prev) => (prev === targetPage ? prev : targetPage));
     } else {
       setListPage(0);
     }
-  }, [selected, companies]);
+  }, [selected, companies, pageSize]);
 
-  const clampedPage = Math.min(listPage, totalListPages - 1);
+  const clampedPage = Math.max(0, Math.min(listPage, totalListPages - 1));
+  const pageStart = companies.length ? clampedPage * pageSize + 1 : 0;
+  const pageEnd = Math.min((clampedPage + 1) * pageSize, companies.length);
   const pagedCompanies = useMemo(
     () =>
       companies.slice(
-        clampedPage * LIST_PAGE_SIZE,
-        (clampedPage + 1) * LIST_PAGE_SIZE
+        clampedPage * pageSize,
+        (clampedPage + 1) * pageSize
       ),
-    [companies, clampedPage]
+    [companies, clampedPage, pageSize]
   );
+
+  const handlePageSizeChange = (nextSize: number) => {
+    setPageSize(nextSize);
+    const idx = selected
+      ? companies.findIndex((c) => c.domain === selected)
+      : -1;
+    if (idx >= 0) {
+      setListPage(Math.floor(idx / nextSize));
+    } else {
+      const nextTotalPages = Math.max(1, Math.ceil(companies.length / nextSize));
+      setListPage((prev) => Math.max(0, Math.min(prev, nextTotalPages - 1)));
+    }
+    listRowsRef.current?.scrollTo({ top: 0 });
+  };
+
+  const handleListPageStep = (nextPage: number) => {
+    const bounded = Math.max(0, Math.min(totalListPages - 1, nextPage));
+    setListPage(bounded);
+    listRowsRef.current?.scrollTo({ top: 0 });
+  };
 
   useEffect(() => {
     let live = true;
@@ -1128,7 +1153,7 @@ export function CompanyIntelligenceView({
               </div>
             </div>
 
-            <div className="ci-company-rows">
+            <div ref={listRowsRef} className="ci-company-rows">
               {pagedCompanies.map((c) => {
                 const isSelected = c.domain === selected;
                 return (
@@ -1183,40 +1208,58 @@ export function CompanyIntelligenceView({
               )}
             </div>
 
-            {companies.length > LIST_PAGE_SIZE && (
+            {companies.length > 0 && (
               <div
                 className="ci-list-pager"
                 aria-label="Account list pagination"
               >
-                <span className="tabular-nums">
-                  {clampedPage * LIST_PAGE_SIZE + 1}–
-                  {Math.min(
-                    (clampedPage + 1) * LIST_PAGE_SIZE,
-                    companies.length
-                  )}{' '}
-                  of {companies.length}
-                </span>
-                <div>
-                  <button
-                    type="button"
-                    className="ci-pager-btn"
-                    aria-label="Previous account page"
-                    disabled={clampedPage === 0}
-                    onClick={() => setListPage((p) => Math.max(0, p - 1))}
-                  >
-                    <ChevronLeft size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ci-pager-btn"
-                    aria-label="Next account page"
-                    disabled={clampedPage >= totalListPages - 1}
-                    onClick={() =>
-                      setListPage((p) => Math.min(totalListPages - 1, p + 1))
-                    }
-                  >
-                    <ChevronRight size={15} />
-                  </button>
+                <div className="ci-pager-top">
+                  <span className="ci-pager-range tabular-nums">
+                    {pageStart.toLocaleString()}–{pageEnd.toLocaleString()} of{' '}
+                    {companies.length.toLocaleString()}
+                  </span>
+                  <span className="ci-pager-page tabular-nums">
+                    Page {(clampedPage + 1).toLocaleString()} of{' '}
+                    {totalListPages.toLocaleString()}
+                  </span>
+                </div>
+                <div className="ci-pager-controls">
+                  <label className="ci-page-size" htmlFor="ci-account-page-size">
+                    <span>Page size</span>
+                    <select
+                      id="ci-account-page-size"
+                      value={pageSize}
+                      onChange={(e) =>
+                        handlePageSizeChange(Number(e.target.value))
+                      }
+                    >
+                      {PAGE_SIZE_OPTIONS.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="ci-pager-nav">
+                    <button
+                      type="button"
+                      className="ci-pager-btn"
+                      aria-label="Previous account page"
+                      disabled={clampedPage === 0}
+                      onClick={() => handleListPageStep(clampedPage - 1)}
+                    >
+                      <ChevronLeft size={16} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="ci-pager-btn"
+                      aria-label="Next account page"
+                      disabled={clampedPage >= totalListPages - 1}
+                      onClick={() => handleListPageStep(clampedPage + 1)}
+                    >
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

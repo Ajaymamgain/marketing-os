@@ -363,6 +363,13 @@
   border-radius: 10px;
 }
 
+/* Enable viewport sticky behavior for desktop Intelligence navigator inside shell <main> */
+@media (min-width: 1024px) {
+  main#main-content:has(.ci-workspace) {
+    overflow-y: visible;
+  }
+}
+
 /* Two-panel master/detail grid: 300-340px white inset account navigator + profile canvas */
 .ci-root .ci-workspace {
   display: grid;
@@ -382,8 +389,11 @@
   top: 72px;
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 96px);
-  min-height: 460px;
+  height: calc(100vh - 88px);
+  height: calc(100dvh - 88px);
+  max-height: calc(100vh - 88px);
+  max-height: calc(100dvh - 88px);
+  min-height: min(360px, calc(100dvh - 88px));
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
@@ -391,6 +401,7 @@
   min-width: 0;
 }
 .ci-browser-top {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -506,7 +517,9 @@
 .ci-root .ci-company-rows {
   display: block;
   flex: 1 1 auto;
+  max-height: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
   min-height: 0;
   min-width: 0;
 }
@@ -650,14 +663,93 @@
   margin: 0 0 12px;
 }
 .ci-root .ci-list-pager {
-  margin-top: auto;
-  padding: 10px 14px;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 0;
+  padding: 10px 14px 12px;
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;
+  font-size: 12px;
+  color: #475569;
+}
+.ci-root .ci-pager-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.ci-pager-range {
+  font-weight: 500;
+  color: #334155;
+  white-space: nowrap;
+}
+.ci-pager-page {
+  font-size: 11.5px;
+  color: #64748b;
+  white-space: nowrap;
+}
+.ci-root .ci-pager-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.ci-root .ci-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+  white-space: nowrap;
+}
+.ci-root .ci-page-size select {
+  width: auto;
+  min-width: 64px;
+  max-width: 84px;
+  min-height: 36px;
+  padding: 4px 24px 4px 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+.ci-root .ci-pager-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .ci-root .ci-pager-btn {
-  width: 34px;
-  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+}
+.ci-root .ci-pager-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+.ci-root .ci-pager-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 /* Right Detail Workspace: Restrained Profile Header + Owned Tabs + Spaced Content Regions */
@@ -987,12 +1079,16 @@
   }
   .ci-root .ci-company-list {
     position: static;
+    top: auto;
+    height: auto;
     max-height: none;
     min-height: 0;
   }
   .ci-root .ci-company-rows {
     display: block;
-    max-height: 280px;
+    flex: 0 1 auto;
+    max-height: 300px;
+    overflow-y: auto;
   }
   .ci-list-search {
     min-height: 44px;
@@ -1007,9 +1103,14 @@
   .ci-root .ci-view-toggle button {
     min-height: 38px;
   }
+  .ci-root .ci-page-size select {
+    min-height: 44px;
+    font-size: 13px;
+  }
   .ci-root .ci-pager-btn {
     width: 44px;
     height: 44px;
+    min-height: 44px;
   }
   .ci-profile-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1089,7 +1190,7 @@
     padding: 12px 12px 10px;
   }
   .ci-root .ci-company-rows {
-    max-height: 236px;
+    max-height: 248px;
   }
   .ci-root .ci-company-list .ci-company {
     padding: 13px 6px 13px 14px;
