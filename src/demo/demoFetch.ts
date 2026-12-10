@@ -430,7 +430,89 @@ function handleDemoRequest(url: URL, method: string): Response {
     return jsonResponse({ imports: [] });
   }
   if (path === '/v1/operations/skills') {
-    return jsonResponse({ skills: [] });
+    return jsonResponse({ skills: [], can_edit: false });
+  }
+  if (path === '/v1/operations/status') {
+    return jsonResponse({
+      enabled: false,
+      running: false,
+      jobs: [],
+      workflows: [],
+      can_edit: false,
+    });
+  }
+  if (path === '/v1/segments/configuration') {
+    return jsonResponse({
+      revision: 1,
+      can_edit: false,
+      updated_at: '2026-11-15T00:00:00Z',
+      settings: {
+        minimum_probability: 0.65,
+        activity_window_days: 90,
+        definitions: [
+          {
+            id: 'enterprise_cloud_ops',
+            name: 'Enterprise Cloud & Infrastructure',
+            basis: 'both',
+            description: 'High-scale engineering teams evaluating observability and telemetry.',
+            enabled: true,
+          },
+          {
+            id: 'regulated_operations',
+            name: 'Regulated Operations & Bio/Health',
+            basis: 'description',
+            description: 'Life sciences, clinical, and financial services teams with compliance gates.',
+            enabled: true,
+          },
+        ],
+      },
+    });
+  }
+  if (path === '/v1/segments') {
+    const uniqueByDomain = new Map<string, (typeof SAMPLE_UNITS)[number]>();
+    for (const unit of SAMPLE_UNITS) {
+      if (!uniqueByDomain.has(unit.domain)) {
+        uniqueByDomain.set(unit.domain, unit);
+      }
+    }
+    const rows = Array.from(uniqueByDomain.values()).map((spec) => ({
+      domain: spec.domain,
+      name: spec.name,
+      industry: spec.industry,
+      headcount: spec.headcount,
+      need_count: SAMPLE_UNITS.filter((u) => u.domain === spec.domain).length,
+      highest_score: spec.composite,
+      bucket: spec.routingState === 'SALES_LANE' ? 'high' : spec.routingState === 'MARKETING_LANE' ? 'mid' : 'hold',
+      segment_status: 'complete',
+      segments: [
+        {
+          segment_id:
+            spec.industry.includes('Cloud') || spec.industry.includes('Cyber')
+              ? 'enterprise_cloud_ops'
+              : 'regulated_operations',
+          probability: 0.84,
+        },
+      ],
+    }));
+    return jsonResponse({
+      accounts: rows,
+      total: rows.length,
+      next_after_key: null,
+      buckets: [
+        { bucket: 'high', accounts: rows.filter((r) => r.bucket === 'high').length },
+        { bucket: 'mid', accounts: rows.filter((r) => r.bucket === 'mid').length },
+        { bucket: 'hold', accounts: rows.filter((r) => r.bucket === 'hold').length },
+      ],
+      segments: [
+        { segment_id: 'enterprise_cloud_ops', accounts: rows.filter((r) => r.segments[0].segment_id === 'enterprise_cloud_ops').length },
+        { segment_id: 'regulated_operations', accounts: rows.filter((r) => r.segments[0].segment_id === 'regulated_operations').length },
+      ],
+      definitions: [
+        { id: 'enterprise_cloud_ops', name: 'Enterprise Cloud & Infrastructure', basis: 'both', description: 'Sample segment.', enabled: true },
+        { id: 'regulated_operations', name: 'Regulated Operations & Bio/Health', basis: 'description', description: 'Sample segment.', enabled: true },
+      ],
+      bucket_labels: { high: 'Sales lane', mid: 'Marketing lane', hold: 'Held' },
+    });
   }
   if (path === '/v1/segments/sources') {
     return jsonResponse({

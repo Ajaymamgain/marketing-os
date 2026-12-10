@@ -17,7 +17,13 @@ import {
   AccountContextProvider,
   useAccountContext,
 } from './context/AccountContext';
-import { isDemoMode } from './demo/demoMode';
+import {
+  DEMO_MODE_EVENT,
+  isDemoMode,
+  isDemoModeAllowed,
+  isDemoOptedOut,
+  setDemoModeInUrl,
+} from './demo/demoMode';
 import {
   HASH_TO_TAB,
   TAB_TO_HASH,
@@ -221,12 +227,19 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
       {demoMode && activeTab !== 'LANDING' && (
         <div className="dm-sample-bar" role="status">
-          <span>
+          <div className="dm-sample-bar-copy">
             <strong>Sample workspace · Read-only</strong>
-          </span>
-          <span className="dm-sample-bar-note">
-            Synthetic .example workspace data · provider writes and edits are disabled
-          </span>
+            <span className="dm-sample-bar-note">
+              Synthetic .example workspace data · provider writes and edits are disabled
+            </span>
+          </div>
+          <button
+            type="button"
+            className="dm-sample-bar-btn"
+            onClick={() => setDemoModeInUrl(false)}
+          >
+            Exit sample mode
+          </button>
         </div>
       )}
 
@@ -299,7 +312,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 <AccountContextBar accounts={accounts} loading={isLoading} />
               )}
 
-              <WorkspaceErrorBoundary key={activeTab}>
+              <WorkspaceErrorBoundary key={`${activeTab}-${demoMode ? 'demo' : 'live'}`}>
                 <Suspense
                   fallback={
                     <div
@@ -341,7 +354,16 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                           {lastUpdated ? 'The last successful snapshot is still displayed.' : ''}
                         </p>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        {isDemoModeAllowed() && !demoMode && (
+                          <button
+                            type="button"
+                            className="dm-button dm-button-primary"
+                            onClick={() => setDemoModeInUrl(true)}
+                          >
+                            Load sample data
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="dm-button"
@@ -584,7 +606,7 @@ export function App() {
     }
   }, [activeTab]);
 
-  // URL hash & popstate sync for deep linking and browser back/forward
+  // URL hash, popstate, and explicit sample-mode toggle sync
   useEffect(() => {
     const syncLocation = () => {
       const hash = window.location.hash.replace(/^#/, '').toLowerCase();
@@ -593,12 +615,29 @@ export function App() {
       }
       setDemoMode(isDemoMode());
     };
+    const onDemoChange = () => {
+      const nextDemo = isDemoMode();
+      setDemoMode(nextDemo);
+      if (!nextDemo) {
+        setAccounts([]);
+        setSignals([]);
+        setTasks([]);
+        setPlaybooks([]);
+        setConnectors([]);
+        setDrawerAccount(null);
+        setLastUpdated(null);
+      }
+      setLoadError('');
+      setRefreshNonce((n) => n + 1);
+    };
     syncLocation();
     window.addEventListener('hashchange', syncLocation);
     window.addEventListener('popstate', syncLocation);
+    window.addEventListener(DEMO_MODE_EVENT, onDemoChange);
     return () => {
       window.removeEventListener('hashchange', syncLocation);
       window.removeEventListener('popstate', syncLocation);
+      window.removeEventListener(DEMO_MODE_EVENT, onDemoChange);
     };
   }, []);
 
@@ -620,17 +659,28 @@ export function App() {
       return;
     }
 
-    // Independent views (e.g. Intelligence) still benefit from lightweight demand-unit context
+    // Independent views (e.g. Intelligence, Segments) still benefit from lightweight demand-unit context
     // for AccountContextBar and AccountDrawer without blocking the independent screen.
     if (independentView) {
       setIsLoading(false);
-      if (activeTab === 'INTELLIGENCE' && accounts.length === 0) {
+      if (accounts.length === 0 || (!demoMode && isDemoModeAllowed() && !isDemoOptedOut())) {
         let live = true;
         fetchDemandUnits()
           .then((units) => {
             if (live && units.length) setAccounts(units);
           })
-          .catch(() => {});
+          .catch((err) => {
+            if (!live) return;
+            const msg = err instanceof Error ? err.message : '';
+            if (
+              !demoMode &&
+              isDemoModeAllowed() &&
+              !isDemoOptedOut() &&
+              (msg.includes('temporarily unavailable') || msg.includes('(503)') || msg.includes('Failed to fetch'))
+            ) {
+              setDemoModeInUrl(true);
+            }
+          });
         return () => {
           live = false;
         };
@@ -668,9 +718,20 @@ export function App() {
         const status = await fetchJevAutomationStatus();
         if (isMounted) setRuntime(status);
       } catch (err) {
-        if (isMounted) {
-          setLoadError(err instanceof Error ? err.message : 'Workspace data is unavailable.');
+        if (!isMounted) return;
+        const msg = err instanceof Error ? err.message : 'Workspace data is unavailable.';
+        // In dev/AI Studio Preview with no local Python backend (503), activate read-only sample mode automatically
+        // unless the user explicitly opted out (?demo=0). Never triggers on 401/403 live auth responses.
+        if (
+          !demoMode &&
+          isDemoModeAllowed() &&
+          !isDemoOptedOut() &&
+          (msg.includes('temporarily unavailable') || msg.includes('(503)') || msg.includes('Failed to fetch'))
+        ) {
+          setDemoModeInUrl(true);
+          return;
         }
+        setLoadError(msg);
       } finally {
         if (isMounted) setIsLoading(false);
       }

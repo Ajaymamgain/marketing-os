@@ -1,11 +1,21 @@
 /**
  * Explicit read-only sample mode guard (?demo=1).
- * Never activates silently on normal URLs or in production builds unless
- * VITE_ENABLE_DEMO_DATA === 'true' AND ?demo=1 is present in the URL.
+ * Never activates in production builds unless VITE_ENABLE_DEMO_DATA === 'true'.
  */
+
+export const DEMO_MODE_EVENT = 'dm:demo-mode-change';
 
 export function isDemoModeAllowed(): boolean {
   return Boolean(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_DATA === 'true');
+}
+
+export function isDemoOptedOut(search?: string): boolean {
+  try {
+    const query = typeof search === 'string' ? search : window.location.search;
+    return new URLSearchParams(query).get('demo') === '0';
+  } catch {
+    return false;
+  }
 }
 
 export function isDemoMode(search?: string): boolean {
@@ -15,6 +25,18 @@ export function isDemoMode(search?: string): boolean {
     return new URLSearchParams(query).get('demo') === '1';
   } catch {
     return false;
+  }
+}
+
+export function setDemoModeInUrl(enabled: boolean): void {
+  if (!isDemoModeAllowed()) return;
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('demo', enabled ? '1' : '0');
+    window.history.replaceState(window.history.state, '', url);
+    window.dispatchEvent(new CustomEvent(DEMO_MODE_EVENT, { detail: { enabled } }));
+  } catch {
+    // Ignore history errors in restricted frames
   }
 }
 
