@@ -941,18 +941,36 @@
     max-height: 94vh;
   }
 
-  .sr-header-right {
+  .sr-dialog .sd-dialog-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-areas: "title close" "modes modes";
+    gap: 10px;
+  }
+
+  .sr-dialog .sd-dialog-header > div:first-child {
+    grid-area: title;
+  }
+
+  .sr-dialog .sr-header-right {
+    display: contents;
+  }
+
+  .sr-dialog .sr-header-right .sd-close-btn {
+    grid-area: close;
+    align-self: start;
+  }
+
+  .sr-dialog .sr-mode-switch {
+    grid-area: modes;
     width: 100%;
-    justify-content: space-between;
   }
 
-  .sr-mode-switch {
-    flex: 1 1 auto;
-  }
-
-  .sr-mode-switch button {
+  .sr-dialog .sr-mode-switch button {
     flex: 1 1 0;
-    padding: 0 10px;
+    min-width: 0;
+    padding: 0 8px;
+    white-space: normal;
   }
 
   .sr-transition-counts {
@@ -977,4 +995,3 @@
     width: 100%;
   }
 }
-
