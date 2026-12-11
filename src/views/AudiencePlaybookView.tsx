@@ -19,10 +19,15 @@ import { JevDecisionCard } from '../components/JevDecisionCard';
 import { PlaybookSkillPanel, PlaybookRunHistory } from './PlaybookSkillPanel';
 import { PlaybookLiftPanel } from '../components/PlaybookLiftPanel';
 import {
+  StrategyDraftPanel,
+  type PublishedStrategyRow,
+} from '../components/StrategyDraftPanel';
+import {
   AccountContextNotFound,
   useAccountContext,
 } from '../context/AccountContext';
 import { workspaceFetch } from '../demo/demoFetch';
+import { DEMO_MODE_EVENT, isDemoMode } from '../demo/demoMode';
 import {
   AudiencePlaybookConfig,
   AudiencePlaybookPreview,
@@ -132,6 +137,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [customLoadError, setCustomLoadError] = useState<string | null>(null);
   const [customPlaybooks, setCustomPlaybooks] = useState<CustomPlaybook[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isStrategyDraftOpen, setIsStrategyDraftOpen] = useState(false);
+  const [demoMode, setDemoMode] = useState<boolean>(() => isDemoMode());
 
   // Custom playbook modal form state
   const [formName, setFormName] = useState('');
@@ -167,12 +174,15 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   useEffect(() => {
     const syncFromLocation = () => {
       setSurface(readPlaybookSurface());
+      setDemoMode(isDemoMode());
     };
     window.addEventListener('popstate', syncFromLocation);
     window.addEventListener('hashchange', syncFromLocation);
+    window.addEventListener(DEMO_MODE_EVENT, syncFromLocation);
     return () => {
       window.removeEventListener('popstate', syncFromLocation);
       window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener(DEMO_MODE_EVENT, syncFromLocation);
     };
   }, []);
 
@@ -603,14 +613,25 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             delivery.
           </p>
         </div>
-        {canEdit && (
-          <button
-            type="button"
-            className="dm-button dm-button-primary pb-create"
-            onClick={() => setIsModalOpen(true)}
-          >
-            <Plus size={18} aria-hidden="true" /> Create playbook
-          </button>
+        {(canEdit || demoMode) && (
+          <div className="pb-header-actions">
+            <button
+              type="button"
+              className="dm-button dm-button-secondary"
+              onClick={() => setIsStrategyDraftOpen(true)}
+            >
+              <Sparkles size={16} aria-hidden="true" /> Draft strategy
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className="dm-button dm-button-primary pb-create"
+                onClick={() => setIsModalOpen(true)}
+              >
+                <Plus size={18} aria-hidden="true" /> Create playbook
+              </button>
+            )}
+          </div>
         )}
       </header>
 
@@ -643,6 +664,31 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           {result}
         </div>
       )}
+
+      <StrategyDraftPanel
+        open={isStrategyDraftOpen}
+        onClose={() => setIsStrategyDraftOpen(false)}
+        showPublished={surface === 'library'}
+        onOpenMarketoSetup={(row: PublishedStrategyRow) => {
+          const targetCode = row.template || '*';
+          if (playCode !== targetCode) {
+            setPlayCode(targetCode);
+            setConfig(null);
+            setListId('');
+            setPlan(null);
+          }
+          const matchingUnit = accounts.find(
+            (unit) =>
+              unit.id.endsWith(`:${row.need_key}`) ||
+              unit.solutionTarget?.toLowerCase() === row.need_key.replaceAll('_', ' ').toLowerCase()
+          );
+          if (matchingUnit && matchingUnit.id !== selectedKey) {
+            focusAccount(matchingUnit);
+          }
+          setSurface('setup');
+        }}
+        onPublished={() => setRefreshVersion((value) => value + 1)}
+      />
 
       {surface === 'library' && (
         <div className="pb-workbench">
