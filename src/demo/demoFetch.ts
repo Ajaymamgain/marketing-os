@@ -438,11 +438,19 @@ function handleDemoRequest(url: URL, method: string): Response {
   }
   if (path === '/v1/operations/status') {
     return jsonResponse({
-      enabled: false,
-      running: false,
-      jobs: [],
+      policy: { enabled: false, workflows: [], revision: 0 },
+      instructions: {},
+      targets: {},
+      automatic_workflows: [],
       workflows: [],
-      can_edit: false,
+      jobs: [],
+      enabled: false,
+      configured: false,
+      installed: false,
+      worker_healthy: false,
+      research_configured: false,
+      api_enabled: false,
+      state: 'paused',
     });
   }
   if (path === '/v1/segments/configuration') {

@@ -389,7 +389,7 @@ export function OperationsJobsPanel({
     };
   }, []);
 
-  const policySignature = JSON.stringify(state?.policy.workflows || []);
+  const policySignature = JSON.stringify(state?.policy?.workflows || []);
   useEffect(() => {
     if (!draftDirty) setSelectedTriggers(JSON.parse(policySignature));
   }, [policySignature, draftDirty]);
@@ -443,7 +443,7 @@ export function OperationsJobsPanel({
     };
   }, [activeJobSummary?.id, activeJobSummary?.updated_at, activeJobSummary?.status]);
 
-  const targets = state?.targets[workflow] || [];
+  const targets = state?.targets?.[workflow] || [];
   const filteredTargets = useMemo(
     () =>
       targets.filter((item) =>
@@ -845,8 +845,8 @@ export function OperationsJobsPanel({
               ? 'Last snapshot shown'
               : paused
                 ? 'Decision service off'
-                : state?.policy.enabled
-                  ? `${state.policy.workflows.length} automatic triggers on`
+                : state?.policy?.enabled
+                  ? `${(state.policy.workflows || []).length} automatic triggers on`
                   : 'Manual runs only'}
           </p>
         </div>
@@ -2162,8 +2162,8 @@ export function OperationsJobsPanel({
             decisionServiceOn={decisionServiceOn}
             researchConfigured={Boolean(state?.research_configured)}
             automaticWorkflows={state?.automatic_workflows || []}
-            policyEnabled={Boolean(state?.policy.enabled)}
-            policyWorkflows={state?.policy.workflows || []}
+            policyEnabled={Boolean(state?.policy?.enabled)}
+            policyWorkflows={state?.policy?.workflows || []}
             targets={state?.targets || {}}
             workflowSkillsMap={state?.workflow_skills}
             jobs={jobs}
@@ -2216,10 +2216,10 @@ export function OperationsJobsPanel({
             </div>
             <span
               className={`text-xs font-semibold ${
-                state?.policy.enabled ? 'text-[#15803d]' : 'text-[#64748b]'
+                state?.policy?.enabled ? 'text-[#15803d]' : 'text-[#64748b]'
               }`}
             >
-              {state?.policy.enabled ? 'Enabled' : 'Off'}
+              {state?.policy?.enabled ? 'Enabled' : 'Off'}
             </span>
           </div>
 
@@ -2279,7 +2279,7 @@ export function OperationsJobsPanel({
                   await mutate('/v1/operations/policy', {
                     enabled: true,
                     workflows: selectedTriggers,
-                    revision: state?.policy.revision,
+                    revision: state?.policy?.revision ?? 0,
                   });
                   setDraftDirty(false);
                 }, 'Automatic triggers saved.')
@@ -2290,13 +2290,13 @@ export function OperationsJobsPanel({
             <button
               type="button"
               className="dm-button"
-              disabled={!owner || busy || !state?.policy.enabled}
+              disabled={!owner || busy || !state?.policy?.enabled}
               onClick={() =>
                 void act(async () => {
                   await mutate('/v1/operations/policy', {
                     enabled: false,
                     workflows: [],
-                    revision: state?.policy.revision,
+                    revision: state?.policy?.revision ?? 0,
                   });
                   setDraftDirty(false);
                 }, 'Automatic triggers turned off.')
@@ -2350,12 +2350,12 @@ export function OperationsJobsPanel({
           </div>
 
           {state ? (
-            state.instructions[workflow] ? (
+            state.instructions?.[workflow] ? (
               <OperationsInstructions
                 key={workflow}
                 workflow={workflow}
                 label={WORKFLOW_NAMES[workflow] || workflow}
-                profile={state.instructions[workflow]}
+                profile={state.instructions?.[workflow]}
                 owner={owner}
                 light={light}
                 expanded

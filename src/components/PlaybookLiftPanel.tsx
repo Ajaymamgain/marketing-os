@@ -43,6 +43,19 @@ const formatDate = (value?: string | null): string => {
   }).format(parsed);
 };
 
+const formatSyncTimestamp = (value?: string | null): string => {
+  if (!value) return 'Awaiting Marketo activity sync';
+  const parsed = Date.parse(value);
+  if (Number.isNaN(parsed)) return value;
+  return new Intl.DateTimeFormat('en', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(parsed));
+};
+
 const formatRatePct = (rate: number | null): string =>
   isFiniteNumber(rate) ? `${(rate * 100).toFixed(2)}%` : 'Awaiting maturity';
 
@@ -785,12 +798,74 @@ export const PlaybookLiftPanel: React.FC = () => {
             )}
           </section>
 
-          {/* One flat evidence panel: same-scale bars, interval dot with zero ref, compact policy table */}
+          {/* One flat evidence panel: live delivery strip (pilots only), same-scale bars, interval dot, policy table */}
           {activeStudy && (
             <section
               className="pl-panel pl-evidence"
               aria-label="Playbook Lift evidence"
             >
+              {activeStudy.mode === 'pilot' && activeStudy.delivery && (() => {
+                const delivery = activeStudy.delivery;
+                const synced = Boolean(delivery.last_sync);
+                const formatDeliveryCount = (value: unknown, allowPreSync = false): string => {
+                  if (!isFiniteNumber(value)) return '—';
+                  if (!synced && !allowPreSync) return '—';
+                  if (!synced && value === 0) return '—';
+                  return value.toLocaleString();
+                };
+                return (
+                  <div
+                    className="pl-delivery-strip"
+                    aria-label="Marketo delivery (treatment arm only)"
+                  >
+                    <div className="pl-delivery-head">
+                      <div className="pl-delivery-title">
+                        <h3>Marketo delivery</h3>
+                        <span aria-hidden="true">·</span>
+                        <span>Treatment arm only</span>
+                      </div>
+                      <span
+                        className={
+                          synced
+                            ? 'pl-delivery-sync'
+                            : 'pl-delivery-sync is-pending'
+                        }
+                      >
+                        {synced
+                          ? `Synced ${formatSyncTimestamp(delivery.last_sync)}`
+                          : 'Awaiting Marketo activity sync'}
+                      </span>
+                    </div>
+
+                    <dl className="pl-delivery-metrics">
+                      <div>
+                        <dt>Enrolled</dt>
+                        <dd>{formatDeliveryCount(delivery.enrolled, true)}</dd>
+                      </div>
+                      <div>
+                        <dt>Sent</dt>
+                        <dd>{formatDeliveryCount(delivery.sent)}</dd>
+                      </div>
+                      <div>
+                        <dt>Delivered</dt>
+                        <dd>{formatDeliveryCount(delivery.delivered)}</dd>
+                      </div>
+                      <div>
+                        <dt>Bounced</dt>
+                        <dd>{formatDeliveryCount(delivery.bounced)}</dd>
+                      </div>
+                    </dl>
+
+                    {activeStudy.status === 'awaiting_outcomes' && (
+                      <p className="pl-delivery-note">
+                        Email delivery reflects treatment-arm Marketo activity; CRM qualified
+                        opportunity outcomes below remain pending until the 30-day horizon matures.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="pl-evidence-grid">
                 {/* 1. Two same-scale opportunity-rate bars + exact counts */}
                 <div className="pl-evidence-block">

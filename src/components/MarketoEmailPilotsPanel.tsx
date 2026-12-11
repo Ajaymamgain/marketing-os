@@ -20,6 +20,11 @@ import { buildWorkspaceHref, DEMO_MODE_EVENT, isDemoMode } from '../demo/demoMod
 
 const POLL_INTERVAL_MS = 45_000;
 const MAX_LABEL_LENGTH = 120;
+const MIN_COHORT_ROWS = 2;
+const MAX_COHORT_ROWS = 300;
+const SALESFORCE_ACCOUNT_ID_RE = /^001[A-Za-z0-9]{15}$/;
+const DOMAIN_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 const DRY_RUN_EXAMPLE_COHORT = [
   'atlas-cloud.example',
@@ -28,13 +33,6 @@ const DRY_RUN_EXAMPLE_COHORT = [
   'veridian-bio.example',
   'solstice-grid.example',
   'redwood-security.example',
-].join('\n');
-
-const LIVE_EXAMPLE_COHORT = [
-  'atlas-cloud.example,001000000000001AAA',
-  'copperleaf-labs.example,001000000000002AAA',
-  'northwind-freight.example,001000000000003AAA',
-  'veridian-bio.example,001000000000004AAA',
 ].join('\n');
 
 const STATUS_META: Record<
@@ -105,8 +103,8 @@ function parseCohortInput(
       ok: false,
       error:
         mode === 'dry_run'
-          ? 'Enter at least one .example domain (or click Fill example cohort).'
-          : 'Enter at least one account row as account-domain,Salesforce-AccountId (no header row).',
+          ? `Enter ${MIN_COHORT_ROWS}–${MAX_COHORT_ROWS} distinct .example domains (or click Fill example cohort).`
+          : `Enter ${MIN_COHORT_ROWS}–${MAX_COHORT_ROWS} distinct account rows as account-domain,Salesforce-AccountId (no header row).`,
     };
   }
 
@@ -123,8 +121,23 @@ function parseCohortInput(
     };
   }
 
+  if (lines.length < MIN_COHORT_ROWS) {
+    return {
+      ok: false,
+      error: `Enter at least ${MIN_COHORT_ROWS} distinct accounts (${MIN_COHORT_ROWS}–${MAX_COHORT_ROWS} allowed).`,
+    };
+  }
+
+  if (lines.length > MAX_COHORT_ROWS) {
+    return {
+      ok: false,
+      error: `Enter at most ${MAX_COHORT_ROWS} distinct accounts (currently ${lines.length}).`,
+    };
+  }
+
   const rows: Array<{ domain: string; crm_account_id?: string }> = [];
-  const seen = new Set<string>();
+  const seenDomains = new Set<string>();
+  const seenCrmIds = new Set<string>();
 
   for (let i = 0; i < lines.length; i++) {
     const parts = lines[i].split(',').map((part) => part.trim());
@@ -137,40 +150,52 @@ function parseCohortInput(
     const domain = (parts[0] || '').toLowerCase();
     const crmAccountId = parts[1] || '';
 
-    if (!domain || !domain.includes('.') || /\s/.test(domain)) {
+    if (!domain || !DOMAIN_RE.test(domain)) {
       return {
         ok: false,
-        error: `Line ${i + 1} needs a valid domain name (for example, acme.example).`,
+        error: `Line ${i + 1} needs a valid domain name.`,
       };
     }
 
-    if (mode === 'dry_run' && !crmAccountId && !domain.endsWith('.example')) {
-      return {
-        ok: false,
-        error: `Line ${i + 1}: dry-run rehearsals accept .example domains alone, or provide a Salesforce Account ID.`,
-      };
-    }
-
-    if (mode === 'live' && !crmAccountId) {
-      return {
-        ok: false,
-        error: `Line ${i + 1} is missing a Salesforce Account ID (format: account-domain,Salesforce-AccountId).`,
-      };
-    }
-
-    if (seen.has(domain)) {
+    if (seenDomains.has(domain)) {
       return {
         ok: false,
         error: `Duplicate domain "${domain}" on line ${i + 1}. Each account may appear once.`,
       };
     }
-    seen.add(domain);
+    seenDomains.add(domain);
 
-    rows.push(
-      crmAccountId
-        ? { domain, crm_account_id: crmAccountId }
-        : { domain }
-    );
+    if (mode === 'dry_run') {
+      if (!domain.endsWith('.example')) {
+        return {
+          ok: false,
+          error: `Line ${i + 1}: dry-run rehearsals only accept .example domains (for example, atlas-cloud.example).`,
+        };
+      }
+      rows.push({ domain });
+    } else {
+      if (domain.endsWith('.example')) {
+        return {
+          ok: false,
+          error: `Line ${i + 1}: live pilots require a non-.example account domain.`,
+        };
+      }
+      if (!SALESFORCE_ACCOUNT_ID_RE.test(crmAccountId)) {
+        return {
+          ok: false,
+          error: `Line ${i + 1}: live pilots require an 18-character Salesforce Account ID starting with 001 (format: company.com,001XXXXXXXXXXXXXXX).`,
+        };
+      }
+      const crmKey = crmAccountId.toLowerCase();
+      if (seenCrmIds.has(crmKey)) {
+        return {
+          ok: false,
+          error: `Duplicate Salesforce Account ID "${crmAccountId}" on line ${i + 1}. Each account must have a unique ID.`,
+        };
+      }
+      seenCrmIds.add(crmKey);
+      rows.push({ domain, crm_account_id: crmAccountId });
+    }
   }
 
   return { ok: true, rows };
@@ -334,21 +359,15 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
   });
 
   const handleFillExample = () => {
+    if (mode !== 'dry_run') return;
     setFormError(null);
-    if (mode === 'dry_run') {
-      setCohortText(DRY_RUN_EXAMPLE_COHORT);
-      setLabel((prev) =>
-        prev.trim() ? prev : 'Q4 nurture dry-run rehearsal'
-      );
-      setListId((prev) => (prev.trim() ? prev : '4102'));
-      setCampaignId((prev) => (prev.trim() ? prev : '9101'));
-      setEmailId((prev) => (prev.trim() ? prev : '5201'));
-    } else {
-      setCohortText(LIVE_EXAMPLE_COHORT);
-      setLabel((prev) =>
-        prev.trim() ? prev : 'Marketo educational nurture pilot draft'
-      );
-    }
+    setCohortText(DRY_RUN_EXAMPLE_COHORT);
+    setLabel((prev) =>
+      prev.trim() ? prev : 'Q4 nurture dry-run rehearsal'
+    );
+    setListId((prev) => (prev.trim() ? prev : '4102'));
+    setCampaignId((prev) => (prev.trim() ? prev : '9101'));
+    setEmailId((prev) => (prev.trim() ? prev : '5201'));
   };
 
   const handleCreateSubmit = async (event: React.FormEvent) => {
@@ -691,13 +710,15 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                 >
                   Account cohort (<code>account-domain,Salesforce-AccountId</code>, no headers)
                 </label>
-                <button
-                  type="button"
-                  className="dm-text-button text-xs"
-                  onClick={handleFillExample}
-                >
-                  Fill example cohort
-                </button>
+                {mode === 'dry_run' && (
+                  <button
+                    type="button"
+                    className="dm-text-button text-xs"
+                    onClick={handleFillExample}
+                  >
+                    Fill example cohort
+                  </button>
+                )}
               </div>
               <textarea
                 id="mep-cohort"
@@ -707,15 +728,15 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                 placeholder={
                   mode === 'dry_run'
                     ? 'atlas-cloud.example\ncopperleaf-labs.example'
-                    : 'acme.example,001000000000001AAA\nnorthwind.example,001000000000002AAA'
+                    : 'acme-corp.com,0015g00000A1B2C3D4\nnorthwind-ops.com,0015g00000E5F6G7H8'
                 }
                 value={cohortText}
                 onChange={(e) => setCohortText(e.target.value)}
               />
               <p id="mep-cohort-help" className="mt-1 text-xs text-[#64748b]">
                 {mode === 'dry_run'
-                  ? 'One account per line, no header row. Dry-run rehearsals accept .example domains alone.'
-                  : 'One account per line, no header row. Include both account domain and Salesforce Account ID separated by a comma.'}
+                  ? 'Enter 2–300 distinct .example domains, one per line with no header row. No Salesforce Account ID is required for rehearsal.'
+                  : 'Enter 2–300 distinct non-.example account domains paired with a unique 18-character Salesforce Account ID starting with 001, one per line with no header row.'}
               </p>
             </div>
           </div>

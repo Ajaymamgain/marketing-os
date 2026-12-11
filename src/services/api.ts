@@ -1130,11 +1130,20 @@ export type PlaybookLiftStatus =
 
 export type PlaybookLiftStudyMode = 'simulated' | 'imported' | 'pilot';
 
+export interface PlaybookLiftDelivery {
+  enrolled: number;
+  sent: number;
+  delivered: number;
+  bounced: number;
+  last_sync: string | null;
+}
+
 export interface PlaybookLiftStudy {
   id: string;
   label: string;
   mode: PlaybookLiftStudyMode;
   design_note?: string | null;
+  delivery?: PlaybookLiftDelivery | null;
   as_of: string;
   horizon_days: number;
   arms: {
