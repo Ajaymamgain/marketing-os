@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, RefreshCw, Upload } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, RefreshCw, Upload } from 'lucide-react';
 import {
   explainPlaybookLift,
   fetchPlaybookLift,
@@ -10,7 +10,9 @@ import {
   PlaybookLiftScenario,
   PlaybookLiftStatus,
   PlaybookLiftStudy,
+  PlaybookLiftStudyMode,
 } from '../services/api';
+import { buildWorkspaceHref } from '../demo/demoMode';
 import './playbook-lift.css';
 
 type SourceTab = 'imported' | 'simulated';
@@ -59,9 +61,21 @@ const formatSignedNumber = (value: number): string => {
 const formatNumber = (value: number): string =>
   isFiniteNumber(value) ? value.toFixed(2) : '—';
 
+const studyModeKicker = (mode: PlaybookLiftStudyMode): string => {
+  if (mode === 'pilot') return 'Live pilot';
+  if (mode === 'simulated') return 'Simulated study';
+  return 'Imported study';
+};
+
+const studyModeMetaLabel = (mode: PlaybookLiftStudyMode): string => {
+  if (mode === 'pilot') return 'Live pilot';
+  if (mode === 'simulated') return 'Simulated benchmark';
+  return 'Imported CSV study';
+};
+
 const statusLabel = (
   status: PlaybookLiftStatus,
-  mode: 'simulated' | 'imported'
+  mode: PlaybookLiftStudyMode
 ): string => {
   if (status === 'increase') {
     return mode === 'simulated'
@@ -466,6 +480,36 @@ export const PlaybookLiftPanel: React.FC = () => {
     Boolean(activePolicy) &&
     (activePolicy?.rows.length || 0) > 0;
 
+  const pilotStudyCount = useMemo(
+    () => savedStudies.filter((study) => study.mode === 'pilot').length,
+    [savedStudies]
+  );
+
+  const recordedTabLabel =
+    pilotStudyCount === 0
+      ? `Imported (${savedStudies.length})`
+      : pilotStudyCount === savedStudies.length
+        ? `Live pilot (${savedStudies.length})`
+        : `Live & imported (${savedStudies.length})`;
+
+  const pilotSetupHref = buildWorkspaceHref({ hash: 'operations-desk' });
+
+  const handleOpenPilotSetup = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    window.history.pushState(null, '', pilotSetupHref);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
   return (
     <div className="pl-root" aria-label="Playbook Lift">
       {loading && !data && (
@@ -519,9 +563,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                       <span
                         className={`pl-kicker-mode is-${activeStudy.mode}`}
                       >
-                        {activeStudy.mode === 'simulated'
-                          ? 'Simulated study'
-                          : 'Imported study'}
+                        {studyModeKicker(activeStudy.mode)}
                       </span>
                     </>
                   )}
@@ -547,6 +589,15 @@ export const PlaybookLiftPanel: React.FC = () => {
                     {explainLoading ? 'Explaining…' : 'Explain'}
                   </button>
                 )}
+                <a
+                  href={pilotSetupHref}
+                  onClick={handleOpenPilotSetup}
+                  className="pl-btn"
+                  aria-label="Open Marketo email pilot setup in Operations Desk"
+                >
+                  Pilot setup
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
                 <button
                   type="button"
                   className="pl-btn"
@@ -576,7 +627,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                       aria-pressed={effectiveSource === 'imported'}
                       onClick={() => setSourceTab('imported')}
                     >
-                      Imported ({savedStudies.length})
+                      {recordedTabLabel}
                     </button>
                     <button
                       type="button"
@@ -648,7 +699,9 @@ export const PlaybookLiftPanel: React.FC = () => {
                       >
                         {savedStudies.map((study) => (
                           <option key={study.id} value={study.id}>
-                            {study.label} · as of {formatDate(study.as_of)}
+                            {study.label}
+                            {study.mode === 'pilot' ? ' · Live pilot' : ''} · as of{' '}
+                            {formatDate(study.as_of)}
                           </option>
                         ))}
                       </select>
@@ -669,11 +722,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                   <div className="pl-meta-line">
                     <span>{activeStudy.label}</span>
                     <span aria-hidden="true">·</span>
-                    <span>
-                      {activeStudy.mode === 'simulated'
-                        ? 'Simulated benchmark'
-                        : 'Imported CSV study'}
-                    </span>
+                    <span>{studyModeMetaLabel(activeStudy.mode)}</span>
                     <span aria-hidden="true">·</span>
                     <span>As of {formatDate(activeStudy.as_of)}</span>
                     <span aria-hidden="true">·</span>
@@ -693,8 +742,11 @@ export const PlaybookLiftPanel: React.FC = () => {
                 <p className="pl-provenance-note">
                   {activeStudy.mode === 'simulated'
                     ? 'Simulated study only: results illustrate how targeting rules behave under synthetic conditions and do not claim observed production lift.'
-                    : readDesignNote(activeStudy) ||
-                      'Imported study: summarized from an uploaded CSV export (sample or production records). Randomization and Marketo delivery verification are supplied by the workspace owner; no synthetic model benchmark is shown.'}
+                    : activeStudy.mode === 'pilot'
+                      ? readDesignNote(activeStudy) ||
+                        'Live pilot: automated randomized account-level Marketo pilot tracked from enrollment through CRM qualified opportunities; no synthetic model benchmark is shown.'
+                      : readDesignNote(activeStudy) ||
+                        'Imported study: summarized from an uploaded CSV export (sample or production records). Randomization and Marketo delivery verification are supplied by the workspace owner; no synthetic model benchmark is shown.'}
                 </p>
               </div>
             ) : (
@@ -987,7 +1039,9 @@ export const PlaybookLiftPanel: React.FC = () => {
                     Intervals that cross 0 pp do not rule out zero effect.
                     {activeStudy.mode === 'simulated'
                       ? ' Values above come from the selected simulated scenario.'
-                      : ' Values above come from mature accounts in this imported CSV study.'}
+                      : activeStudy.mode === 'pilot'
+                        ? ' Values above come from mature accounts in this live pilot.'
+                        : ' Values above come from mature accounts in this imported CSV study.'}
                   </p>
                 </div>
               </div>

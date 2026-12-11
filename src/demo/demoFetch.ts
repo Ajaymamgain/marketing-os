@@ -11,6 +11,7 @@ import {
   buildDemoIntelligenceNews,
   buildDemoIntelligencePortfolio,
   buildDemoPlaybookLift,
+  buildDemoPlaybookLiftPilots,
   buildDemoPlaybookSkills,
   buildDemoScoreHistory,
   buildDemoSignals,
@@ -303,7 +304,10 @@ function handleDemoRequest(url: URL, method: string): Response {
     });
   }
 
-  // Playbook Lift (verbatim offline CausalML 0.18.0 simulation)
+  // Playbook Lift (verbatim offline CausalML 0.18.0 simulation) & Marketo email pilots rehearsal
+  if (path === '/v1/playbook-lift/pilots') {
+    return jsonResponse(buildDemoPlaybookLiftPilots());
+  }
   if (path === '/v1/playbook-lift') {
     const account = url.searchParams.get('account');
     return jsonResponse(buildDemoPlaybookLift(account));

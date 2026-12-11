@@ -52,6 +52,9 @@ export const AccountLiftCard: React.FC<AccountLiftCardProps> = ({
     return () => controller.abort();
   }, [domain, retryCount]);
 
+  const hasPilot = Boolean(
+    data?.studies?.some((study) => study.mode === 'pilot')
+  );
   const hasImported = Boolean(
     data?.studies?.some((study) => study.mode === 'imported')
   );
@@ -59,17 +62,21 @@ export const AccountLiftCard: React.FC<AccountLiftCardProps> = ({
 
   const modeLabel = !data
     ? null
-    : hasImported
-      ? 'Imported holdout study'
-      : hasSimulation
-        ? 'Simulated study only'
-        : 'No study recorded';
+    : hasPilot
+      ? 'Live pilot'
+      : hasImported
+        ? 'Imported holdout study'
+        : hasSimulation
+          ? 'Simulated study only'
+          : 'No study recorded';
 
-  const modeClass = hasImported
-    ? 'is-imported'
-    : hasSimulation
-      ? 'is-simulated'
-      : '';
+  const modeClass = hasPilot
+    ? 'is-pilot'
+    : hasImported
+      ? 'is-imported'
+      : hasSimulation
+        ? 'is-simulated'
+        : '';
 
   return (
     <section
@@ -133,7 +140,7 @@ export const AccountLiftCard: React.FC<AccountLiftCardProps> = ({
         Demand priority score ranks fit and activity; Playbook Lift evaluates
         whether one extra Marketo nurture email increases qualified
         opportunities.
-        {hasSimulation && !hasImported
+        {hasSimulation && !hasImported && !hasPilot
           ? ' Simulated benchmark only — does not establish observed production lift.'
           : ''}
       </p>

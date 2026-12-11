@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
+import { MarketoEmailPilotsPanel } from '../components/MarketoEmailPilotsPanel';
 import { OperationsJobsPanel } from '../components/OperationsJobsPanel';
 
 interface OperationsDeskViewProps {
@@ -68,6 +69,8 @@ export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({ onNaviga
       <div id="decision-service-settings" tabIndex={-1} className="scroll-mt-4 outline-none">
         <ApiDecisionsControl />
       </div>
+
+      <MarketoEmailPilotsPanel />
 
       <OperationsJobsPanel light onNavigateTab={onNavigateTab} />
     </div>

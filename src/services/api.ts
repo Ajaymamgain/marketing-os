@@ -1128,10 +1128,13 @@ export type PlaybookLiftStatus =
   | 'increase'
   | 'decrease';
 
+export type PlaybookLiftStudyMode = 'simulated' | 'imported' | 'pilot';
+
 export interface PlaybookLiftStudy {
   id: string;
   label: string;
-  mode: 'simulated' | 'imported';
+  mode: PlaybookLiftStudyMode;
+  design_note?: string | null;
   as_of: string;
   horizon_days: number;
   arms: {
@@ -1243,4 +1246,102 @@ export async function explainPlaybookLift(body: {
     summary: data.summary,
     source: typeof data.source === 'string' && data.source.trim() ? data.source : 'Recorded study',
   };
+}
+
+export type PlaybookLiftPilotMode = 'dry_run' | 'live';
+export type PlaybookLiftPilotStatus =
+  | 'draft'
+  | 'queued'
+  | 'dispatching'
+  | 'observing'
+  | 'needs_review'
+  | 'completed'
+  | 'rehearsal';
+
+export interface PlaybookLiftPilotCounts {
+  control: number;
+  treatment: number;
+  enrolled: number;
+  sent: number;
+  delivered: number;
+  bounced: number;
+  qualified_control: number;
+  qualified_treatment: number;
+  opt_out_control: number;
+  opt_out_treatment: number;
+}
+
+export interface PlaybookLiftPilot {
+  id: string;
+  label: string;
+  mode: PlaybookLiftPilotMode;
+  status: PlaybookLiftPilotStatus;
+  assigned_at: string | null;
+  last_sync: string | null;
+  error: string | null;
+  counts: PlaybookLiftPilotCounts;
+  observed_through: string | null;
+  marketo_campaign_id: number | null;
+  marketo_email_id: number | null;
+  marketo_list_id: number | null;
+}
+
+export interface PlaybookLiftPilotsResponse {
+  can_manage: boolean;
+  live_enabled: boolean;
+  salesforce_tools: string[];
+  pilots: PlaybookLiftPilot[];
+}
+
+export interface CreatePlaybookLiftPilotInput {
+  mode: PlaybookLiftPilotMode;
+  label: string;
+  cohort: Array<{ domain: string; crm_account_id?: string }>;
+  marketo_list_id: number;
+  marketo_campaign_id: number;
+  marketo_email_id: number;
+  salesforce_query_tool: string;
+  qualified_stage: string;
+  campaign_attested: boolean;
+}
+
+export async function fetchPlaybookLiftPilots(
+  signal?: AbortSignal
+): Promise<PlaybookLiftPilotsResponse> {
+  const data = await productGet('/v1/playbook-lift/pilots', signal);
+  return {
+    can_manage: Boolean(data?.can_manage),
+    live_enabled: Boolean(data?.live_enabled),
+    salesforce_tools: Array.isArray(data?.salesforce_tools)
+      ? data.salesforce_tools.filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [],
+    pilots: Array.isArray(data?.pilots) ? data.pilots : [],
+  };
+}
+
+export async function createPlaybookLiftPilot(
+  body: CreatePlaybookLiftPilotInput
+): Promise<{ pilot: PlaybookLiftPilot }> {
+  const data = await connectorPost('/v1/playbook-lift/pilots', {
+    action: 'create',
+    ...body,
+  });
+  if (!data?.pilot) {
+    throw new Error('Pilot response did not include a pilot record.');
+  }
+  return { pilot: data.pilot as PlaybookLiftPilot };
+}
+
+export async function launchPlaybookLiftPilot(
+  id: string
+): Promise<{ pilot: PlaybookLiftPilot }> {
+  const data = await connectorPost('/v1/playbook-lift/pilots', {
+    action: 'launch',
+    id,
+    confirm: 'LAUNCH',
+  });
+  if (!data?.pilot) {
+    throw new Error('Pilot launch response did not include a pilot record.');
+  }
+  return { pilot: data.pilot as PlaybookLiftPilot };
 }

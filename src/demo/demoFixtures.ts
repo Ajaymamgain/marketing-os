@@ -4,7 +4,7 @@
  * zero credentials/tokens, and zero fabricated enabled provider writes.
  */
 
-import type { PlaybookLiftResponse } from '../services/api';
+import type { PlaybookLiftPilotsResponse, PlaybookLiftResponse } from '../services/api';
 
 interface SampleMemberSpec {
   name: string;
@@ -2642,5 +2642,40 @@ export function buildDemoPlaybookLift(accountDomain?: string | null): PlaybookLi
     studies: [],
     simulation: DEMO_PLAYBOOK_LIFT_SIMULATION,
     account: accountRecommendation,
+  };
+}
+
+export function buildDemoPlaybookLiftPilots(): PlaybookLiftPilotsResponse {
+  return {
+    can_manage: false,
+    live_enabled: false,
+    salesforce_tools: [],
+    pilots: [
+      {
+        id: 'pilot-sample-rehearsal-01',
+        label: 'Nurture dry-run rehearsal (sample .example cohort)',
+        mode: 'dry_run',
+        status: 'rehearsal',
+        assigned_at: '2026-12-08T16:30:00Z',
+        last_sync: null,
+        error: null,
+        counts: {
+          control: 6,
+          treatment: 6,
+          enrolled: 0,
+          sent: 0,
+          delivered: 0,
+          bounced: 0,
+          qualified_control: 0,
+          qualified_treatment: 0,
+          opt_out_control: 0,
+          opt_out_treatment: 0,
+        },
+        observed_through: null,
+        marketo_campaign_id: 9101,
+        marketo_email_id: 5201,
+        marketo_list_id: 4102,
+      },
+    ],
   };
 }
