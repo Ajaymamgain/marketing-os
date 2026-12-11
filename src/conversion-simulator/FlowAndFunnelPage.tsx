@@ -7,13 +7,9 @@ import {
   Play,
   RotateCcw,
   SkipForward,
-  Sparkles,
-  Upload,
   X,
 } from 'lucide-react';
-import { conversionBatchLink, fetchHistoricalReplay, getConversionBatch, getConversionWorkspace, runConversionAction } from '../services/api';
-import type {ConversionBatchDetail, ConversionReceipt, ConversionWorkspace} from '../services/api';
-import {ConversionSignalImport, inputStyle, outlineButton, primaryButton} from './ConversionSignalImport';
+import { isDemoMode } from '../demo/demoMode';
 
 type ValidationResult = {
   state: 'ready' | 'blocked' | 'skipped';
@@ -370,60 +366,73 @@ const PRESETS: Array<{
   },
 ];
 
-const receiptStates: Record<string, string> = {
-  ready: 'Ready for delivery',
-  blocked: 'Held in review',
-  sending: 'Sending',
-  accepted: 'Accepted by Google',
-  processed: 'Processed by Google',
-  failed: 'Delivery failed',
-  uncertain: 'Provider confirmation needed',
-};
-
-const realNodeNames: Partial<Record<FlowNodeId, [string, string]>> = {
-  ad_click: ['Click timing', 'From the CRM file'],
-  website_tag: ['Matching data', 'GCLID or email'],
-  sales_outcome: ['CRM outcome', 'Milestone and value'],
-  zura_ingest: ['Upload review', 'Saved CRM record'],
-  privacy_gate: ['Validation', 'Consent and timing'],
-  quarantine_bay: ['Held in review', 'Check validation results'],
-  data_manager: ['Delivery', 'Google Ads destination'],
-  attribution_core: ['Provider receipt', 'Recorded delivery status'],
-};
-
-function lagLabel(row: ConversionReceipt) {
-  return row.lag_days == null ? 'Click timestamp unavailable' : `${row.lag_days} days from click to outcome`;
-}
-
-function reviewedRoute(batch: ConversionBatchDetail, row: ConversionReceipt): ReturnType<typeof buildDynamicRoute> {
-  const outcome = row.outcome ? outcomes[row.outcome as Outcome] : undefined;
-  const value = row.value == null ? '' : ` · ${row.currency} ${row.value.toLocaleString()}`;
-  const steps: DynamicStep[] = [
-    {nodeId: 'ad_click', headline: 'Recorded click timing', detail: lagLabel(row), funnelStageIdx: -1},
-    {nodeId: 'website_tag', edgeFromPrev: 'ad_to_tag', headline: 'Matching identifiers', detail: row.matched_by, funnelStageIdx: -1},
-    {nodeId: 'sales_outcome', edgeFromPrev: 'tag_to_sales', headline: outcome || 'CRM outcome unavailable',
-      detail: row.occurred_at ? new Date(row.occurred_at).toLocaleString() + value : 'No valid outcome timestamp.', funnelStageIdx: -1},
-    {nodeId: 'zura_ingest', edgeFromPrev: 'sales_to_ingest', headline: `CRM row ${row.line} reviewed`,
-      detail: `Batch ${batch.id.slice(0, 8)}`, funnelStageIdx: -1},
-    {nodeId: 'privacy_gate', edgeFromPrev: 'ingest_to_gate', headline: `Ad data consent · ${row.consent}`,
-      detail: row.state === 'blocked' ? row.message : 'The row passed upload validation.', funnelStageIdx: -1},
-  ];
-
-  const statusText = receiptStates[row.state] || row.state;
-  if (row.state === 'blocked') {
-    steps.push({nodeId: 'quarantine_bay', edgeFromPrev: 'gate_to_quarantine', headline: statusText, detail: row.message, funnelStageIdx: -1});
-    return {tone: 'rose', statusText, steps};
+function buildLocalValidation(controls: SimControls, outcome: Outcome): ValidationResult {
+  if (controls.audienceOnly) {
+    if (!controls.consentGranted) {
+      return {
+        state: 'blocked',
+        matched_by: null,
+        message: 'Consent denied — Customer Match requires ad data and personalization consent.',
+      };
+    }
+    return {
+      state: 'ready',
+      matched_by: 'Hashed email (Customer Match)',
+      message: 'Eligible for Customer Match audience targeting (0 SQL conversions).',
+    };
   }
 
-  steps.push({nodeId: 'data_manager', edgeFromPrev: 'gate_to_dm',
-    headline: batch.assigned ? batch.destination.name : 'Awaiting destination assignment',
-    detail: row.state === 'ready' ? statusText : row.message, funnelStageIdx: -1});
-  if (row.state !== 'ready' && row.state !== 'sending') {
-    steps.push({nodeId: 'attribution_core', edgeFromPrev: 'dm_to_attr', headline: statusText,
-      detail: row.reference ? `${row.message} Receipt ${row.reference}.` : row.message, funnelStageIdx: -1});
+  if (!controls.sendConversionApi) {
+    return {
+      state: 'skipped',
+      matched_by: null,
+      message: 'Skipped — Conversion API sync is off (Google Ads only sees raw form fills).',
+    };
   }
-  const tone = row.state === 'failed' ? 'rose' : row.state === 'uncertain' ? 'amber' : row.state === 'ready' || row.state === 'sending' ? 'sky' : 'emerald';
-  return {tone, statusText, steps};
+
+  if (!controls.consentGranted) {
+    return {
+      state: 'blocked',
+      matched_by: null,
+      message: 'Consent denied — ad user data consent is required before upload.',
+    };
+  }
+
+  const eclExpired = controls.daysSinceClick > 63;
+  const gclidExpired = controls.daysSinceClick > 90;
+  if (controls.gclidPresent && gclidExpired) {
+    return {
+      state: 'blocked',
+      matched_by: null,
+      message: `Click age (${controls.daysSinceClick}d) exceeds both 63-day ECL and 90-day GCLID limits.`,
+    };
+  }
+  if (!controls.gclidPresent && eclExpired) {
+    return {
+      state: 'blocked',
+      matched_by: null,
+      message: `Click age (${controls.daysSinceClick}d) exceeds the 63-day Enhanced Conversions for Leads limit with no GCLID.`,
+    };
+  }
+  if (controls.gclidPresent && !eclExpired) {
+    return {
+      state: 'ready',
+      matched_by: 'GCLID + Hashed email (ECL)',
+      message: `Day ${controls.daysSinceClick} ${outcomes[outcome]} is within both 63-day ECL and 90-day GCLID windows.`,
+    };
+  }
+  if (controls.gclidPresent) {
+    return {
+      state: 'ready',
+      matched_by: 'GCLID only (ECL >63d)',
+      message: `Day ${controls.daysSinceClick} ${outcomes[outcome]} is eligible via GCLID (within 90-day limit).`,
+    };
+  }
+  return {
+    state: 'ready',
+    matched_by: 'Hashed email (ECL ≤63d)',
+    message: `Day ${controls.daysSinceClick} ${outcomes[outcome]} is eligible via Enhanced Conversions for Leads.`,
+  };
 }
 
 function buildDynamicRoute(controls: SimControls, outcome: Outcome): {
@@ -645,6 +654,54 @@ function buildDynamicRoute(controls: SimControls, outcome: Outcome): {
 }
 
 export function FlowAndFunnelPage() {
+  if (!isDemoMode()) {
+    const batchId = new URLSearchParams(location.search).get('batch');
+    const traceHref = batchId
+      ? `/?${new URLSearchParams({conversion_view: 'trace', batch: batchId})}#ad-delivery`
+      : null;
+
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4 py-12 text-slate-900">
+        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 space-y-4">
+          <div className="space-y-1">
+            <h1 className="text-lg font-bold tracking-tight text-slate-900">Ad Delivery</h1>
+            <p className="text-sm text-slate-600">
+              Live delivery status and real CRM batch traces are now in the Ad Delivery workspace.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {traceHref && (
+              <a
+                href={traceHref}
+                target="_top"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+              >
+                <span>Open batch trace</span>
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              </a>
+            )}
+            <a
+              href="/#ad-delivery"
+              target="_top"
+              className={
+                traceHref
+                  ? 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50'
+                  : 'inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800'
+              }
+            >
+              <span>Open Ad Delivery</span>
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <DemoFlowAndFunnel />;
+}
+
+function DemoFlowAndFunnel() {
   // Interactive Report & Funnel State
   const [adSpend, setAdSpend] = useState<number>(8000);
   const [monthlyInquiries, setMonthlyInquiries] = useState<number>(200);
@@ -664,59 +721,6 @@ export function FlowAndFunnelPage() {
   const [controls, setControls] = useState<SimControls>(PRESETS[0].controls);
   const [activePreset, setActivePreset] = useState<PresetId | null>('sql_meeting_held');
   const [flowOutcome, setFlowOutcome] = useState<Outcome>('meeting_held');
-  const [validation, setValidation] = useState<ValidationResult | null>(null);
-  const [validationError, setValidationError] = useState(false);
-  const [validationRetry, setValidationRetry] = useState(0);
-  const evidence = useRef<HTMLDialogElement>(null);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [workspace, setWorkspace] = useState<ConversionWorkspace | null>(null);
-  const [imported, setImported] = useState<ConversionBatchDetail | null>(null);
-  const [showImported, setShowImported] = useState(false);
-  const [rowNumber, setRowNumber] = useState<number | null>(null);
-  const [traceLoading, setTraceLoading] = useState(false);
-  const [traceError, setTraceError] = useState('');
-  const [exportMonths, setExportMonths] = useState<Record<string, number> | null>(null);
-  const [exportLoading, setExportLoading] = useState(false);
-  const [exportError, setExportError] = useState(false);
-  const [exportMonth, setExportMonth] = useState('');
-  const [inquirySource, setInquirySource] = useState('');
-
-  const loadWorkspace = async () => {
-    try {
-      setWorkspace(await getConversionWorkspace());
-    } catch {
-      // Leave workspace null when unavailable so delivery state is never fabricated.
-    }
-  };
-  useEffect(() => {
-    void loadWorkspace();
-  }, []);
-
-  const loadRecordedInquiries = async () => {
-    setExportLoading(true);
-    setExportError(false);
-    try {
-      const replay = await fetchHistoricalReplay();
-      const totals: Record<string, number> = {};
-      for (const row of replay?.ads.timeline ?? []) {
-        if (row.platform === 'google' && /^\d{4}-\d{2}-\d{2}$/.test(row.date)
-          && Number(row.outcome_rows) > 0 && typeof row.inquiries === 'number' && Number.isSafeInteger(row.inquiries) && row.inquiries >= 0) {
-          const month = row.date.slice(0, 7);
-          totals[month] = (totals[month] ?? 0) + row.inquiries;
-        }
-      }
-      setExportMonths(totals);
-      setExportMonth(Object.keys(totals).sort().at(-1) ?? '');
-    } catch {
-      setExportError(true);
-    } finally {
-      setExportLoading(false);
-    }
-  };
-  const openWorkspaceData = () => {
-    evidence.current?.showModal();
-    if (!exportMonths && !exportLoading) void loadRecordedInquiries();
-  };
   const [stepIdx, setStepIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState<number>(1350);
@@ -1027,164 +1031,13 @@ export function FlowAndFunnelPage() {
 
   const selectedTier = report.tiers[selectedStageIdx] ?? report.tiers[3];
 
-  const selectRow = (line: number | null) => {
-    setRowNumber(line);
-    setStepIdx(0);
-    setIsPlaying(false);
-  };
-  const displayBatch = (batch: ConversionBatchDetail) => {
-    setImported(batch);
-    setTraceError('');
-    selectRow(null);
-    setShowImported(true);
-    void loadWorkspace();
-    requestAnimationFrame(() => flowchartRef.current?.scrollIntoView({block: 'start'}));
-  };
-  const loadTrace = async (id: string, open: boolean) => {
-    setTraceLoading(true);
-    setTraceError('');
-    try {
-      const batch = await getConversionBatch(id);
-      if (batch.destination.platform !== 'google' || batch.operation !== 'conversion') {
-        throw new Error('This flow displays Google Ads conversion batches.');
-      }
-      if (open) displayBatch(batch);
-      else {
-        setImported(batch);
-        void loadWorkspace();
-      }
-    } catch (reason) {
-      setTraceError(reason instanceof Error ? reason.message : 'Could not load the CRM batch.');
-    } finally {
-      setTraceLoading(false);
-    }
-  };
-  const linkedBatch = new URLSearchParams(location.search).get('batch');
-  useEffect(() => {
-    if (linkedBatch) void loadTrace(linkedBatch, true);
-  }, [linkedBatch]);
-
-  const realRow = showImported ? imported?.rows.find(row => row.line === rowNumber) || imported?.rows[0] : undefined;
-  const route = useMemo(() => imported && realRow ? reviewedRoute(imported, realRow) : buildDynamicRoute(controls, flowOutcome),
-    [controls, flowOutcome, imported, realRow]);
-  // The example is paused while a CRM batch is open.
-
-  useEffect(() => {
-    if (showImported) return;
-    let current = true;
-    setValidation(null);
-    setValidationError(false);
-    const timer = window.setTimeout(() => {
-      void runConversionAction<ValidationResult>({
-        action: 'simulate_scenario',
-        days_since_click: controls.daysSinceClick,
-        gclid_present: controls.gclidPresent,
-        consent_granted: controls.consentGranted,
-        send_conversion_api: controls.sendConversionApi,
-        audience_only: controls.audienceOnly,
-        outcome: flowOutcome,
-      }).then(result => {
-        if (current) setValidation(result);
-      }).catch(() => {
-        if (current) setValidationError(true);
-      });
-    }, 200);
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [controls, flowOutcome, showImported, validationRetry]);
-
-  const uploadQuery = new URLSearchParams({
-    conversion_view: controls.audienceOnly ? 'audiences' : 'delivery',
-    platform: 'google',
-    ...(controls.audienceOnly ? {operation: 'add'} : {
-      conversion_outcome: flowOutcome,
-      conversion_matching: controls.gclidPresent ? 'gclid' : 'email',
-    }),
-  });
-  const latestWorkspaceBatch = useMemo(
-    () => workspace?.batches.find((item) => item.mode === 'review') || workspace?.batches[0] || null,
-    [workspace],
-  );
-  const deliveryReviewHref = imported
-    ? conversionBatchLink(imported.id, 'history')
-    : latestWorkspaceBatch
-      ? conversionBatchLink(latestWorkspaceBatch.id, 'history')
-      : `/?${uploadQuery}#conversions`;
-  const conversionStatus = useMemo(() => {
-    const deliveryLabel = workspace
-      ? workspace.live_enabled
-        ? 'Live delivery enabled'
-        : 'Review only'
-      : null;
-
-    if (imported && realRow) {
-      const isReceiptOutcome =
-        realRow.state === 'accepted' ||
-        realRow.state === 'processed' ||
-        realRow.state === 'sending' ||
-        realRow.state === 'failed' ||
-        realRow.state === 'uncertain';
-
-      if (!isReceiptOutcome) {
-        const base =
-          realRow.state === 'blocked'
-            ? 'Saved CRM record in review · Held'
-            : 'Saved CRM record in review';
-        return {
-          kind: realRow.state === 'blocked' ? 'crm-held' : 'crm-review',
-          label: deliveryLabel ? `${base} · ${deliveryLabel}` : base,
-          dotClass:
-            realRow.state === 'blocked'
-              ? 'bg-rose-600'
-              : workspace?.live_enabled
-                ? 'bg-teal-600'
-                : 'bg-slate-500',
-          textClass: realRow.state === 'blocked' ? 'text-rose-700' : 'text-slate-700',
-        };
-      }
-
-      const stateText = receiptStates[realRow.state] || realRow.state;
-      const base = `Saved CRM record · ${stateText}`;
-      const isError = realRow.state === 'failed';
-      const isCaution = realRow.state === 'uncertain' || realRow.state === 'sending';
-      const isConfirmed = realRow.state === 'accepted' || realRow.state === 'processed';
-      return {
-        kind: `crm-${realRow.state}`,
-        label: deliveryLabel ? `${base} · ${deliveryLabel}` : base,
-        dotClass: isError
-          ? 'bg-rose-600'
-          : isCaution
-            ? 'bg-amber-500'
-            : isConfirmed
-              ? 'bg-emerald-600'
-              : 'bg-slate-500',
-        textClass: isError
-          ? 'text-rose-700'
-          : isCaution
-            ? 'text-amber-800'
-            : isConfirmed
-              ? 'text-emerald-800'
-              : 'text-slate-700',
-      };
-    }
-
-    const base = 'Synthetic example';
-    return {
-      kind: workspace?.live_enabled ? 'synthetic-live' : 'synthetic-review',
-      label: deliveryLabel ? `${base} · ${deliveryLabel}` : base,
-      dotClass: workspace?.live_enabled ? 'bg-teal-600' : 'bg-slate-400',
-      textClass: 'text-slate-700',
-    };
-  }, [imported, realRow, workspace]);
-  const validationText = validation?.state === 'ready'
+  const route = useMemo(() => buildDynamicRoute(controls, flowOutcome), [controls, flowOutcome]);
+  const validation = useMemo(() => buildLocalValidation(controls, flowOutcome), [controls, flowOutcome]);
+  const validationText = validation.state === 'ready'
     ? `Eligible locally · ${validation.matched_by}`
-    : validation?.state === 'blocked'
+    : validation.state === 'blocked'
       ? `Held · ${validation.message}`
-      : validation?.state === 'skipped'
-        ? validation.message
-        : validationError ? 'Could not check this scenario.' : 'Checking this scenario…';
+      : validation.message;
   const safeStepIdx = Math.min(stepIdx, route.steps.length - 1);
   const currentStep = route.steps[safeStepIdx];
 
@@ -1241,7 +1094,6 @@ export function FlowAndFunnelPage() {
   }, [isPlaying, safeStepIdx, route.steps.length, speedMs]);
 
   const applyPreset = (preset: (typeof PRESETS)[number]) => {
-    setShowImported(false);
     setActivePreset(preset.id);
     setControls(preset.controls);
     setFlowOutcome(preset.id === 'long_cycle_120_day' || preset.controls.daysSinceClick === 72
@@ -1262,7 +1114,6 @@ export function FlowAndFunnelPage() {
   };
 
   const runFlowForFunnelStage = (stageIdx: number, shouldScroll = true) => {
-    setShowImported(false);
     setSelectedStageIdx(stageIdx);
     const stageOutcomes: Outcome[] = ['qualified_lead', 'qualified_lead', 'converted_lead',
       sqlTarget === 'wait_closed_won' ? 'meeting_held' : sqlTarget, 'completed_sale'];
@@ -1338,7 +1189,6 @@ export function FlowAndFunnelPage() {
   };
 
   const handleSelectGoal = (id: SqlTargetId) => {
-    setShowImported(false);
     setSqlTarget(id);
     setFlowOutcome(id === 'wait_closed_won' ? 'completed_sale' : id);
     const stageIdx = id === 'wait_closed_won' ? 4 : 3;
@@ -1444,33 +1294,12 @@ export function FlowAndFunnelPage() {
             <a href="#campaign-timeline" className="hover:text-slate-900 whitespace-nowrap">Campaign Timeline</a>
             <a href="#flowchart" className="hover:text-slate-900 whitespace-nowrap">Interactive Flowchart</a>
           </nav>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={openWorkspaceData}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-              <Sparkles className="size-3.5" />
-              <span className="sr-only sm:not-sr-only">Workspace data</span>
-            </button>
-            <a href={deliveryReviewHref} target="_top"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50">
-              <span>Delivery review</span>
-              <ArrowUpRight className="size-3.5 text-slate-500" aria-hidden="true" />
-            </a>
-            <button type="button" onClick={() => setUploadOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800">
-              <Upload className="size-3.5" />
-              Upload signal
-            </button>
-          </div>
         </div>
         <div className="border-t border-slate-100 bg-slate-50/80 px-3 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-          <p role="status" data-conversion-status={conversionStatus.kind} className={`inline-flex items-center gap-2 font-medium ${conversionStatus.textClass}`}>
-            <span className={`size-2 shrink-0 rounded-full ${conversionStatus.dotClass}`} aria-hidden="true" />
-            <span>{conversionStatus.label}</span>
+          <p role="status" data-conversion-status="synthetic-demo" className="inline-flex items-center gap-2 font-medium text-slate-700">
+            <span className="size-2 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+            <span>Synthetic example · Local simulator</span>
           </p>
-          <a href={`/?${uploadQuery}#conversions`} target="_top"
-            className="font-medium text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline whitespace-nowrap">
-            Offline conversions (Google Ads, Meta, LinkedIn)
-          </a>
         </div>
       </header>
       <main className="flex-1 px-3 sm:px-6 py-7">
@@ -1483,7 +1312,7 @@ export function FlowAndFunnelPage() {
             <span aria-hidden="true">·</span>
             <span>Demand Waterfall</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono">{inquirySource ? `Export inquiries · ${inquirySource}` : 'Working Example'}</span>
+            <span className="font-mono">Working Example</span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             Google Ads Conversion Funnel &amp; Flow
@@ -1551,14 +1380,11 @@ export function FlowAndFunnelPage() {
             <input
               type="range"
               aria-label="Monthly Inquiries"
-              min={Math.min(60, monthlyInquiries)}
-              max={Math.max(500, monthlyInquiries)}
-              step={inquirySource || (monthlyInquiries - 60) % 20 !== 0 ? 1 : 20}
+              min={60}
+              max={500}
+              step={20}
               value={monthlyInquiries}
-              onChange={(e) => {
-                setMonthlyInquiries(Number(e.target.value));
-                setInquirySource('');
-              }}
+              onChange={(e) => setMonthlyInquiries(Number(e.target.value))}
               className="w-full accent-teal-700 cursor-pointer"
             />
           </div>
@@ -1976,17 +1802,6 @@ export function FlowAndFunnelPage() {
                       <span>Watch Flow Below</span>
                       <ArrowDownRight className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExpandedStageIdx(null);
-                        openWorkspaceData();
-                      }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>View workspace data</span>
-                    </button>
                   </div>
                 </div>
               );
@@ -2062,14 +1877,6 @@ export function FlowAndFunnelPage() {
                 <span>Customer Match List</span>
                 <span className="font-mono text-slate-500">Audiences only</span>
               </div>
-              <button
-                type="button"
-                onClick={openWorkspaceData}
-                className="pt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Review funnel settings</span>
-              </button>
             </div>
           </div>
         </div>
@@ -2358,15 +2165,6 @@ export function FlowAndFunnelPage() {
                     .
                   </span>
                 )}
-
-                <button
-                  type="button"
-                  onClick={openWorkspaceData}
-                  className="inline-flex items-center gap-1.5 font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>View ROI assumptions</span>
-                </button>
               </div>
             </div>
           </div>
@@ -2555,44 +2353,6 @@ export function FlowAndFunnelPage() {
         ref={flowchartRef}
         className="bg-white border border-slate-200 rounded-xl overflow-hidden scroll-mt-20"
       >
-        {(imported || linkedBatch) && <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3">
-          <button type="button" className={showImported ? outlineButton : primaryButton} aria-pressed={!showImported}
-            onClick={() => {setShowImported(false); selectRow(null);}}>Working example</button>
-          {imported && <button type="button" className={showImported ? primaryButton : outlineButton} aria-pressed={showImported}
-            onClick={() => {setShowImported(true); selectRow(null);}}>Uploaded CRM data</button>}
-          {traceLoading && <span role="status" className="text-sm text-slate-600">Loading CRM batch…</span>}
-          {traceError && <p role="alert" className="basis-full text-sm text-rose-700">{traceError}{!imported && linkedBatch &&
-            <button type="button" className="ml-2 underline" onClick={() => void loadTrace(linkedBatch, true)}>Retry</button>}</p>}
-        </div>}
-        {imported && realRow && <div className="space-y-3 border-b border-slate-200 px-5 py-4 text-sm" data-crm-batch={imported.id}>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="font-bold">Uploaded CRM data</h2>
-              <p className="text-slate-600">Batch {imported.id.slice(0, 8)} · {imported.rows.length} reviewed · {imported.counts.ready || 0} ready · {imported.counts.blocked || 0} held</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" disabled={traceLoading} className={outlineButton} onClick={() => void loadTrace(imported.id, false)}>Refresh batch</button>
-              <a className={primaryButton} href={conversionBatchLink(imported.id, 'history')} target="_top">Open delivery review</a>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
-            <label className="space-y-1 font-medium">
-              <span>CRM row</span>
-              <select className={inputStyle} value={realRow.line} onChange={event => selectRow(Number(event.target.value))}>
-                {imported.rows.map(row => <option key={row.line} value={row.line}>Row {row.line} · {receiptStates[row.state] || row.state}</option>)}
-              </select>
-            </label>
-            <dl className="flex flex-wrap gap-x-5 gap-y-2">
-              <div><dt className="text-slate-600">Identifiers</dt><dd className="font-medium">{realRow.matched_by}</dd></div>
-              <div><dt className="text-slate-600">Consent</dt><dd className="font-medium capitalize">{realRow.consent}</dd></div>
-              <div><dt className="text-slate-600">Time to outcome</dt><dd className="font-medium">{lagLabel(realRow)}</dd></div>
-              {realRow.value != null && <div><dt className="text-slate-600">Conversion value</dt><dd className="font-medium">{realRow.currency} {realRow.value.toLocaleString()}</dd></div>}
-            </dl>
-          </div>
-          <p role="status" className={realRow.state === 'blocked' ? 'text-rose-700' : 'text-slate-700'}>
-            {realRow.message} {realRow.reference && `Receipt ${realRow.reference}`}
-          </p>
-        </div>}
         {/* Toolbar: Play Controls + Scenarios */}
         <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -2656,7 +2416,7 @@ export function FlowAndFunnelPage() {
             </button>
           </div>
 
-          {!realRow && <div className="flex items-center gap-1 p-1 bg-slate-200/75 rounded-lg overflow-x-auto max-w-full">
+          <div className="flex items-center gap-1 p-1 bg-slate-200/75 rounded-lg overflow-x-auto max-w-full">
             {PRESETS.map((preset) => (
               <button
                 key={preset.id}
@@ -2672,11 +2432,11 @@ export function FlowAndFunnelPage() {
                 {preset.label}
               </button>
             ))}
-          </div>}
+          </div>
         </div>
 
         {/* Interactive Parameter Controls Strip */}
-        {!realRow && <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -2742,7 +2502,7 @@ export function FlowAndFunnelPage() {
               Day {controls.daysSinceClick}
             </span>
           </div>
-        </div>}
+        </div>
 
         {/* SVG Flowchart Canvas */}
         <div className="p-4 overflow-x-auto bg-white">
@@ -2783,7 +2543,7 @@ export function FlowAndFunnelPage() {
             <rect x="0" y="0" width="1080" height="408" fill="url(#flowGrid)" rx="10" />
 
             {/* Edges */}
-            {(realRow ? FLOW_EDGES.filter(edge => route.steps.some(step => step.edgeFromPrev === edge.id)) : FLOW_EDGES).map((edge) => {
+            {FLOW_EDGES.map((edge) => {
               const isVisited = visitedEdgeIds.has(edge.id);
               const isCurrent = currentStep.edgeFromPrev === edge.id;
               return (
@@ -2799,7 +2559,7 @@ export function FlowAndFunnelPage() {
                     strokeDasharray={edge.tone === 'main' ? undefined : '5 4'}
                     markerEnd={isVisited ? 'url(#arrow-active)' : 'url(#arrow-muted)'}
                   />
-                  {!realRow && edge.label && edge.labelX && edge.labelY && (
+                  {edge.label && edge.labelX && edge.labelY && (
                     <text
                       x={edge.labelX}
                       y={edge.labelY}
@@ -2816,8 +2576,7 @@ export function FlowAndFunnelPage() {
             })}
 
             {/* Nodes */}
-            {(realRow ? FLOW_NODES.filter(node => route.steps.some(step => step.nodeId === node.id)) : FLOW_NODES).map((node) => {
-              const realName = realRow ? realNodeNames[node.id] : undefined;
+            {FLOW_NODES.map((node) => {
               const isActive = currentStep.nodeId === node.id;
               const isVisited = visitedNodeIds.has(node.id);
               const isSelected = selectedNodeId === node.id;
@@ -2900,10 +2659,10 @@ export function FlowAndFunnelPage() {
                     fontWeight={700}
                     fill="#0F172A"
                   >
-                    {realName?.[0] ?? node.title}
+                    {node.title}
                   </text>
                   <text x={left + 12} y={top + 58} fontSize={10.5} fill="#64748B">
-                    {realName?.[1] ?? node.subtitle}
+                    {node.subtitle}
                   </text>
                 </g>
               );
@@ -2954,76 +2713,24 @@ export function FlowAndFunnelPage() {
             </div>
             <div className="text-sm font-bold text-slate-900">{currentStep.headline}</div>
             <p className="text-xs text-slate-600 leading-relaxed">{currentStep.detail}</p>
-            {!realRow && <p className={`text-xs font-semibold ${validation?.state === 'blocked' ? 'text-rose-700' : 'text-teal-800'}`}
-              role="status" data-scenario-state={validation?.state}>
+            <p className={`text-xs font-semibold ${validation.state === 'blocked' ? 'text-rose-700' : 'text-teal-800'}`}
+              role="status" data-scenario-state={validation.state}>
               {validationText}
-              {validationError && <button type="button" className="ml-2 underline" onClick={() => setValidationRetry(value => value + 1)}>Retry</button>}
-            </p>}
+            </p>
           </div>
 
           <div className="lg:col-span-4 lg:border-l lg:border-slate-200 lg:pl-4 space-y-1">
             <div className="text-[11px] font-mono text-slate-500">
-              Selected Node · {(realRow && realNodeNames[inspectedNode.id]?.[0]) || inspectedNode.title}
+              Selected Node · {inspectedNode.title}
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              {realRow ? route.steps.find(step => step.nodeId === inspectedNode.id)?.detail : inspectedNode.description}
+              {inspectedNode.description}
             </p>
           </div>
         </div>
       </section>
       </div>
       </main>
-      {uploadOpen && <ConversionSignalImport outcomes={outcomes} onImport={displayBatch} onClose={() => setUploadOpen(false)} />}
-      <dialog ref={evidence} aria-labelledby="workspace-data-title"
-        className="m-auto w-[calc(100%-1.5rem)] max-w-lg rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-900/35">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="workspace-data-title" className="text-lg font-bold">Workspace data</h2>
-          <form method="dialog"><button type="submit" aria-label="Close workspace data"
-            className="inline-flex p-2 rounded-md hover:bg-slate-100"><X className="size-4" /></button></form>
-        </div>
-        <p className="mt-2 text-sm text-slate-600">The funnel and ROI use the values you enter. The flow runs a sample record through the upload validator. Example records stay in this screen.</p>
-        <dl className="mt-4 grid gap-2 text-sm">
-          <div className="flex flex-wrap justify-between gap-2"><dt>Workflow</dt><dd className="font-semibold">{controls.audienceOnly ? 'Google Ads Customer Match' : outcomes[flowOutcome]}</dd></div>
-          <div className="flex flex-wrap justify-between gap-2"><dt>Ad spend per month</dt><dd className="font-semibold">USD {adSpend.toLocaleString()}</dd></div>
-          <div className="flex flex-wrap justify-between gap-2"><dt>Inquiries per month</dt><dd className="font-semibold">{monthlyInquiries.toLocaleString()}</dd></div>
-          <div className="flex flex-wrap justify-between gap-2"><dt>Average closed-won deal</dt><dd className="font-semibold">USD {avgDealValue.toLocaleString()}</dd></div>
-          <div className="flex flex-wrap justify-between gap-2"><dt>Sales closing cycle</dt><dd className="font-semibold">{salesCycleDays} days</dd></div>
-          <div className="flex flex-wrap justify-between gap-2"><dt>Booking · Show · Win rates</dt><dd className="font-semibold">{meetingBookedRatePct}% · {meetingShowRatePct}% · {sqlWinRatePct}%</dd></div>
-          <div className="flex flex-wrap justify-between gap-2"><dt>Assumed signal lift</dt><dd className="font-semibold">{signalLiftPct}%</dd></div>
-        </dl>
-        <p className="mt-4 rounded-md bg-slate-50 p-3 text-sm font-medium text-teal-800" role="status">{validationText}</p>
-        <div className="mt-4 border-t border-slate-200 pt-3 text-sm">
-          {exportLoading && <p className="text-slate-600">Loading recorded Google Ads inquiries…</p>}
-          {exportError && <p className="text-slate-600">Could not load the Google Ads export. <button type="button"
-            className="font-semibold text-teal-800 underline" onClick={() => void loadRecordedInquiries()}>Retry</button></p>}
-          {exportMonths && Object.keys(exportMonths).length === 0 && <p className="text-slate-600">No saved Google Ads inquiries in this workspace.</p>}
-          {exportMonths && exportMonth && <>
-            <label className="block font-medium" htmlFor="export-month">Google Ads export month</label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              <select id="export-month" className="rounded-md border border-slate-300 bg-white px-2 py-2" value={exportMonth} onChange={event => setExportMonth(event.target.value)}>
-                {Object.keys(exportMonths).sort().reverse().map(month => <option value={month} key={month}>
-                  {month} · {exportMonths[month].toLocaleString()} inquiries
-                </option>)}
-              </select>
-              <button type="button" className="rounded-md border border-slate-300 px-2 py-2 font-medium hover:bg-slate-50" onClick={() => {
-                setMonthlyInquiries(exportMonths[exportMonth]);
-                setInquirySource(exportMonth);
-                evidence.current?.close();
-              }}>Use recorded inquiries</button>
-              {inquirySource && <button type="button" className="px-2 py-2 text-teal-800 underline" onClick={() => {
-                setMonthlyInquiries(200);
-                setInquirySource('');
-              }}>Use scenario default</button>}
-            </div>
-          </>}
-        </div>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <a href={`/?${uploadQuery}#conversions`} target="_top"
-            className="inline-flex rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800">Review CRM data</a>
-          <a href="/?conversion_view=overview#conversions" target="_top"
-            className="inline-flex rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50">Delivery overview</a>
-        </div>
-      </dialog>
     </div>
   );
 }
