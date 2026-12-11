@@ -292,9 +292,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               ref={mainRef}
               tabIndex={-1}
               id="main-content"
-              className={`min-w-0 flex-1 overflow-y-auto ${
-                activeTab === 'CONVERSIONS' ? '' : 'px-4 py-6 sm:px-8'
-              }`}
+              className="min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8"
             >
               {activeSection && activeSection.tabs.length > 1 && (
                 <WorkspaceSubNav
@@ -600,6 +598,22 @@ export function App() {
     if (activeTab !== 'SIGNALS' && url.searchParams.has('playbook_view')) {
       url.searchParams.delete('playbook_view');
       mutated = true;
+    }
+    if (activeTab !== 'CONVERSIONS') {
+      for (const key of [
+        'conversion_view',
+        'platform',
+        'operation',
+        'batch',
+        'conversion_outcome',
+        'conversion_matching',
+        'conversion_trace',
+      ]) {
+        if (url.searchParams.has(key)) {
+          url.searchParams.delete(key);
+          mutated = true;
+        }
+      }
     }
     if (mutated) {
       window.history.replaceState(window.history.state, '', url);

@@ -1070,9 +1070,12 @@ export async function reviewConversionFile(file: File, options: {
 }
 
 export function conversionBatchLink(id: string, view: 'trace' | 'history'): string {
-  const params = new URLSearchParams(view === 'trace'
-    ? {conversion_trace: id} : {conversion_view: 'history', batch: id});
-  return `/?${params}#conversions`;
+  const params = new URLSearchParams(
+    view === 'trace'
+      ? {conversion_view: 'history', batch: id, conversion_trace: id}
+      : {conversion_view: 'history', batch: id},
+  );
+  return `/?${params}#ad-delivery`;
 }
 
 export interface PlaybookSkill {

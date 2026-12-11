@@ -4,7 +4,6 @@ import {
   Radar,
   Target,
   Workflow,
-  TrendingUp,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
@@ -16,7 +15,7 @@ export interface WorkspaceSubTab {
 }
 
 export interface WorkspaceSection {
-  id: 'overview' | 'accounts' | 'intelligence' | 'scoring' | 'operations' | 'conversions' | 'settings';
+  id: 'overview' | 'accounts' | 'intelligence' | 'scoring' | 'operations' | 'settings';
   label: string;
   icon: LucideIcon;
   defaultTab: ActiveNavTab;
@@ -83,18 +82,10 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
       { id: 'DECISION_OPS', label: 'Decision Inbox' },
       { id: 'OPERATIONS_DESK', label: 'Operations Desk' },
       { id: 'SIGNALS', label: 'Playbooks' },
+      { id: 'CONVERSIONS', label: 'Ad Delivery' },
       { id: 'AUTOMATION', label: 'Automation' },
       { id: 'TASKS', label: 'Activity & tasks' },
     ],
-  },
-  {
-    id: 'conversions',
-    label: 'Conversions',
-    icon: TrendingUp,
-    defaultTab: 'CONVERSIONS',
-    subtitle: 'Marketing operations',
-    placement: 'primary',
-    tabs: [{ id: 'CONVERSIONS', label: 'Conversions' }],
   },
   {
     id: 'settings',
@@ -136,7 +127,7 @@ export const TAB_TO_HASH: Record<ActiveNavTab, string> = {
   OPERATIONS_DESK: 'operations-desk',
   SIGNALS: 'playbooks',
   SIMULATOR: 'imports',
-  CONVERSIONS: 'conversions',
+  CONVERSIONS: 'ad-delivery',
   RULES: 'scoring-studio',
   CONNECTORS: 'connections',
   SEGMENTS: 'segments',
@@ -178,6 +169,7 @@ export const HASH_TO_TAB: Record<string, ActiveNavTab> = {
   playbooks: 'SIGNALS',
   simulator: 'SIMULATOR',
   imports: 'SIMULATOR',
+  'ad-delivery': 'CONVERSIONS',
   conversions: 'CONVERSIONS',
   connectors: 'CONNECTORS',
   connections: 'CONNECTORS',
