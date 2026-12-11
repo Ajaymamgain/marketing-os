@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CheckCircle2, RefreshCw, Sparkles, X } from 'lucide-react';
 import { workspaceFetch } from '../demo/demoFetch';
 import { DEMO_MODE_EVENT, isDemoMode } from '../demo/demoMode';
+import { StrategyReviewPanel, type StrategyReviewTarget } from './StrategyReviewPanel';
 import './strategy-draft.css';
 
 export interface StrategyNeedOption {
@@ -43,11 +44,13 @@ export interface StrategyDraft {
   min_intent: number;
 }
 
-interface StrategyGenerateJob {
+export interface StrategyGenerateJob {
   id: string;
   status: string;
   draft?: Partial<StrategyDraft> | null;
   error?: string | null;
+  summary?: string | null;
+  mode?: string | null;
 }
 
 export interface StrategyPreviewAccount {
@@ -86,17 +89,17 @@ const MAX_NAME_CHARS = 120;
 const POLL_INTERVAL_MS = 2500;
 const MAX_POLL_ATTEMPTS = 40;
 
-const KNOWN_TEMPLATE_LABELS: Record<string, string> = {
+export const KNOWN_TEMPLATE_LABELS: Record<string, string> = {
   EVENT_FOLLOW_UP: 'Event follow-up',
   CONTENT_NURTURE: 'Content nurture',
 };
 
-const DEFAULT_TEMPLATES: StrategyTemplateOption[] = [
+export const DEFAULT_TEMPLATES: StrategyTemplateOption[] = [
   { id: 'EVENT_FOLLOW_UP', label: 'Event follow-up' },
   { id: 'CONTENT_NURTURE', label: 'Content nurture' },
 ];
 
-const DEMO_SAMPLE_CATALOG: StrategyCatalogResponse = {
+export const DEMO_SAMPLE_CATALOG: StrategyCatalogResponse = {
   can_manage: false,
   can_generate: true,
   generator_note: '',
@@ -119,7 +122,7 @@ interface DemoSampleAccount {
   consentedContacts: number;
 }
 
-const DEMO_SAMPLE_ACCOUNTS: DemoSampleAccount[] = [
+export const DEMO_SAMPLE_ACCOUNTS: DemoSampleAccount[] = [
   {
     domain: 'atlas-cloud.example',
     need_key: 'cloud_security',
@@ -176,26 +179,26 @@ const DEMO_SAMPLE_ACCOUNTS: DemoSampleAccount[] = [
   },
 ];
 
-function clampScore(value: unknown, fallback: number): number {
+export function clampScore(value: unknown, fallback: number): number {
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.max(0, Math.min(100, Math.round(num)));
 }
 
-function formatCodeLabel(value: string): string {
+export function formatCodeLabel(value: string): string {
   return value
     .replaceAll('_', ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function makeRequestKey(): string {
+export function makeRequestKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function fingerprintStrategy(strategy: StrategyDraft): string {
+export function fingerprintStrategy(strategy: StrategyDraft): string {
   return JSON.stringify({
     name: strategy.name.trim(),
     need_key: strategy.need_key,
@@ -290,7 +293,7 @@ function buildLocalSampleDraft(
   };
 }
 
-function buildLocalSamplePreview(strategy: StrategyDraft): StrategyPreviewResult {
+export function buildLocalSamplePreview(strategy: StrategyDraft): StrategyPreviewResult {
   const isEvent = strategy.template === 'EVENT_FOLLOW_UP';
   const accounts: StrategyPreviewAccount[] = [];
   const blockerMap = new Map<string, number>();
@@ -375,7 +378,7 @@ async function fetchStrategiesCatalog(signal?: AbortSignal): Promise<StrategyCat
   };
 }
 
-async function fetchStrategyJob(
+export async function fetchStrategyJob(
   jobId: string,
   signal?: AbortSignal
 ): Promise<{ job: StrategyGenerateJob }> {
@@ -393,7 +396,7 @@ async function fetchStrategyJob(
   return { job: body.job as StrategyGenerateJob };
 }
 
-async function postStrategyAction<T>(body: Record<string, unknown>): Promise<T> {
+export async function postStrategyAction<T>(body: Record<string, unknown>): Promise<T> {
   const me = await workspaceFetch('/v1/auth/me', { credentials: 'include' });
   if (!me.ok) {
     throw new Error('Sign in again to manage playbook strategies.');
@@ -458,6 +461,10 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [publishedFeedback, setPublishedFeedback] = useState<PublishedStrategyRow | null>(null);
+
+  const [lastGeneratedJobId, setLastGeneratedJobId] = useState<string | null>(null);
+  const [sampleDraftGenerated, setSampleDraftGenerated] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<StrategyReviewTarget | null>(null);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pollTimerRef = useRef<number | null>(null);
@@ -540,6 +547,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
       setGenerating(false);
       return;
     }
+    setReviewTarget(null);
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) {
       dialog.showModal();
@@ -581,6 +589,8 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     stopPolling();
     setGenerating(false);
     setGenerateError(null);
+    setLastGeneratedJobId(null);
+    setSampleDraftGenerated(false);
     const starter = buildTemplateStarter(draft.template, draft.need_key, needs);
     setDraft(starter);
     setGenerateStatus(
@@ -609,10 +619,13 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     setGenerateStatus(null);
     setPublishError(null);
     setPublishedFeedback(null);
+    setLastGeneratedJobId(null);
+    setSampleDraftGenerated(false);
 
     if (demo) {
       const sampleDraft = buildLocalSampleDraft(trimmedBrief, draft.template, draft.need_key);
       setDraft(sampleDraft);
+      setSampleDraftGenerated(true);
       setGenerateStatus('Sample draft created locally from your goal. Run a sample eligibility preview below.');
       return;
     }
@@ -653,6 +666,9 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         }
         if (job.draft) {
           setDraft((prev) => normalizeStrategy(job.draft, catalog, prev));
+          if (job.id) {
+            setLastGeneratedJobId(job.id);
+          }
           setGenerateStatus('Draft ready. Review the fields below and run an eligibility preview.');
           window.requestAnimationFrame(() => nameInputRef.current?.focus());
           return true;
@@ -835,6 +851,11 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
 
   const publishedRows = !demo && catalog?.published ? catalog.published : [];
 
+  const openReviewPanel = (nextTarget: StrategyReviewTarget) => {
+    if (open) onClose();
+    setReviewTarget(nextTarget);
+  };
+
   return (
     <>
       {showPublished && publishedRows.length > 0 && (
@@ -843,8 +864,8 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
             <div>
               <h2>Published strategies ({publishedRows.length})</h2>
               <p>
-                Saved nurture strategies ready for Marketo static-list mapping and consent-gated
-                delivery.
+                Saved nurture strategies ready for review, revision comparison, and Marketo
+                static-list mapping.
               </p>
             </div>
           </div>
@@ -861,6 +882,13 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   ? 'is-ready'
                   : ''
                 : 'is-warn';
+              const rowStrategy: StrategyDraft = {
+                name: row.name,
+                need_key: row.need_key,
+                template: row.template,
+                min_fit: row.min_fit,
+                min_intent: row.min_intent,
+              };
               return (
                 <li key={row.id} className="sd-published-row">
                   <div className="sd-published-main">
@@ -877,13 +905,47 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   </div>
                   <div className="sd-published-right">
                     <span className={`sd-state ${setupTone}`}>{setupLabel}</span>
-                    <button
-                      type="button"
-                      className="dm-button dm-button-secondary"
-                      onClick={() => onOpenMarketoSetup(row)}
-                    >
-                      Marketo setup <ArrowRight size={14} aria-hidden="true" />
-                    </button>
+                    <div className="sd-published-actions">
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        onClick={() =>
+                          openReviewPanel({
+                            sourceId: row.id,
+                            sourceKind: 'published',
+                            initialMode: 'review',
+                            label: row.name,
+                            initialStrategy: rowStrategy,
+                            hasLiveDelivery: hasList && row.delivery_enabled,
+                          })
+                        }
+                      >
+                        Review strategy
+                      </button>
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        onClick={() =>
+                          openReviewPanel({
+                            sourceId: row.id,
+                            sourceKind: 'published',
+                            initialMode: 'propose',
+                            label: row.name,
+                            initialStrategy: rowStrategy,
+                            hasLiveDelivery: hasList && row.delivery_enabled,
+                          })
+                        }
+                      >
+                        Propose changes
+                      </button>
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        onClick={() => onOpenMarketoSetup(row)}
+                      >
+                        Marketo setup <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </li>
               );
@@ -1047,6 +1109,40 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   <p className="sd-section-sub" role="status" aria-live="polite">
                     {generateStatus}
                   </p>
+                )}
+                {((!demo && lastGeneratedJobId) || (demo && sampleDraftGenerated)) && !generating && (
+                  <div className="sd-actions-row">
+                    <button
+                      type="button"
+                      className="dm-button dm-button-secondary"
+                      onClick={() =>
+                        openReviewPanel({
+                          sourceId: demo ? 'sample-draft' : lastGeneratedJobId || 'draft',
+                          sourceKind: demo ? 'sample_draft' : 'draft_job',
+                          initialMode: 'review',
+                          label: draft.name,
+                          initialStrategy: draft,
+                        })
+                      }
+                    >
+                      Review strategy
+                    </button>
+                    <button
+                      type="button"
+                      className="dm-button dm-button-secondary"
+                      onClick={() =>
+                        openReviewPanel({
+                          sourceId: demo ? 'sample-draft' : lastGeneratedJobId || 'draft',
+                          sourceKind: demo ? 'sample_draft' : 'draft_job',
+                          initialMode: 'propose',
+                          label: draft.name,
+                          initialStrategy: draft,
+                        })
+                      }
+                    >
+                      Propose changes
+                    </button>
+                  </div>
                 )}
                 {generateError && (
                   <div className="dm-notice dm-notice-warning" role="alert">
@@ -1388,6 +1484,24 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
           </div>
         </dialog>
       )}
+
+      <StrategyReviewPanel
+        target={reviewTarget}
+        demo={demo}
+        canManage={canManage}
+        canGenerate={Boolean(catalog?.can_generate)}
+        generatorNote={catalog?.generator_note}
+        catalog={catalog}
+        onClose={() => setReviewTarget(null)}
+        onPublishedRevision={() => {
+          void loadCatalog();
+          onPublished?.();
+        }}
+        onOpenMarketoSetup={(row) => {
+          onOpenMarketoSetup(row);
+          setReviewTarget(null);
+        }}
+      />
     </>
   );
 };
