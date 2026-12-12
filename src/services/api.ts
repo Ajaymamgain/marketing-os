@@ -1741,3 +1741,23 @@ export async function verifyLinkedInAdsAudience(
 }
 
 
+
+export interface AccessibleAdAccount {
+  id: string;
+  name: string;
+  manager_id: string | null;
+  manager?: boolean;
+  status?: string;
+}
+
+export async function discoverAdAccounts(provider: 'google-ads' | 'linkedin-ads'): Promise<{
+  accounts: AccessibleAdAccount[];
+  incomplete_managers: string[];
+}> {
+  const data = await connectorPost(`/v1/connections/${provider}`, { action: 'accounts' });
+  if (!Array.isArray(data.accounts) || !data.accounts.every((account: AccessibleAdAccount) =>
+    account && typeof account.name === 'string' && typeof account.id === 'string' &&
+    /^\d+$/.test(account.id) && (account.manager_id === null || /^\d+$/.test(account.manager_id))
+  )) throw new Error('The account list could not be verified. Reload accounts.');
+  return { accounts: data.accounts, incomplete_managers: data.incomplete_managers || [] };
+}

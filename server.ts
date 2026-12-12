@@ -1,6 +1,5 @@
 import express from 'express';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -9,15 +8,8 @@ const app = express();
 const port = Number(process.env.PORT || 3000);
 const productApiUrl = (process.env.DUAL_MOTION_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 
-function resolveRootDir(): string {
-  if (typeof __dirname !== 'undefined') {
-    return path.resolve(__dirname);
-  }
-  if (typeof import.meta !== 'undefined' && import.meta.url) {
-    return path.dirname(fileURLToPath(import.meta.url));
-  }
-  return process.cwd();
-}
+// Both the TS dev entry and bundled server run beside their index.html.
+const rootDir = path.dirname(path.resolve(process.argv[1]));
 
 app.disable('x-powered-by');
 let activeImports = 0;
@@ -47,6 +39,7 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 
 async function proxyProductApi(req: express.Request, res: express.Response): Promise<void> {
   const target = `${productApiUrl}${req.originalUrl}`;
+  const callback = req.method === 'GET' && /^[/]connections[/](google|linkedin)-ads[/]oauth[/]callback$/.exec(req.path);
   const headers: Record<string, string> = { Accept: req.headers.accept || 'application/json' };
   if (req.headers.cookie) headers.Cookie = req.headers.cookie;
   const authorization = headerValue(req.headers.authorization);
@@ -64,8 +57,19 @@ async function proxyProductApi(req: express.Request, res: express.Response): Pro
       headers,
       body: hasBody ? JSON.stringify(req.body ?? {}) : undefined,
       signal: AbortSignal.timeout(req.path === '/operator/run' ? 100_000 : 35_000),
-      redirect: 'error',
+      redirect: callback ? 'manual' : 'error',
     });
+    if (callback && response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      const allowed = ['connected', 'cancelled', 'failed'].map(
+        result => `/?${callback[1]}_ads_oauth=${result}#connectors`
+      );
+      if (response.status !== 303 || !location || !allowed.includes(location)) {
+        res.status(502).json({error: 'Invalid authorization callback response.'});
+        return;
+      }
+      res.setHeader('Location', location);
+    }
     res.status(response.status);
     const contentType = response.headers.get('content-type');
     if (contentType) res.setHeader('Content-Type', contentType);
@@ -91,7 +95,6 @@ app.get('/api/health', (_req, res) => {
 });
 
 async function startServer() {
-  const rootDir = resolveRootDir();
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({ root: rootDir, server: { middlewareMode: true }, appType: 'spa' });

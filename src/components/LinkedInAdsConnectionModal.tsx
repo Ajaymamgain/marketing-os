@@ -1,3 +1,4 @@
+import { AdAccountPicker } from './AdAccountPicker';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -138,7 +139,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
       return;
     }
     setCustomerIdInput(activeConnection?.customer_id || '');
-    setSelectedAudienceId(activeConnection?.audience?.id || '');
+    setSelectedAudienceId(current => activeConnection?.audience?.id || current);
   }, [open, activeConnection?.customer_id, activeConnection?.audience?.id]);
 
   // Focus management for accessible modal
@@ -227,14 +228,10 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
     });
   };
 
-  const handleVerifyAccount = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!canOperate || !isConnected) return;
-    const trimmedCustomer = customerIdInput.trim();
-    if (!trimmedCustomer) {
-      setActionError('Enter a LinkedIn Ad Account ID before verifying.');
-      return;
-    }
+  const verifyAccount = (trimmedCustomer: string) => {
+    setAudiencesLoaded(false);
+    setAudiences([]);
+    setSelectedAudienceId('');
     void runAction('account', async () => {
       const result = await verifyLinkedInAdsAccount(trimmedCustomer);
       onConnectionUpdated(result.connection);
@@ -251,6 +248,17 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
           : 'Account verified. No eligible audience lists were returned for this ad account ID.'
       );
     });
+  };
+
+  const handleVerifyAccount = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canOperate || !isConnected) return;
+    const trimmedCustomer = customerIdInput.trim();
+    if (!trimmedCustomer) {
+      setActionError('Enter a LinkedIn Ad Account ID before verifying.');
+      return;
+    }
+    verifyAccount(trimmedCustomer);
   };
 
   const handleReloadAudiences = () => {
@@ -506,119 +514,122 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                   </div>
                 )}
 
-                <dl className="gads-facts">
-                  <div>
-                    <dt>Connection mode</dt>
-                    <dd>Read only</dd>
-                  </div>
-                  <div>
-                    <dt>Selected ad account ID</dt>
-                    <dd>
-                      {activeConnection?.customer_id ? (
-                        <span className="gads-mono">{activeConnection.customer_id}</span>
-                      ) : (
-                        'Not configured'
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Verified audience</dt>
-                    <dd>
-                      {activeConnection?.audience ? (
-                        <>
-                          <strong>{activeConnection.audience.name}</strong>
-                          <span className="gads-sub-meta">
-                            ID: <span className="gads-mono">{activeConnection.audience.id}</span>
-                          </span>
-                        </>
-                      ) : (
-                        'Not verified'
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Last verification</dt>
-                    <dd>{formatTimestamp(activeConnection?.verified_at)}</dd>
-                  </div>
-                </dl>
+                <details key={status} open={!isConnected}>
+                  <summary>{isConnected ? 'Manage authorization and view verification' : 'Authorization'}</summary>
+                  <dl className="gads-facts">
+                    <div>
+                      <dt>Connection mode</dt>
+                      <dd>Read only</dd>
+                    </div>
+                    <div>
+                      <dt>Selected ad account ID</dt>
+                      <dd>
+                        {activeConnection?.customer_id ? (
+                          <span className="gads-mono">{activeConnection.customer_id}</span>
+                        ) : (
+                          'Not configured'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Verified audience</dt>
+                      <dd>
+                        {activeConnection?.audience ? (
+                          <>
+                            <strong>{activeConnection.audience.name}</strong>
+                            <span className="gads-sub-meta">
+                              ID: <span className="gads-mono">{activeConnection.audience.id}</span>
+                            </span>
+                          </>
+                        ) : (
+                          'Not verified'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Last verification</dt>
+                      <dd>{formatTimestamp(activeConnection?.verified_at)}</dd>
+                    </div>
+                  </dl>
 
-                <div className="gads-actions">
-                  <button
-                    type="button"
-                    className="connection-button is-primary"
-                    disabled={!canConnect || isBusy || loading}
-                    onClick={handleConnect}
-                  >
-                    {busyAction === 'connect' ? (
-                      <>
-                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                        Redirecting to LinkedIn…
-                      </>
-                    ) : isConnected || isReconnectRequired ? (
-                      'Reconnect LinkedIn Ads'
-                    ) : (
-                      'Connect LinkedIn Ads'
-                    )}
-                  </button>
-
-                  {showRefreshButton && (
+                  <div className="gads-actions">
                     <button
                       type="button"
-                      className="connection-button"
-                      disabled={!canRefreshAuth || isBusy || loading}
-                      onClick={handleRefreshAuthorization}
+                      className="connection-button is-primary"
+                      disabled={!canConnect || isBusy || loading}
+                      onClick={handleConnect}
                     >
-                      {busyAction === 'refresh' ? (
-                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      {busyAction === 'connect' ? (
+                        <>
+                          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                          Redirecting to LinkedIn…
+                        </>
+                      ) : isConnected || isReconnectRequired ? (
+                        'Reconnect LinkedIn Ads'
                       ) : (
-                        <RefreshCw size={15} aria-hidden="true" />
+                        'Connect LinkedIn Ads'
                       )}
-                      Refresh authorization
                     </button>
-                  )}
 
-                  <button
-                    type="button"
-                    className="connection-button is-danger"
-                    disabled={!canDisconnect || isBusy || loading}
-                    onClick={() => {
-                      setActionError('');
-                      setConfirmDisconnect(true);
-                    }}
-                  >
-                    <Unplug size={15} aria-hidden="true" />
-                    Disconnect
-                  </button>
-                </div>
-
-                {confirmDisconnect && canDisconnect && (
-                  <div className="gads-confirm-box" role="region" aria-label="Confirm disconnect">
-                    <strong>Disconnect LinkedIn Ads?</strong>
-                    <span>
-                      This removes the saved OAuth authorization, ad account ID, and verified
-                      audience metadata from this workspace. Nothing in your LinkedIn Campaign
-                      Manager account is modified.
-                    </span>
-                    <div className="gads-actions">
-                      <button
-                        type="button"
-                        className="connection-button is-danger"
-                        disabled={isBusy}
-                        onClick={handleConfirmDisconnect}
-                      >
-                        {busyAction === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'}
-                      </button>
+                    {showRefreshButton && (
                       <button
                         type="button"
                         className="connection-button"
-                        disabled={isBusy}
-                        onClick={() => setConfirmDisconnect(false)}
+                        disabled={!canRefreshAuth || isBusy || loading}
+                        onClick={handleRefreshAuthorization}
                       >
-                        Cancel
+                        {busyAction === 'refresh' ? (
+                          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <RefreshCw size={15} aria-hidden="true" />
+                        )}
+                        Refresh authorization
                       </button>
-                    </div>
+                    )}
+
+                    <button
+                      type="button"
+                      className="connection-button is-danger"
+                      disabled={!canDisconnect || isBusy || loading}
+                      onClick={() => {
+                        setActionError('');
+                        setConfirmDisconnect(true);
+                      }}
+                    >
+                      <Unplug size={15} aria-hidden="true" />
+                      Disconnect
+                    </button>
                   </div>
-                )}
+
+                  {confirmDisconnect && canDisconnect && (
+                    <div className="gads-confirm-box" role="region" aria-label="Confirm disconnect">
+                      <strong>Disconnect LinkedIn Ads?</strong>
+                      <span>
+                        This removes the saved OAuth authorization, ad account ID, and verified
+                        audience metadata from this workspace. Nothing in your LinkedIn Campaign
+                        Manager account is modified.
+                      </span>
+                      <div className="gads-actions">
+                        <button
+                          type="button"
+                          className="connection-button is-danger"
+                          disabled={isBusy}
+                          onClick={handleConfirmDisconnect}
+                        >
+                          {busyAction === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'}
+                        </button>
+                        <button
+                          type="button"
+                          className="connection-button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDisconnect(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </details>
               </section>
 
               {/* Step 2: Ad Account & Audience Lists */}
@@ -627,70 +638,81 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                   <div className="gads-section-head">
                     <h3 id="liads-account-heading">Ad account &amp; audiences</h3>
                   </div>
-                  <p>
-                    Enter the LinkedIn Ad Account ID you want to verify. Only audience lists
-                    returned by LinkedIn for this account are shown below.
-                  </p>
+                  {canOperate && isConnected && (
+                    <AdAccountPicker
+                      provider="linkedin-ads"
+                      selected={activeConnection?.customer_id}
+                      disabled={isBusy}
+                      onSelect={account => {
+                        setCustomerIdInput(account.id);
+                        verifyAccount(account.id);
+                      }}
+                    />
+                  )}
+                  <details open={demo || undefined}>
+                    <summary>Enter account ID manually</summary>
+                    <form onSubmit={handleVerifyAccount} noValidate>
+                      <div className="gads-field-single">
+                        <label className="gads-field" htmlFor="liads-customer-id">
+                          LinkedIn Ad Account ID
+                          <input
+                            id="liads-customer-id"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            maxLength={64}
+                            required
+                            disabled={!canOperate || !isConnected || isBusy}
+                            placeholder="e.g. 509123456"
+                            value={customerIdInput}
+                            onChange={(event) => {
+                              setCustomerIdInput(event.target.value);
+                              setAudiencesLoaded(false);
+                              setSelectedAudienceId('');
+                              setActionError('');
+                            }}
+                          />
+                          <span className="gads-field-help">
+                            Numeric ad account ID from Campaign Manager. OAuth tokens are never
+                            pasted here.
+                          </span>
+                        </label>
+                      </div>
 
-                  <form onSubmit={handleVerifyAccount} noValidate>
-                    <div className="gads-field-single">
-                      <label className="gads-field" htmlFor="liads-customer-id">
-                        LinkedIn Ad Account ID
-                        <input
-                          id="liads-customer-id"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="off"
-                          maxLength={64}
-                          required
-                          disabled={!canOperate || !isConnected || isBusy}
-                          placeholder="e.g. 509123456"
-                          value={customerIdInput}
-                          onChange={(event) => {
-                            setCustomerIdInput(event.target.value);
-                            setActionError('');
-                          }}
-                        />
-                        <span className="gads-field-help">
-                          Numeric ad account ID from Campaign Manager. OAuth tokens are never
-                          pasted here.
-                        </span>
-                      </label>
-                    </div>
-
-                    <div className="gads-actions">
-                      <button
-                        type="submit"
-                        className="connection-button is-primary"
-                        disabled={!canOperate || !isConnected || isBusy || !customerIdInput.trim()}
-                      >
-                        {busyAction === 'account' ? (
-                          <>
-                            <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                            Verifying account…
-                          </>
-                        ) : (
-                          'Verify account and list audiences'
-                        )}
-                      </button>
-
-                      {activeConnection?.customer_id && (
+                      <div className="gads-actions">
                         <button
-                          type="button"
-                          className="connection-button"
-                          disabled={!canOperate || !isConnected || isBusy}
-                          onClick={handleReloadAudiences}
+                          type="submit"
+                          className="connection-button is-primary"
+                          disabled={!canOperate || !isConnected || isBusy || !customerIdInput.trim()}
                         >
-                          {busyAction === 'audiences' ? (
-                            <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                          {busyAction === 'account' ? (
+                            <>
+                              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                              Verifying account…
+                            </>
                           ) : (
-                            <RefreshCw size={15} aria-hidden="true" />
+                            'Verify account and list audiences'
                           )}
-                          Reload audiences
                         </button>
+
+                      </div>
+                    </form>
+                  </details>
+                  {activeConnection?.customer_id && customerIdInput.trim().replaceAll('-', '') === activeConnection.customer_id && (
+                    <button
+                      type="button"
+                      className="connection-button"
+                      disabled={!canOperate || !isConnected || isBusy}
+                      onClick={handleReloadAudiences}
+                    >
+                      {busyAction === 'audiences' ? (
+                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw size={15} aria-hidden="true" />
                       )}
-                    </div>
-                  </form>
+                      Reload audiences
+                    </button>
+                  )}
 
                   {/* Backend-provided Audience List Selection */}
                   {!demo && isConnected && (
@@ -708,7 +730,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                           <>
                             <fieldset className="gads-audience-fieldset">
                               <legend>
-                                Select a backend-provided audience ({audiences.length} available)
+                                Choose an audience ({audiences.length} available)
                               </legend>
                               <div className="gads-audience-list">
                                 {audiences.map((item) => {
@@ -770,8 +792,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                         )
                       ) : activeConnection?.customer_id ? (
                         <div className="gads-empty-box">
-                          Select <strong>Reload audiences</strong> or{' '}
-                          <strong>Verify account and list audiences</strong> to load current
+                          Select <strong>Reload audiences</strong> to load current
                           audience lists for{' '}
                           <span className="gads-mono">{activeConnection.customer_id}</span>.
                         </div>

@@ -1,3 +1,4 @@
+import { AdAccountPicker } from './AdAccountPicker';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -140,7 +141,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
     }
     setCustomerIdInput(activeConnection?.customer_id || '');
     setManagerIdInput(activeConnection?.manager_customer_id || '');
-    setSelectedAudienceId(activeConnection?.audience?.id || '');
+    setSelectedAudienceId(current => activeConnection?.audience?.id || current);
   }, [
     open,
     activeConnection?.customer_id,
@@ -234,15 +235,10 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
     });
   };
 
-  const handleVerifyAccount = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!canOperate || !isConnected) return;
-    const trimmedCustomer = customerIdInput.trim();
-    if (!trimmedCustomer) {
-      setActionError('Enter a Google Ads customer ID before verifying.');
-      return;
-    }
-    const trimmedManager = managerIdInput.trim();
+  const verifyAccount = (trimmedCustomer: string, trimmedManager: string) => {
+    setAudiencesLoaded(false);
+    setAudiences([]);
+    setSelectedAudienceId('');
     void runAction('account', async () => {
       const result = await verifyGoogleAdsAccount(trimmedCustomer, trimmedManager || null);
       onConnectionUpdated(result.connection);
@@ -259,6 +255,18 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
           : 'Account verified. No eligible audience lists were returned for this advertiser ID.'
       );
     });
+  };
+
+  const handleVerifyAccount = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canOperate || !isConnected) return;
+    const trimmedCustomer = customerIdInput.trim();
+    if (!trimmedCustomer) {
+      setActionError('Enter a Google Ads customer ID before verifying.');
+      return;
+    }
+    const trimmedManager = managerIdInput.trim();
+    verifyAccount(trimmedCustomer, trimmedManager);
   };
 
   const handleReloadAudiences = () => {
@@ -512,123 +520,126 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                   </div>
                 )}
 
-                <dl className="gads-facts">
-                  <div>
-                    <dt>Connection mode</dt>
-                    <dd>Read only</dd>
-                  </div>
-                  <div>
-                    <dt>Selected advertiser ID</dt>
-                    <dd>
-                      {activeConnection?.customer_id ? (
-                        <span className="gads-mono">{activeConnection.customer_id}</span>
-                      ) : (
-                        'Not configured'
-                      )}
-                      {activeConnection?.manager_customer_id && (
-                        <span className="gads-sub-meta">
-                          Manager ID:{' '}
-                          <span className="gads-mono">{activeConnection.manager_customer_id}</span>
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Verified audience</dt>
-                    <dd>
-                      {activeConnection?.audience ? (
-                        <>
-                          <strong>{activeConnection.audience.name}</strong>
-                          <span className="gads-sub-meta">
-                            ID: <span className="gads-mono">{activeConnection.audience.id}</span>
-                          </span>
-                        </>
-                      ) : (
-                        'Not verified'
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Last verification</dt>
-                    <dd>{formatTimestamp(activeConnection?.verified_at)}</dd>
-                  </div>
-                </dl>
-
-                <div className="gads-actions">
-                  <button
-                    type="button"
-                    className="connection-button is-primary"
-                    disabled={!canConnect || isBusy || loading}
-                    onClick={handleConnect}
-                  >
-                    {busyAction === 'connect' ? (
-                      <>
-                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                        Redirecting to Google…
-                      </>
-                    ) : isConnected || isReconnectRequired ? (
-                      'Reconnect Google Ads'
-                    ) : (
-                      'Connect Google Ads'
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="connection-button"
-                    disabled={!canRefreshAuth || isBusy || loading}
-                    onClick={handleRefreshAuthorization}
-                  >
-                    {busyAction === 'refresh' ? (
-                      <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <RefreshCw size={15} aria-hidden="true" />
-                    )}
-                    Refresh authorization
-                  </button>
-
-                  <button
-                    type="button"
-                    className="connection-button is-danger"
-                    disabled={!canDisconnect || isBusy || loading}
-                    onClick={() => {
-                      setActionError('');
-                      setConfirmDisconnect(true);
-                    }}
-                  >
-                    <Unplug size={15} aria-hidden="true" />
-                    Disconnect
-                  </button>
-                </div>
-
-                {confirmDisconnect && canDisconnect && (
-                  <div className="gads-confirm-box" role="region" aria-label="Confirm disconnect">
-                    <strong>Disconnect Google Ads?</strong>
-                    <span>
-                      This removes the saved OAuth authorization, advertiser ID, and verified
-                      audience metadata from this workspace. Nothing in your Google Ads account is
-                      deleted.
-                    </span>
-                    <div className="gads-actions">
-                      <button
-                        type="button"
-                        className="connection-button is-danger"
-                        disabled={isBusy}
-                        onClick={handleConfirmDisconnect}
-                      >
-                        {busyAction === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'}
-                      </button>
-                      <button
-                        type="button"
-                        className="connection-button"
-                        disabled={isBusy}
-                        onClick={() => setConfirmDisconnect(false)}
-                      >
-                        Cancel
-                      </button>
+                <details key={status} open={!isConnected}>
+                  <summary>{isConnected ? 'Manage authorization and view verification' : 'Authorization'}</summary>
+                  <dl className="gads-facts">
+                    <div>
+                      <dt>Connection mode</dt>
+                      <dd>Read only</dd>
                     </div>
+                    <div>
+                      <dt>Selected advertiser ID</dt>
+                      <dd>
+                        {activeConnection?.customer_id ? (
+                          <span className="gads-mono">{activeConnection.customer_id}</span>
+                        ) : (
+                          'Not configured'
+                        )}
+                        {activeConnection?.manager_customer_id && (
+                          <span className="gads-sub-meta">
+                            Manager ID:{' '}
+                            <span className="gads-mono">{activeConnection.manager_customer_id}</span>
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Verified audience</dt>
+                      <dd>
+                        {activeConnection?.audience ? (
+                          <>
+                            <strong>{activeConnection.audience.name}</strong>
+                            <span className="gads-sub-meta">
+                              ID: <span className="gads-mono">{activeConnection.audience.id}</span>
+                            </span>
+                          </>
+                        ) : (
+                          'Not verified'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Last verification</dt>
+                      <dd>{formatTimestamp(activeConnection?.verified_at)}</dd>
+                    </div>
+                  </dl>
+
+                  <div className="gads-actions">
+                    <button
+                      type="button"
+                      className="connection-button is-primary"
+                      disabled={!canConnect || isBusy || loading}
+                      onClick={handleConnect}
+                    >
+                      {busyAction === 'connect' ? (
+                        <>
+                          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                          Redirecting to Google…
+                        </>
+                      ) : isConnected || isReconnectRequired ? (
+                        'Reconnect Google Ads'
+                      ) : (
+                        'Connect Google Ads'
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="connection-button"
+                      disabled={!canRefreshAuth || isBusy || loading}
+                      onClick={handleRefreshAuthorization}
+                    >
+                      {busyAction === 'refresh' ? (
+                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw size={15} aria-hidden="true" />
+                      )}
+                      Refresh authorization
+                    </button>
+
+                    <button
+                      type="button"
+                      className="connection-button is-danger"
+                      disabled={!canDisconnect || isBusy || loading}
+                      onClick={() => {
+                        setActionError('');
+                        setConfirmDisconnect(true);
+                      }}
+                    >
+                      <Unplug size={15} aria-hidden="true" />
+                      Disconnect
+                    </button>
                   </div>
-                )}
+
+                  {confirmDisconnect && canDisconnect && (
+                    <div className="gads-confirm-box" role="region" aria-label="Confirm disconnect">
+                      <strong>Disconnect Google Ads?</strong>
+                      <span>
+                        This removes the saved OAuth authorization, advertiser ID, and verified
+                        audience metadata from this workspace. Nothing in your Google Ads account is
+                        deleted.
+                      </span>
+                      <div className="gads-actions">
+                        <button
+                          type="button"
+                          className="connection-button is-danger"
+                          disabled={isBusy}
+                          onClick={handleConfirmDisconnect}
+                        >
+                          {busyAction === 'disconnect' ? 'Disconnecting…' : 'Confirm disconnect'}
+                        </button>
+                        <button
+                          type="button"
+                          className="connection-button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDisconnect(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </details>
               </section>
 
               {/* Step 2: Account & Audience Lists */}
@@ -637,90 +648,104 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                   <div className="gads-section-head">
                     <h3 id="gads-account-heading">Advertiser account &amp; audiences</h3>
                   </div>
-                  <p>
-                    Enter the Google Ads customer ID you want to verify. Only audience lists
-                    returned by Google Ads for this account are shown below.
-                  </p>
+                  {canOperate && isConnected && (
+                    <AdAccountPicker
+                      provider="google-ads"
+                      selected={activeConnection?.customer_id}
+                      disabled={isBusy}
+                      onSelect={account => {
+                        setCustomerIdInput(account.id);
+                        setManagerIdInput(account.manager_id || '');
+                        verifyAccount(account.id, account.manager_id || '');
+                      }}
+                    />
+                  )}
+                  <details open={demo || undefined}>
+                    <summary>Enter account ID manually</summary>
+                    <form onSubmit={handleVerifyAccount} noValidate>
+                      <div className="gads-field-grid">
+                        <label className="gads-field" htmlFor="gads-customer-id">
+                          Google Ads customer ID
+                          <input
+                            id="gads-customer-id"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            maxLength={32}
+                            required
+                            disabled={!canOperate || !isConnected || isBusy}
+                            placeholder="e.g. 123-456-7890"
+                            value={customerIdInput}
+                            onChange={(event) => {
+                              setCustomerIdInput(event.target.value);
+                              setAudiencesLoaded(false);
+                              setSelectedAudienceId('');
+                              setActionError('');
+                            }}
+                          />
+                          <span className="gads-field-help">
+                            10-digit advertiser account ID. OAuth tokens are never pasted here.
+                          </span>
+                        </label>
 
-                  <form onSubmit={handleVerifyAccount} noValidate>
-                    <div className="gads-field-grid">
-                      <label className="gads-field" htmlFor="gads-customer-id">
-                        Google Ads customer ID
-                        <input
-                          id="gads-customer-id"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="off"
-                          maxLength={32}
-                          required
-                          disabled={!canOperate || !isConnected || isBusy}
-                          placeholder="e.g. 123-456-7890"
-                          value={customerIdInput}
-                          onChange={(event) => {
-                            setCustomerIdInput(event.target.value);
-                            setActionError('');
-                          }}
-                        />
-                        <span className="gads-field-help">
-                          10-digit advertiser account ID. OAuth tokens are never pasted here.
-                        </span>
-                      </label>
+                        <label className="gads-field" htmlFor="gads-manager-id">
+                          Manager customer ID (optional)
+                          <input
+                            id="gads-manager-id"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            maxLength={32}
+                            disabled={!canOperate || !isConnected || isBusy}
+                            placeholder="Optional manager account ID"
+                            value={managerIdInput}
+                            onChange={(event) => {
+                              setManagerIdInput(event.target.value);
+                              setAudiencesLoaded(false);
+                              setSelectedAudienceId('');
+                              setActionError('');
+                            }}
+                          />
+                          <span className="gads-field-help">
+                            Include only when accessing this advertiser via a manager (MCC) account.
+                          </span>
+                        </label>
+                      </div>
 
-                      <label className="gads-field" htmlFor="gads-manager-id">
-                        Manager customer ID (optional)
-                        <input
-                          id="gads-manager-id"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="off"
-                          maxLength={32}
-                          disabled={!canOperate || !isConnected || isBusy}
-                          placeholder="Optional manager account ID"
-                          value={managerIdInput}
-                          onChange={(event) => {
-                            setManagerIdInput(event.target.value);
-                            setActionError('');
-                          }}
-                        />
-                        <span className="gads-field-help">
-                          Include only when accessing this advertiser via a manager (MCC) account.
-                        </span>
-                      </label>
-                    </div>
-
-                    <div className="gads-actions">
-                      <button
-                        type="submit"
-                        className="connection-button is-primary"
-                        disabled={!canOperate || !isConnected || isBusy || !customerIdInput.trim()}
-                      >
-                        {busyAction === 'account' ? (
-                          <>
-                            <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                            Verifying account…
-                          </>
-                        ) : (
-                          'Verify account and list audiences'
-                        )}
-                      </button>
-
-                      {activeConnection?.customer_id && (
+                      <div className="gads-actions">
                         <button
-                          type="button"
-                          className="connection-button"
-                          disabled={!canOperate || !isConnected || isBusy}
-                          onClick={handleReloadAudiences}
+                          type="submit"
+                          className="connection-button is-primary"
+                          disabled={!canOperate || !isConnected || isBusy || !customerIdInput.trim()}
                         >
-                          {busyAction === 'audiences' ? (
-                            <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                          {busyAction === 'account' ? (
+                            <>
+                              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                              Verifying account…
+                            </>
                           ) : (
-                            <RefreshCw size={15} aria-hidden="true" />
+                            'Verify account and list audiences'
                           )}
-                          Reload audiences
                         </button>
+
+                      </div>
+                    </form>
+                  </details>
+                  {activeConnection?.customer_id && customerIdInput.trim().replaceAll('-', '') === activeConnection.customer_id && managerIdInput.trim().replaceAll('-', '') === (activeConnection.manager_customer_id || '') && (
+                    <button
+                      type="button"
+                      className="connection-button"
+                      disabled={!canOperate || !isConnected || isBusy}
+                      onClick={handleReloadAudiences}
+                    >
+                      {busyAction === 'audiences' ? (
+                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw size={15} aria-hidden="true" />
                       )}
-                    </div>
-                  </form>
+                      Reload audiences
+                    </button>
+                  )}
 
                   {/* Backend-provided Audience List Selection */}
                   {!demo && isConnected && (
@@ -738,7 +763,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                           <>
                             <fieldset className="gads-audience-fieldset">
                               <legend>
-                                Select a backend-provided audience ({audiences.length} available)
+                                Choose an audience ({audiences.length} available)
                               </legend>
                               <div className="gads-audience-list">
                                 {audiences.map((item) => {
@@ -800,8 +825,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                         )
                       ) : activeConnection?.customer_id ? (
                         <div className="gads-empty-box">
-                          Select <strong>Reload audiences</strong> or{' '}
-                          <strong>Verify account and list audiences</strong> to load current
+                          Select <strong>Reload audiences</strong> to load current
                           audience lists for{' '}
                           <span className="gads-mono">{activeConnection.customer_id}</span>.
                         </div>
