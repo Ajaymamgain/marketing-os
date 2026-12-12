@@ -363,10 +363,10 @@
   border-radius: 10px;
 }
 
-/* Enable viewport sticky behavior for desktop Intelligence navigator inside shell <main> */
 @media (min-width: 1024px) {
   main#main-content:has(.ci-workspace) {
-    overflow-y: visible;
+    container-type: size;
+    overflow-y: auto;
   }
 }
 
@@ -386,14 +386,12 @@
 /* Left inset Account Navigator */
 .ci-root .ci-company-list {
   position: sticky;
-  top: 72px;
+  top: 0;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 88px);
-  height: calc(100dvh - 88px);
-  max-height: calc(100vh - 88px);
-  max-height: calc(100dvh - 88px);
-  min-height: min(360px, calc(100dvh - 88px));
+  height: 100cqh;
+  max-height: 100cqh;
+  min-height: min(360px, 100cqh);
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;

@@ -211,7 +211,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       className={
         activeTab === 'LANDING'
           ? 'min-h-screen bg-white text-[#1c1917] flex flex-col selection:bg-[#fe551b]/20 selection:text-[#fe551b]'
-          : 'hex-app flex min-h-[100dvh] flex-col bg-[#f8fafc] text-[#0f172a]'
+          : 'hex-app flex h-[100dvh] overflow-hidden flex-col bg-[#f8fafc] text-[#0f172a]'
       }
     >
       <a
@@ -230,7 +230,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           <div className="dm-sample-bar-copy">
             <strong>Sample workspace · Read-only</strong>
             <span className="dm-sample-bar-note">
-              Synthetic .example workspace data · provider writes and edits are disabled
+              Sample data only. Edits and delivery are disabled.
             </span>
           </div>
           <button
@@ -292,9 +292,9 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               ref={mainRef}
               tabIndex={-1}
               id="main-content"
-              className="min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8"
+              className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 xl:px-8"
             >
-              {activeSection && activeSection.tabs.length > 1 && (
+              {activeSection && activeSection.tabs.length > 1 && (isSidebarCompact || isSidebarHidden) && (
                 <WorkspaceSubNav
                   section={activeSection}
                   activeTab={activeTab}

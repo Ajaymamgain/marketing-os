@@ -130,14 +130,14 @@ export const AccountContextBar: React.FC<{
       <div className="ac-bar-left" ref={containerRef}>
         <span className="ac-bar-label" id="ac-context-label">
           <Building2 size={14} aria-hidden="true" />
-          Account context
+          Account
         </span>
 
         <div className="ac-picker-wrap">
           <button
             type="button"
             className={`ac-trigger ${focusedDomain ? 'is-focused' : ''}`}
-            aria-labelledby="ac-context-label"
+            aria-label={`Account: ${triggerPrimaryLabel}`}
             aria-expanded={open}
             aria-haspopup="listbox"
             onClick={() => setOpen((prev) => !prev)}
@@ -241,7 +241,7 @@ export const AccountContextBar: React.FC<{
             onClick={() => openAccountDrawer(activeUnit)}
           >
             <PanelRightOpen size={14} aria-hidden="true" />
-            <span>Account drawer</span>
+            <span>View account</span>
           </button>
         )}
         {focusedDomain && (

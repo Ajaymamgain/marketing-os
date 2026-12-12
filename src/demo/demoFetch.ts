@@ -129,10 +129,10 @@ function handleDemoRequest(url: URL, method: string): Response {
   }
   if (path === '/v1/activity-scores') {
     return jsonResponse({
-      activity_scores: [
-        { activity_type: 'pricing_page_visit', points: 25, decay_days: 30, repeat_cap: 2 },
-        { activity_type: 'webinar_attended', points: 20, decay_days: 45, repeat_cap: 3 },
-        { activity_type: 'sandbox_benchmark', points: 30, decay_days: 30, repeat_cap: 2 },
+      types: [
+        { type: 'pricing_page_visit', label: 'Pricing page visit', source: 'marketo', points: 25 },
+        { type: 'webinar_attended', label: 'Webinar attended', source: 'marketo', points: 20 },
+        { type: 'sandbox_benchmark', label: 'Sandbox benchmark', source: 'marketo', points: 30 },
       ],
     });
   }

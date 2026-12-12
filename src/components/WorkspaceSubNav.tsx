@@ -17,6 +17,14 @@ export const WorkspaceSubNav: React.FC<WorkspaceSubNavProps> = ({
 }) => {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  React.useEffect(() => {
+    const selected = buttonRefs.current[section.tabs.findIndex(tab => tab.id === activeTab)];
+    const bar = selected?.parentElement;
+    if (bar && selected) {
+      bar.scrollLeft = selected.offsetLeft - bar.offsetLeft - (bar.clientWidth - selected.offsetWidth) / 2;
+    }
+  }, [activeTab, section]);
+
   if (section.tabs.length <= 1) return null;
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {

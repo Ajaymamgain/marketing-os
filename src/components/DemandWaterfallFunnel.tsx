@@ -613,7 +613,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
         {/* Left: Conversions-style Centered Trapezoid Waterfall with Policy Cutoff & Why Popover */}
         <div className="min-w-0 px-5 py-5 sm:px-6">
           <div
-            className="grid grid-cols-[minmax(112px,1.05fr)_minmax(0,2.15fr)_minmax(116px,0.95fr)] items-center gap-3 px-2 pb-2.5 text-[11px] font-semibold text-[#64748b]"
+            className="funnel-columns grid grid-cols-[minmax(112px,1.05fr)_minmax(0,2.15fr)_minmax(116px,0.95fr)] items-center gap-3 px-2 pb-2.5 text-[11px] font-semibold text-[#64748b]"
             aria-hidden="true"
           >
             <span>Stage &amp; role</span>
@@ -668,7 +668,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
                           : 'border-transparent hover:border-[#e2e8f0] hover:bg-[#f8fafc]'
                     }`}
                   >
-                    <div className="grid w-full grid-cols-[minmax(112px,1.05fr)_minmax(0,2.15fr)_minmax(116px,0.95fr)] items-center gap-3 px-2.5 py-1.5">
+                    <div className="funnel-stage-row grid w-full grid-cols-[minmax(112px,1.05fr)_minmax(0,2.15fr)_minmax(116px,0.95fr)] items-center gap-3 px-2.5 py-1.5">
                       {/* Stage label button */}
                       <button
                         type="button"
@@ -699,44 +699,21 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
                         onClick={() => handleStageSelect(row.stage)}
                         className="w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
                       >
-                        <svg
-                          viewBox="0 0 360 52"
-                          className="h-[48px] w-full select-none sm:h-[52px]"
-                          aria-hidden="true"
-                        >
-                          <polygon
-                            points={`${180 - top / 2},1 ${180 + top / 2},1 ${180 + bottom / 2},51 ${180 - bottom / 2},51`}
-                            fill={!hasVolume ? '#e2e8f0' : isSelected ? row.activeColor : row.color}
-                            stroke={isSelected ? '#0f172a' : isGoal ? '#059669' : 'none'}
-                            strokeWidth={isSelected ? 1.5 : isGoal ? 1.25 : 0}
-                          />
-                          <text
-                            x="180"
-                            y={hasVolume ? '24' : '31'}
-                            textAnchor="middle"
-                            fill={!hasVolume ? '#64748b' : '#ffffff'}
-                            fontSize="15.5"
-                            fontWeight="700"
-                            fontFamily="IBM Plex Mono, monospace"
-                          >
+                        <span className="funnel-volume" aria-hidden="true">
+                          <svg viewBox="0 0 360 52" preserveAspectRatio="none">
+                            <polygon
+                              points={`${180 - top / 2},1 ${180 + top / 2},1 ${180 + bottom / 2},51 ${180 - bottom / 2},51`}
+                              fill={!hasVolume ? '#e2e8f0' : isSelected ? row.activeColor : row.color}
+                            />
+                          </svg>
+                          <span className="funnel-count">
                             {row.count.toLocaleString()}
                             {isSimulated && row.countDelta !== 0
                               ? ` (${row.countDelta > 0 ? '+' : ''}${row.countDelta})`
                               : ''}
-                          </text>
-                          {hasVolume && (
-                            <text
-                              x="180"
-                              y="41"
-                              textAnchor="middle"
-                              fill="rgba(255,255,255,0.9)"
-                              fontSize="10.5"
-                              fontFamily="IBM Plex Mono, monospace"
-                            >
-                              {row.pctOfTop}% of tracked
-                            </text>
-                          )}
-                        </svg>
+                          </span>
+                          <span className="funnel-share">{row.pctOfTop}% of tracked</span>
+                        </span>
                       </button>
 
                       {/* Right: Score, conversion % from prev, and interactive Why? trigger */}

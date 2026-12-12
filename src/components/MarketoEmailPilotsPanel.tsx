@@ -515,7 +515,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
       aria-labelledby="marketo-email-pilots-heading"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e2e8f0] pb-4">
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-[1_1_320px] space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#64748b]">
             <h2
               id="marketo-email-pilots-heading"

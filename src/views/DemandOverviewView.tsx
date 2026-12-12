@@ -53,7 +53,7 @@ export const DemandOverviewView: React.FC<Props> = ({
     {
       title: 'Tracked demand',
       value: accounts.length,
-      detail: 'Account and need in current filter',
+      detail: 'Account and need pairs',
       icon: Target,
     },
     {
@@ -65,13 +65,13 @@ export const DemandOverviewView: React.FC<Props> = ({
     {
       title: 'Coverage holds',
       value: blocked,
-      detail: 'Held until buying-group evidence is verified',
+      detail: 'Awaiting buying group evidence',
       icon: ShieldCheck,
     },
     {
       title: 'Automation records',
       value: pending.length,
-      detail: 'Recorded decisions and delivery activity',
+      detail: 'Unarchived decision records',
       icon: Activity,
     },
   ];
@@ -81,7 +81,7 @@ export const DemandOverviewView: React.FC<Props> = ({
       <div className="dm-page-heading">
         <div>
           <h1>Demand overview</h1>
-          <p>Operating priorities, account waterfall, scoring momentum, and execution health.</p>
+          <p>Track demand, review qualification gaps and prioritize follow-up.</p>
         </div>
         <button
           type="button"
@@ -92,7 +92,7 @@ export const DemandOverviewView: React.FC<Props> = ({
         </button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="overview-metrics grid grid-cols-2 gap-3 lg:grid-cols-4">
         {metrics.map(({ title, value, detail, icon: Icon }) => (
           <article className="dm-card dm-metric" key={title}>
             <div className="flex items-center justify-between">
@@ -106,6 +106,9 @@ export const DemandOverviewView: React.FC<Props> = ({
       </div>
 
       <DemandWaterfallFunnel
+        title="Demand funnel"
+        subtitle="Select a stage to review qualification and the accounts behind it."
+        enableScoringControls={false}
         accounts={accounts}
         onSelectAccount={onSelectAccount}
         onNavigateTab={onNavigateTab}

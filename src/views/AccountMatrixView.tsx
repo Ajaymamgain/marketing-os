@@ -41,7 +41,7 @@ function AccountScore({ value }: { value: number | null }) {
 
 function AccountLane({ account }: { account: AccountDemandUnit }) {
   const state = lane(account);
-  return <span className={state === 'hold' ? 'am-lane am-lane-hold' : 'am-lane'}>{state}</span>;
+  return <span data-lane={state} className={state === 'hold' ? 'am-lane am-lane-hold' : 'am-lane'}>{state}</span>;
 }
 
 export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelectAccount, onNavigateTab }) => {
@@ -187,9 +187,11 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
               <tbody>{visible.map(account => {
                 const isFocused = Boolean(focusedDomain && normalizeAccountDomain(account.domain) === focusedDomain);
                 return <tr key={account.id} aria-current={isFocused ? 'true' : undefined} className={isFocused ? 'bg-[#f8fbff]' : undefined}>
-                <td><button type="button" className="am-account-link" onClick={() => { focusAccount(account); onSelectAccount(account); }}>
+                <td><div className="am-identity">
+                  <span className="am-initial" aria-hidden="true">{accountName(account).slice(0, 1).toUpperCase()}</span>
+                  <div><button type="button" className="am-account-link" onClick={() => { focusAccount(account); onSelectAccount(account); }}>
                   {accountName(account)}<ArrowUpRight size={13} aria-hidden="true" />
-                </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></td>
+                </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></div></div></td>
                 <td>{need(account)}</td>
                 <td><AccountScore value={composite(account)} /></td>
                 <td>{display(fit(account))}</td>

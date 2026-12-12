@@ -112,3 +112,20 @@
   .am-quadrant { padding-inline: 10px; }
   .am-quadrant-title svg { display: none; }
 }
+
+.am-identity { display: flex; align-items: center; gap: 12px; }
+.am-identity > div { min-width: 0; }
+.am-initial {
+  flex: 0 0 32px;
+  line-height: 32px;
+  text-align: center;
+  font-weight: 600;
+  color: #344b84;
+  background: #ecf1ff;
+  border-radius: 9px;
+}
+.am-identity .am-account-link { min-height: 24px; }
+.am-table tr[aria-current=true] { box-shadow: inset 3px 0 #315bd8; }
+.am-lane[data-lane] { font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 6px; }
+.am-lane[data-lane="sales lane"] { background: #e1f6ee; color: #096649; }
+.am-lane[data-lane="marketing lane"] { background: #edf1ff; color: #304ca5; }

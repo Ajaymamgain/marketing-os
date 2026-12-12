@@ -20,9 +20,7 @@ export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({ onNaviga
         <div>
           <h1>Operations Desk</h1>
           <p>
-            See what this workspace can run and what needs attention. Review Case Inbox evidence,
-            manage Agent Board workflows and workspace skills, and inspect proposed changes before
-            anything touches a connected destination.
+            Review cases, manage agent workflows and inspect proposed changes before delivery.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -1,3 +1,4 @@
+import { DualMotionLogo } from './DualMotionLogo';
 import React, { useEffect, useRef } from 'react';
 import { PanelLeft, RefreshCw, Search, X } from 'lucide-react';
 import { ActiveNavTab } from '../types';
@@ -88,9 +89,9 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab?.('OVERVIEW')}
-              className="shrink-0 whitespace-nowrap font-semibold tracking-tight text-[#0f172a] hover:text-[#1d4ed8]"
+              className="inline-flex gap-1.5 items-center shrink-0 whitespace-nowrap font-semibold tracking-tight text-[#0f172a] hover:text-[#1d4ed8]"
             >
-              Dual Motion
+              <DualMotionLogo className="size-7" />Dual Motion
             </button>
             {section && (
               <>
@@ -119,7 +120,7 @@ export const Header: React.FC<HeaderProps> = ({
               </>
             )}
           </nav>
-          <p className="truncate text-xs text-[#64748b] tabular-nums">
+          <p className="dm-header-meta truncate text-xs text-[#64748b] tabular-nums">
             {independentView ? (
               section?.subtitle || 'Workspace'
             ) : (

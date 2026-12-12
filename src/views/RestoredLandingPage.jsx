@@ -23,41 +23,7 @@ import {
   ShieldAlert,
   SlidersVertical,
 } from 'lucide-react';
-function DualMotionLogo({ className: e = `w-7 h-7` }) {
-  return (
-    <div className={`relative flex items-center justify-center ${e}`}>
-      <svg
-        viewBox={`0 0 32 32`}
-        fill={`none`}
-        className={`w-full h-full`}
-        aria-hidden={`true`}
-      >
-        <rect
-          x={`4`}
-          y={`6`}
-          width={`13`}
-          height={`13`}
-          rx={`2.5`}
-          fill={`#fe551b`}
-        />
-        <rect
-          x={`15`}
-          y={`13`}
-          width={`13`}
-          height={`13`}
-          rx={`2.5`}
-          fill={`#1c1917`}
-        />
-        <path
-          d={`M10 12.5L22 19.5`}
-          stroke={`#ffffff`}
-          strokeWidth={`2`}
-          strokeLinecap={`round`}
-        />
-      </svg>
-    </div>
-  );
-}
+import { DualMotionLogo } from '../components/DualMotionLogo';
 var RestoredLandingPage = ({ onNavigateTab }) => {
   let [hasCoverage, setHasCoverage] = T.useState(!0),
     [selectedDemoAccount, setSelectedDemoAccount] = T.useState(
@@ -213,13 +179,13 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
         >{`New`}</span>
         <span
           className={`truncate`}
-        >{`Explore the controlled pilot: evidence-based scoring, automated decisions and Marketo operations.`}</span>
+        >{`Explore the Marketo pilot`}</span>
         <button
           type={`button`}
           onClick={() => scrollToSection(`mcp-section`)}
           className={`inline-flex items-center gap-1 font-semibold text-[#1c1917] hover:text-[#fe551b] transition-colors ml-1 cursor-pointer`}
         >
-          {`View integration `}
+          {`How it works`}
           <ArrowRight size={13} />
         </button>
       </aside>
@@ -227,7 +193,7 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
         className={`sticky top-0 z-50 bg-white/85 backdrop-blur-xl border-b border-[#efeeed]`}
       >
         <div
-          className={`max-w-[1240px] mx-auto px-6 h-18 flex items-center justify-between gap-6`}
+          className={`max-w-[1240px] mx-auto px-3 sm:px-6 h-18 flex items-center justify-between gap-2 lg:gap-6`}
         >
           <div className={`flex items-center gap-3`}>
             <a
@@ -239,7 +205,7 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
                     behavior: `smooth`,
                   }));
               }}
-              className={`flex items-center gap-2.5 text-[#1c1917] font-bold text-[20px] tracking-tight hover:opacity-90 transition-opacity`}
+              className={`flex items-center whitespace-nowrap gap-1 sm:gap-2.5 text-[#1c1917] font-bold text-[17px] sm:text-[20px] tracking-tight hover:opacity-90 transition-opacity`}
             >
               <DualMotionLogo className={`w-8 h-8`} />
               <span className={`tracking-tight`}>{`dual motion`}</span>
@@ -365,41 +331,29 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
             <button
               type={`button`}
               onClick={() => navigate(`OVERVIEW`)}
-              className={`text-[14px] font-semibold text-[#57534d] hover:text-[#1c1917] px-3 py-2 transition-colors`}
+              className={`text-[14px] font-semibold text-[#57534d] hover:text-[#1c1917] sm:px-3 py-2 whitespace-nowrap transition-colors`}
             >{`Log in`}</button>
             <button
               type={`button`}
               onClick={() => navigate(`OVERVIEW`)}
-              className={`h-10 px-4.5 rounded-full bg-[#1c1917] hover:bg-[#2d2926] text-white text-[13px] font-semibold flex items-center gap-2 shadow-sm transition-all hover:scale-[1.02] cursor-pointer`}
+              className={`h-10 px-3 sm:px-4.5 rounded-full bg-[#1c1917] hover:bg-[#2d2926] text-white text-[13px] font-semibold flex items-center gap-2 shadow-sm transition-all hover:scale-[1.02] cursor-pointer`}
             >
-              <span>{`Explore workspace`}</span>
+              <span><span className="hidden sm:inline">Explore </span>Workspace</span>
               <ArrowRight size={15} />
             </button>
           </div>
         </div>
       </header>
       <main>
-        <section id={`hero`} className={`relative pt-20 pb-16 overflow-hidden`}>
-          <div
-            className={`absolute top-0 left-1/2 -translate-x-1/2 w-[1100px] h-[580px] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#fe551b]/15 via-[#ffefe8]/40 to-transparent pointer-events-none -z-10 blur-3xl opacity-80`}
-          />
+        <section id={`hero`} className={`relative pt-12 sm:pt-20 pb-12 overflow-hidden`}>
           <div className={`max-w-[1240px] mx-auto px-6 text-center`}>
-            <div
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#efeeed] shadow-xs text-xs font-semibold text-[#57534d] mb-6 hover:border-[#fe551b]/40 transition-colors`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full bg-[#fe551b] animate-pulse`}
-              />
-              <span>{`Stop burning target accounts on unverified noise`}</span>
-              <ChevronRight size={13} className={`text-[#a8a29e]`} />
-            </div>
             <h1
-              className={`text-[48px] sm:text-[68px] lg:text-[84px] font-semibold tracking-[-0.04em] leading-[1.02] text-[#1c1917] max-w-[980px] mx-auto`}
+              className={`text-[clamp(32px,9vw,48px)] sm:text-[68px] lg:text-[76px] font-semibold tracking-[-0.04em] leading-[1.02] text-[#1c1917] max-w-[980px] mx-auto`}
             >
-              {`Every demand signal deserves a`}
+              {`Give every account a`}
               {` `}
               <span
-                className={`relative inline-block font-normal italic font-serif text-[#1c1917]`}
+                className={`relative inline-block font-normal italic font-serif text-[#1c1917] whitespace-nowrap`}
               >
                 {`clear next move.`}
                 <span
@@ -409,7 +363,7 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
             </h1>
             <p
               className={`mt-7 max-w-[760px] mx-auto text-[18px] sm:text-[21px] text-[#57534d] leading-[1.48] font-normal`}
-            >{`Sales is exhausted by vanity lead scores. Marketing is tired of pipeline blame. Dual Motion replaces guesswork with explainable math — holding outbound outreach until a real buying committee is verified.`}</p>
+            >{`See which accounts are ready for sales, which need nurturing, and what evidence is missing. Review the score and audience before you run a playbook.`}</p>
             <div
               className={`mt-8 flex flex-wrap items-center justify-center gap-3.5`}
             >
@@ -430,68 +384,9 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
                 <span>{`See the coverage gate`}</span>
               </button>
             </div>
-            <div
-              className={`mt-10 flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#a8a29e]`}
-            >
-              <span className={`w-5 h-[1px] bg-[#d6d3d1]`} />
-              <span>{`One account + one buying need = one work item. No guessing. No spam.`}</span>
-              <span className={`w-5 h-[1px] bg-[#d6d3d1]`} />
-            </div>
-            <div
-              className={`mt-14 max-w-[960px] mx-auto grid grid-cols-1 md:grid-cols-3 gap-4 text-left`}
-            >
-              <div
-                className={`p-4.5 rounded-2xl bg-white border border-[#efeeed] shadow-xs`}
-              >
-                <div
-                  className={`flex items-center gap-2 text-[#059669] text-xs font-bold uppercase tracking-wider mb-1`}
-                >
-                  <ShieldAlert size={14} />
-                  {` Shield Reps From Dead Ends`}
-                </div>
-                <div
-                  className={`text-xl font-bold text-[#1c1917]`}
-                >{`Coverage 0 = Hard Hold`}</div>
-                <p
-                  className={`text-xs text-[#79716b] mt-1 leading-relaxed`}
-                >{`Never ask your SDRs to cold-call an account just because an intern downloaded a PDF.`}</p>
-              </div>
-              <div
-                className={`p-4.5 rounded-2xl bg-white border border-[#efeeed] shadow-xs`}
-              >
-                <div
-                  className={`flex items-center gap-2 text-[#fe551b] text-xs font-bold uppercase tracking-wider mb-1`}
-                >
-                  <Flame size={14} />
-                  {` Protect Brand Reputation`}
-                </div>
-                <div
-                  className={`text-xl font-bold text-[#1c1917]`}
-                >{`Consent Before Outreach`}</div>
-                <p
-                  className={`text-xs text-[#79716b] mt-1 leading-relaxed`}
-                >{`Stop automated AI bots from blasting unconsented emails and burning Tier-1 domains.`}</p>
-              </div>
-              <div
-                className={`p-4.5 rounded-2xl bg-white border border-[#efeeed] shadow-xs`}
-              >
-                <div
-                  className={`flex items-center gap-2 text-[#1c1917] text-xs font-bold uppercase tracking-wider mb-1`}
-                >
-                  <HeartHandshake size={14} />
-                  {` End the Blame Game`}
-                </div>
-                <div
-                  className={`text-xl font-bold text-[#1c1917]`}
-                >{`Explainable Arithmetic`}</div>
-                <p
-                  className={`text-xs text-[#79716b] mt-1 leading-relaxed`}
-                >{`Fit 35%, decayed intent 40%, coverage 25%. A formula both Sales and Marketing defend.`}</p>
-              </div>
-            </div>
           </div>
         </section>
-        <section id={`product`} className={`relative py-12 px-4 sm:px-6`}>
+        <section id={`product`} className={`relative pb-12 px-4 sm:px-6`}>
           <div className={`max-w-[1240px] mx-auto`}>
             <div
               className={`relative rounded-2xl p-1 bg-gradient-to-b from-[#efeeed] to-[#fafaf9] shadow-2xl border border-[#e7e5e4]`}
@@ -947,8 +842,60 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
               </div>
             </div>
             <p
-              className={`mt-4 text-center text-xs text-[#a8a29e]`}
-            >{`Illustrative accounts and contacts, not customer endorsements. Try toggling the coverage gate. Notice how the entire operating route and SLA change when you protect your sales reps from zero-coverage accounts.`}</p>
+              className={`mt-4 text-center text-sm text-[#57534d]`}
+            >{`Sample accounts and contacts. Toggle coverage to see how the recommended action changes.`}</p>
+            <div
+              className={`mt-14 max-w-[960px] mx-auto grid grid-cols-1 md:grid-cols-3 gap-4 text-left`}
+            >
+              <div
+                className={`p-4.5 rounded-2xl bg-white border border-[#efeeed] shadow-xs`}
+              >
+                <div
+                  className={`flex items-center gap-2 text-[#059669] text-xs font-bold uppercase tracking-wider mb-1`}
+                >
+                  <ShieldAlert size={14} />
+                  {` Buying groups`}
+                </div>
+                <div
+                  className={`text-xl font-bold text-[#1c1917]`}
+                >{`Check sales readiness`}</div>
+                <p
+                  className={`text-sm text-[#57534d] mt-1 leading-relaxed`}
+                >{`Review the people and roles behind a score before routing an account to sales.`}</p>
+              </div>
+              <div
+                className={`p-4.5 rounded-2xl bg-white border border-[#efeeed] shadow-xs`}
+              >
+                <div
+                  className={`flex items-center gap-2 text-[#fe551b] text-xs font-bold uppercase tracking-wider mb-1`}
+                >
+                  <Flame size={14} />
+                  {` Consent`}
+                </div>
+                <div
+                  className={`text-xl font-bold text-[#1c1917]`}
+                >{`Review eligibility`}</div>
+                <p
+                  className={`text-sm text-[#57534d] mt-1 leading-relaxed`}
+                >{`See which contacts qualify for a campaign and why others are excluded.`}</p>
+              </div>
+              <div
+                className={`p-4.5 rounded-2xl bg-white border border-[#efeeed] shadow-xs`}
+              >
+                <div
+                  className={`flex items-center gap-2 text-[#1c1917] text-xs font-bold uppercase tracking-wider mb-1`}
+                >
+                  <HeartHandshake size={14} />
+                  {` Scoring`}
+                </div>
+                <div
+                  className={`text-xl font-bold text-[#1c1917]`}
+                >{`Trace every score`}</div>
+                <p
+                  className={`text-sm text-[#57534d] mt-1 leading-relaxed`}
+                >{`Inspect how company fit, recent activity and buying group coverage contribute to each score.`}</p>
+              </div>
+            </div>
           </div>
         </section>
         <section
@@ -1146,7 +1093,7 @@ curl http://127.0.0.1:8000/v1/demand-units   -H "Authorization: Bearer $DUAL_MOT
                 </div>
                 <div
                   className={`mt-6 pt-4 border-t border-[#e7e5e4] text-xs font-mono text-[#fe551b] font-semibold`}
-                >{`Rule: Coverage 0 = Hard Hold Enforced`}</div>
+                >{`Rule: Check sales readiness Enforced`}</div>
               </div>
             </div>
           </div>
