@@ -233,6 +233,19 @@ function handleDemoRequest(url: URL, method: string): Response {
       },
     });
   }
+  if (path === '/v1/connections/linkedin-ads') {
+    return jsonResponse({
+      connection: {
+        configured: false,
+        status: 'not_connected',
+        customer_id: null,
+        audience: null,
+        verified_at: null,
+        can_refresh: false,
+        writes_enabled: false,
+      },
+    });
+  }
 
   // Playbooks, Custom Playbooks, Audience Playbook Preview/Config/Runs, Marketo catalog & Skills
   if (path === '/v1/playbooks') {

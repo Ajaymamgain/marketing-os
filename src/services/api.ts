@@ -1571,3 +1571,173 @@ export async function verifyGoogleAdsAudience(
   };
 }
 
+export type LinkedInAdsConnectionStatus = GoogleAdsConnectionStatus;
+
+export type LinkedInAdsAudience = GoogleAdsAudience;
+
+export interface LinkedInAdsConnection {
+  configured: boolean;
+  status: LinkedInAdsConnectionStatus;
+  customer_id: string | null;
+  audience: LinkedInAdsAudience | null;
+  verified_at: string | null;
+  can_refresh: boolean;
+  writes_enabled: false;
+}
+
+export interface LinkedInAdsConnectionResponse {
+  connection: LinkedInAdsConnection;
+  message?: string;
+}
+
+export interface LinkedInAdsConnectResponse extends LinkedInAdsConnectionResponse {
+  authorization_url: string;
+}
+
+export interface LinkedInAdsAudiencesResponse extends LinkedInAdsConnectionResponse {
+  audiences: LinkedInAdsAudience[];
+}
+
+function normalizeLinkedInAdsConnection(raw: unknown): LinkedInAdsConnection {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawStatus = typeof obj.status === 'string' ? obj.status : 'not_connected';
+  const status: LinkedInAdsConnectionStatus = VALID_GOOGLE_ADS_STATUSES.has(
+    rawStatus as LinkedInAdsConnectionStatus
+  )
+    ? (rawStatus as LinkedInAdsConnectionStatus)
+    : 'not_connected';
+  return {
+    configured: Boolean(obj.configured),
+    status,
+    customer_id:
+      typeof obj.customer_id === 'string' && obj.customer_id.trim()
+        ? obj.customer_id.trim()
+        : null,
+    audience: normalizeGoogleAdsAudience(obj.audience),
+    verified_at:
+      typeof obj.verified_at === 'string' && obj.verified_at.trim()
+        ? obj.verified_at.trim()
+        : null,
+    can_refresh: Boolean(obj.can_refresh),
+    writes_enabled: false,
+  };
+}
+
+export function validateLinkedInOAuthUrl(rawUrl: string): string {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) {
+    throw new Error('LinkedIn authorization URL was missing from the server response.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('LinkedIn authorization URL was malformed.');
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.hostname.toLowerCase() !== 'www.linkedin.com' ||
+    parsed.pathname !== '/oauth/v2/authorization' ||
+    parsed.username ||
+    parsed.password
+  ) {
+    throw new Error(
+      'Refused redirect: authorization URL must point to https://www.linkedin.com/oauth/v2/authorization.'
+    );
+  }
+  return parsed.toString();
+}
+
+export async function fetchLinkedInAdsConnection(
+  signal?: AbortSignal
+): Promise<LinkedInAdsConnection> {
+  const response = await workspaceFetch(`${API_BASE}/v1/connections/linkedin-ads`, {
+    credentials: 'include',
+    signal,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 || response.status === 403) {
+    const serverMessage =
+      typeof data?.error === 'string' && data.error.trim()
+        ? data.error.trim()
+        : 'Workspace owner permission is required to view LinkedIn Ads setup.';
+    throw new WorkspacePermissionError(serverMessage, response.status);
+  }
+  if (!response.ok || data?.success === false) {
+    const serverMessage =
+      typeof data?.error === 'string' && data.error.trim()
+        ? data.error.trim()
+        : `LinkedIn Ads connection status could not load (${response.status}).`;
+    throw new Error(serverMessage);
+  }
+  if (!data?.connection || typeof data.connection !== 'object') {
+    throw new Error('LinkedIn Ads connection response was incomplete.');
+  }
+  return normalizeLinkedInAdsConnection(data.connection);
+}
+
+export async function connectLinkedInAds(): Promise<LinkedInAdsConnectResponse> {
+  const data = await connectorPost('/v1/connections/linkedin-ads', { action: 'connect' });
+  const authorization_url = validateLinkedInOAuthUrl(
+    typeof data?.authorization_url === 'string' ? data.authorization_url : ''
+  );
+  return {
+    authorization_url,
+    connection: normalizeLinkedInAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function refreshLinkedInAdsAuthorization(): Promise<LinkedInAdsConnectionResponse> {
+  const data = await connectorPost('/v1/connections/linkedin-ads', { action: 'refresh' });
+  return {
+    connection: normalizeLinkedInAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function disconnectLinkedInAds(): Promise<LinkedInAdsConnectionResponse> {
+  const data = await connectorPost('/v1/connections/linkedin-ads', { action: 'disconnect' });
+  return {
+    connection: normalizeLinkedInAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function verifyLinkedInAdsAccount(
+  customerId: string
+): Promise<LinkedInAdsAudiencesResponse> {
+  const data = await connectorPost('/v1/connections/linkedin-ads', {
+    action: 'account',
+    customer_id: customerId.trim(),
+  });
+  return {
+    connection: normalizeLinkedInAdsConnection(data?.connection),
+    audiences: normalizeGoogleAdsAudiences(data?.audiences),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function listLinkedInAdsAudiences(): Promise<LinkedInAdsAudiencesResponse> {
+  const data = await connectorPost('/v1/connections/linkedin-ads', { action: 'audiences' });
+  return {
+    connection: normalizeLinkedInAdsConnection(data?.connection),
+    audiences: normalizeGoogleAdsAudiences(data?.audiences),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function verifyLinkedInAdsAudience(
+  audienceId: string
+): Promise<LinkedInAdsConnectionResponse> {
+  const data = await connectorPost('/v1/connections/linkedin-ads', {
+    action: 'verify',
+    audience_id: audienceId.trim(),
+  });
+  return {
+    connection: normalizeLinkedInAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+

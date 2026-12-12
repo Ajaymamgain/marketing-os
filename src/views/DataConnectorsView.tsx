@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronRight, Clock3, ExternalLink, Loader2, Plug, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
 import { GoogleAdsConnectionModal, GoogleAdsOAuthNotice } from '../components/GoogleAdsConnectionModal';
+import { LinkedInAdsConnectionModal, LinkedInAdsOAuthNotice } from '../components/LinkedInAdsConnectionModal';
 import { DEMO_MODE_EVENT, isDemoMode } from '../demo/demoMode';
 import { ActiveNavTab, DataConnector } from '../types';
 import {
   GoogleAdsConnection,
+  LinkedInAdsConnection,
   McpToolDefinition,
   WorkspacePermissionError,
   approveMcpReadTools,
@@ -14,6 +16,7 @@ import {
   disconnectMarketo,
   disconnectMcpConnector,
   fetchGoogleAdsConnection,
+  fetchLinkedInAdsConnection,
   fetchMcpTools,
   fetchWorkspaceAccess,
   getConnectorInventory,
@@ -34,7 +37,7 @@ const knownProviders = [
   { id: 'salesforce', name: 'Salesforce', category: 'CRM', monogram: 'sf', color: '#087eaa', description: 'Account, contact and opportunity context for your buying groups.', detail: 'A remote tool endpoint can be saved and tested. The native Salesforce ingestion adapter is planned; endpoint verification does not establish a running data sync.', docs: 'https://developer.salesforce.com/docs' },
   { id: 'google_ads', name: 'Google Ads', category: 'Advertising', monogram: 'G', color: '#4285f4', description: 'Ads Data Manager OAuth and read-only audience verification.', detail: 'Native Google Ads OAuth verifies advertiser access and audience lists in read-only mode. Optional Google Ads MCP server tooling remains available separately as an advanced action.', docs: 'https://developers.google.com/google-ads/api/docs/first-app/overview' },
   { id: 'meta_ads', name: 'Meta Ads', category: 'Advertising', monogram: '∞', color: '#0866ff', description: 'Facebook and Instagram campaign and audience reporting.', detail: 'Native ingestion and Custom Audience delivery are planned. Campaign totals can inform campaign segments, but cannot establish individual engagement, identity or consent.', docs: 'https://developers.facebook.com/docs/marketing-apis' },
-  { id: 'linkedin_ads', name: 'LinkedIn Ads', category: 'Advertising', monogram: 'in', color: '#0a66c2', description: 'Campaign, matched audience and lead generation context.', detail: 'Native ingestion and Matched Audience delivery are planned. Lead-form records require verified identity mapping; aggregate ad reporting does not identify an individual buyer.', docs: 'https://learn.microsoft.com/en-us/linkedin/marketing' },
+  { id: 'linkedin_ads', name: 'LinkedIn Ads', category: 'Advertising', monogram: 'in', color: '#0a66c2', description: 'LinkedIn Marketing OAuth and read-only audience verification.', detail: 'Native LinkedIn Ads OAuth verifies ad account access and Matched Audience lists in read-only mode. Optional LinkedIn Ads MCP server tooling remains available separately as an advanced action.', docs: 'https://learn.microsoft.com/en-us/linkedin/marketing' },
 ];
 const categories = ['All providers', 'Marketing', 'CRM', 'Advertising', 'Research'];
 const dateLabel = (value?: string) => value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Not recorded';
@@ -51,6 +54,21 @@ const GOOGLE_ADS_OAUTH_MESSAGES: Record<'connected' | 'cancelled' | 'failed', Go
   failed: {
     tone: 'error',
     text: 'Google Ads authorization failed. Confirm account permissions and try connecting again.',
+  },
+};
+
+const LINKEDIN_ADS_OAUTH_MESSAGES: Record<'connected' | 'cancelled' | 'failed', LinkedInAdsOAuthNotice> = {
+  connected: {
+    tone: 'success',
+    text: 'LinkedIn Ads authorization completed. Enter your ad account ID below to verify access and list audiences.',
+  },
+  cancelled: {
+    tone: 'info',
+    text: 'LinkedIn Ads authorization was cancelled. Your workspace connection was not modified.',
+  },
+  failed: {
+    tone: 'error',
+    text: 'LinkedIn Ads authorization failed. Confirm account permissions and try connecting again.',
   },
 };
 
@@ -84,6 +102,14 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   const [googleAdsError, setGoogleAdsError] = useState('');
   const [googleAdsAccessRestricted, setGoogleAdsAccessRestricted] = useState(false);
   const [googleAdsOAuthNotice, setGoogleAdsOAuthNotice] = useState<GoogleAdsOAuthNotice | null>(null);
+
+  // Native LinkedIn Ads OAuth state (independent from MCP state)
+  const [linkedinAdsModalOpen, setLinkedinAdsModalOpen] = useState(false);
+  const [linkedinAdsConnection, setLinkedinAdsConnection] = useState<LinkedInAdsConnection | null>(null);
+  const [linkedinAdsLoading, setLinkedinAdsLoading] = useState(false);
+  const [linkedinAdsError, setLinkedinAdsError] = useState('');
+  const [linkedinAdsAccessRestricted, setLinkedinAdsAccessRestricted] = useState(false);
+  const [linkedinAdsOAuthNotice, setLinkedinAdsOAuthNotice] = useState<LinkedInAdsOAuthNotice | null>(null);
 
   const providers=[...knownProviders,...connectors.filter(c=>c.id.startsWith('custom_')).map(c=>({id:c.id,name:c.name,category:'MCP',monogram:'',color:'#51627c',description:'Workspace MCP server for approved operations tools.',detail:'Tools are discovered by verifying the saved endpoint. Only owner-approved read tools are available in Operations Desk.',docs:''}))];
   const dialog = useRef<HTMLDivElement>(null);
@@ -125,6 +151,42 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     }
   }, []);
 
+  const loadLinkedInAdsStatus = useCallback(async (isOwnerAccount: boolean, inDemo: boolean) => {
+    if (inDemo) {
+      setLinkedinAdsConnection(null);
+      setLinkedinAdsError('');
+      setLinkedinAdsAccessRestricted(false);
+      setLinkedinAdsLoading(false);
+      return;
+    }
+    if (!isOwnerAccount) {
+      setLinkedinAdsConnection(null);
+      setLinkedinAdsError('');
+      setLinkedinAdsAccessRestricted(true);
+      setLinkedinAdsLoading(false);
+      return;
+    }
+    setLinkedinAdsLoading(true);
+    setLinkedinAdsError('');
+    setLinkedinAdsAccessRestricted(false);
+    try {
+      const conn = await fetchLinkedInAdsConnection();
+      setLinkedinAdsConnection(conn);
+    } catch (cause) {
+      if (cause instanceof WorkspacePermissionError) {
+        setLinkedinAdsConnection(null);
+        setLinkedinAdsAccessRestricted(true);
+        setLinkedinAdsError('');
+      } else {
+        setLinkedinAdsError(
+          cause instanceof Error ? cause.message : 'LinkedIn Ads connection status could not load.'
+        );
+      }
+    } finally {
+      setLinkedinAdsLoading(false);
+    }
+  }, []);
+
   useEffect(() => { setConnectors(initial); }, [initial]);
 
   useEffect(() => {
@@ -139,17 +201,42 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     };
   }, []);
 
-  // Detect Google Ads OAuth callback query parameter, announce result, open setup, and remove only this query key
+  // Detect Google Ads or LinkedIn Ads OAuth callback query parameter, announce result, open setup, and remove only that query key
   useEffect(() => {
     const url = new URL(window.location.href);
-    const oauthResult = url.searchParams.get('google_ads_oauth');
-    if (oauthResult === 'connected' || oauthResult === 'cancelled' || oauthResult === 'failed') {
+    const googleOAuthResult = url.searchParams.get('google_ads_oauth');
+    const linkedinOAuthResult = url.searchParams.get('linkedin_ads_oauth');
+    let mutated = false;
+
+    if (
+      googleOAuthResult === 'connected' ||
+      googleOAuthResult === 'cancelled' ||
+      googleOAuthResult === 'failed'
+    ) {
       if (!isDemoMode()) {
-        setGoogleAdsOAuthNotice(GOOGLE_ADS_OAUTH_MESSAGES[oauthResult]);
+        setGoogleAdsOAuthNotice(GOOGLE_ADS_OAUTH_MESSAGES[googleOAuthResult]);
       }
       setModal(null);
+      setLinkedinAdsModalOpen(false);
       setGoogleAdsModalOpen(true);
       url.searchParams.delete('google_ads_oauth');
+      mutated = true;
+    } else if (
+      linkedinOAuthResult === 'connected' ||
+      linkedinOAuthResult === 'cancelled' ||
+      linkedinOAuthResult === 'failed'
+    ) {
+      if (!isDemoMode()) {
+        setLinkedinAdsOAuthNotice(LINKEDIN_ADS_OAUTH_MESSAGES[linkedinOAuthResult]);
+      }
+      setModal(null);
+      setGoogleAdsModalOpen(false);
+      setLinkedinAdsModalOpen(true);
+      url.searchParams.delete('linkedin_ads_oauth');
+      mutated = true;
+    }
+
+    if (mutated) {
       window.history.replaceState(window.history.state, '', url);
     }
   }, []);
@@ -165,6 +252,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
         setOwner(isOwnerAccount);
         setConnectors(inventory);
         void loadGoogleAdsStatus(isOwnerAccount, inDemo);
+        void loadLinkedInAdsStatus(isOwnerAccount, inDemo);
       })
       .catch((cause) => {
         if (active) {
@@ -175,7 +263,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [demo, loadGoogleAdsStatus]);
+  }, [demo, loadGoogleAdsStatus, loadLinkedInAdsStatus]);
 
   useEffect(() => { setEntryMode('fields'); setJsonConfig(''); setJsonValidated(''); setJsonResult(null); }, [selected]);
   const close = () => { if (!busy) { setModal(null); setMarketoForm(MARKETO_FORM); setEndpointForm(ENDPOINT_FORM);setHeaders([{name:'Authorization',value:''}]);setJsonConfig('');setJsonValidated('');setJsonResult(null);setEntryMode('fields'); } };
@@ -196,6 +284,8 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   const connection = connectors.find(c => c.id === selected);
   const googleAdsMcpConnector = connectors.find(c => c.id === 'google_ads');
   const googleAdsProvider = knownProviders.find(p => p.id === 'google_ads')!;
+  const linkedinAdsMcpConnector = connectors.find(c => c.id === 'linkedin_ads');
+  const linkedinAdsProvider = knownProviders.find(p => p.id === 'linkedin_ads')!;
   const configured = (c?: DataConnector) => Boolean(c?.mcpConfigured);
   const savedCount = connectors.filter(configured).length;
   function openSetup(id: string) {
@@ -207,9 +297,19 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   function openGoogleAdsSetup() {
     setError('');
     setModal(null);
+    setLinkedinAdsModalOpen(false);
     setGoogleAdsModalOpen(true);
     if (owner && !demo && !googleAdsConnection && !googleAdsLoading) {
       void loadGoogleAdsStatus(owner, demo);
+    }
+  }
+  function openLinkedInAdsSetup() {
+    setError('');
+    setModal(null);
+    setGoogleAdsModalOpen(false);
+    setLinkedinAdsModalOpen(true);
+    if (owner && !demo && !linkedinAdsConnection && !linkedinAdsLoading) {
+      void loadLinkedInAdsStatus(owner, demo);
     }
   }
   function stateLabel(c?: DataConnector) {
@@ -217,15 +317,20 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     if (!c) return 'Unavailable';
     return c.mcpConfigured ? c.mcpProbe?.ok ? 'Connected' : c.id==='parallel' ? 'Research configured' : 'Endpoint saved' : 'Not connected';
   }
-  function googleAdsCardState(): { label: string; className: string; icon: 'check' | 'warn' | 'clock' | null } {
+  function oauthCardState(
+    conn: { status: string; audience: { id: string; name: string } | null } | null,
+    isLoadingState: boolean,
+    isRestricted: boolean,
+    errText: string
+  ): { label: string; className: string; icon: 'check' | 'warn' | 'clock' | null } {
     if (demo) return { label: 'Sample preview', className: '', icon: 'clock' };
-    if (loading || googleAdsLoading) return { label: 'Checking', className: '', icon: null };
-    if (!owner || googleAdsAccessRestricted) return { label: 'Owner setup', className: '', icon: 'clock' };
-    if (googleAdsError && !googleAdsConnection) return { label: 'Status error', className: 'is-warning', icon: 'warn' };
-    const status = googleAdsConnection?.status;
+    if (loading || isLoadingState) return { label: 'Checking', className: '', icon: null };
+    if (!owner || isRestricted) return { label: 'Owner setup', className: '', icon: 'clock' };
+    if (errText && !conn) return { label: 'Status error', className: 'is-warning', icon: 'warn' };
+    const status = conn?.status;
     if (status === 'connected') {
       return {
-        label: googleAdsConnection?.audience ? 'Verified' : 'Connected',
+        label: conn?.audience ? 'Verified' : 'Connected',
         className: 'is-configured',
         icon: 'check',
       };
@@ -238,20 +343,23 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     }
     return { label: 'Not connected', className: '', icon: 'clock' };
   }
-  function googleAdsActionLabel(): string {
+  function oauthActionLabel(
+    conn: { status: string } | null,
+    isRestricted: boolean
+  ): string {
     if (demo) return 'Preview';
-    if (!owner || googleAdsAccessRestricted) return 'View';
-    if (googleAdsConnection?.status === 'connected') return 'Manage';
-    if (googleAdsConnection?.status === 'reconnect_required') return 'Reconnect';
+    if (!owner || isRestricted) return 'View';
+    if (conn?.status === 'connected') return 'Manage';
+    if (conn?.status === 'reconnect_required') return 'Reconnect';
     return 'Connect';
   }
 
   const visible = providers.filter(p => (category === 'All providers' || p.category === category) && `${p.name} ${p.description} ${p.category}`.toLowerCase().includes(query.toLowerCase().trim()));
-  const title = modal === 'add' ? 'Add a connection' : modal === 'disconnect' ? `Disconnect ${provider.name}?` : modal === 'marketo' ? 'Connect Marketo Engage' : modal === 'tools' ? `${provider.name} tools` : modal === 'endpoint' ? selected==='custom' ? 'Add custom MCP server' : `${provider.name} MCP server` : selected === 'google_ads' ? 'Google Ads MCP server' : provider.name;
+  const title = modal === 'add' ? 'Add a connection' : modal === 'disconnect' ? `Disconnect ${provider.name}?` : modal === 'marketo' ? 'Connect Marketo Engage' : modal === 'tools' ? `${provider.name} tools` : modal === 'endpoint' ? selected==='custom' ? 'Add custom MCP server' : `${provider.name} MCP server` : selected === 'google_ads' ? 'Google Ads MCP server' : selected === 'linkedin_ads' ? 'LinkedIn Ads MCP server' : provider.name;
   return <div className="dm-connections">
-    <div className="connections-heading"><div><h1>Connections</h1><p>Verify the MCP servers and OAuth integrations that support your playbooks.</p></div><button className="connection-button" onClick={() => void act(async () => { await loadGoogleAdsStatus(owner, demo); return 'Connection status refreshed.'; })} disabled={busy || loading}><RefreshCw size={15} className={busy ? 'animate-spin' : ''}/>Refresh</button></div>
+    <div className="connections-heading"><div><h1>Connections</h1><p>Verify the MCP servers and OAuth integrations that support your playbooks.</p></div><button className="connection-button" onClick={() => void act(async () => { await Promise.all([loadGoogleAdsStatus(owner, demo), loadLinkedInAdsStatus(owner, demo)]); return 'Connection status refreshed.'; })} disabled={busy || loading}><RefreshCw size={15} className={busy ? 'animate-spin' : ''}/>Refresh</button></div>
     {message && <div className="connections-message" role="status"><CheckCircle2 size={16}/><span>{message}</span><button aria-label="Dismiss message" onClick={() => setMessage('')}><X size={15}/></button></div>}
-    {error && !modal && !googleAdsModalOpen && <div className="connections-message is-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError('')}><X size={15}/></button></div>}
+    {error && !modal && !googleAdsModalOpen && !linkedinAdsModalOpen && <div className="connections-message is-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError('')}><X size={15}/></button></div>}
     <ApiDecisionsControl />
     <section className="connections-owned" aria-label="Connection summary"><div><span className="connections-icon"><Plug size={20}/></span><div><h2>MCP connections</h2><p>{loading ? 'Checking saved connections…' : `${savedCount} configured · MCP endpoints stay private to your workspace`}</p></div></div><div className="flex flex-wrap items-center gap-4"><a href="#demand-units" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('DEMAND_UNITS'); } }}>Review Scoring<ArrowUpRight size={15}/></a><a href="#operations-desk" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('OPERATIONS_DESK'); } }}>Operations Desk<ArrowUpRight size={15}/></a><a href="#automation" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('AUTOMATION'); } }}>View Automation<ArrowUpRight size={15}/></a></div></section>
     {!owner && !loading && <p className="connections-footnote" role="status"><ShieldCheck size={16}/>Workspace owner permission is required to add connections, save credentials, or approve read tools.</p>}
@@ -261,7 +369,12 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
       <div className="connections-providers">{visible.map(p => {
         const item = connectors.find(c => c.id === p.id);
         if (p.id === 'google_ads') {
-          const gadsState = googleAdsCardState();
+          const gadsState = oauthCardState(
+            googleAdsConnection,
+            googleAdsLoading,
+            googleAdsAccessRestricted,
+            googleAdsError
+          );
           return <article key={p.id} className="connections-provider">
             <button className="connections-provider-info" onClick={openGoogleAdsSetup} aria-label="Open Google Ads Ads Data Manager setup">
               <span className="connections-provider-logo" style={{ color: p.color }}><Logo id={p.id}/></span>
@@ -276,7 +389,34 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
                 {gadsState.label}
               </span>
               <button className="connection-button" disabled={busy || loading} onClick={openGoogleAdsSetup}>
-                {googleAdsActionLabel()}
+                {oauthActionLabel(googleAdsConnection, googleAdsAccessRestricted)}
+                <ChevronRight size={14}/>
+              </button>
+            </div>
+          </article>;
+        }
+        if (p.id === 'linkedin_ads') {
+          const liState = oauthCardState(
+            linkedinAdsConnection,
+            linkedinAdsLoading,
+            linkedinAdsAccessRestricted,
+            linkedinAdsError
+          );
+          return <article key={p.id} className="connections-provider">
+            <button className="connections-provider-info" onClick={openLinkedInAdsSetup} aria-label="Open LinkedIn Ads OAuth setup">
+              <span className="connections-provider-logo" style={{ color: p.color }}><Logo id={p.id}/></span>
+              <span>
+                <strong>{p.name}</strong>
+                <span>{p.description}</span>
+              </span>
+            </button>
+            <div className="connections-provider-action">
+              <span className={`connections-state ${liState.className}`}>
+                {liState.icon === 'check' ? <CheckCircle2 size={13}/> : liState.icon === 'warn' ? <AlertTriangle size={13}/> : liState.icon === 'clock' ? <Clock3 size={13}/> : null}
+                {liState.label}
+              </span>
+              <button className="connection-button" disabled={busy || loading} onClick={openLinkedInAdsSetup}>
+                {oauthActionLabel(linkedinAdsConnection, linkedinAdsAccessRestricted)}
                 <ChevronRight size={14}/>
               </button>
             </div>
@@ -315,6 +455,33 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
       }}
     />
 
+    <LinkedInAdsConnectionModal
+      open={linkedinAdsModalOpen}
+      demo={demo}
+      owner={owner}
+      loading={linkedinAdsLoading}
+      accessRestricted={linkedinAdsAccessRestricted}
+      connection={linkedinAdsConnection}
+      loadError={linkedinAdsError}
+      oauthNotice={linkedinAdsOAuthNotice}
+      mcpConnector={linkedinAdsMcpConnector}
+      docsUrl={linkedinAdsProvider.docs}
+      onDismissOAuthNotice={() => setLinkedinAdsOAuthNotice(null)}
+      onClose={() => setLinkedinAdsModalOpen(false)}
+      onReloadStatus={() => loadLinkedInAdsStatus(owner, demo)}
+      onConnectionUpdated={(next) => {
+        setLinkedinAdsConnection(next);
+        setLinkedinAdsError('');
+        onApplied?.();
+      }}
+      onOpenAdvancedMcp={() => {
+        setLinkedinAdsModalOpen(false);
+        setSelected('linkedin_ads');
+        setError('');
+        setModal('details');
+      }}
+    />
+
     {modal && <div className="connections-overlay" onClick={e => { if (e.target===e.currentTarget) close(); }}><div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="connection-dialog-title" className="connections-dialog" onKeyDown={event => {
       if (event.key==='Escape') { event.stopPropagation(); close(); }
       if (event.key==='Tab') { const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]') || []); const first=items[0], last=items.at(-1); if (event.shiftKey && document.activeElement===first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement===last) { event.preventDefault(); first?.focus(); } }
@@ -323,7 +490,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
       {modal==='add' && <><p>Add the MCP URL and authentication header supplied by your provider. Verification discovers tools; it does not automatically grant writes or import records.</p><div className="connections-add-list">{providers.filter(p=>p.id!=='parallel' && !p.id.startsWith('custom_')).map(p => <button key={p.id} onClick={() => { setSelected(p.id); setEndpointForm({ ...ENDPOINT_FORM,server_url:connectors.find(c=>c.id===p.id)?.mcpServerUrl || '',documentation_url:p.docs }); setHeaders((connectors.find(c=>c.id===p.id)?.mcpHeaderNames?.length?connectors.find(c=>c.id===p.id)!.mcpHeaderNames:p.id==='marketo'?['X-Marketo-Client-Id','X-Marketo-Client-Secret','X-Marketo-Munchkin-Id']:['Authorization'])!.map(name=>({name,value:''})));setModal('endpoint'); }}><span className="connections-provider-logo" style={{ color:p.color }}><Logo id={p.id}/></span><span><strong>{p.name}</strong><small>{'MCP server'}</small></span><ChevronRight size={16}/></button>)}<button className="connections-custom-button" onClick={()=>{setSelected('custom');setCustomName('');setHeaders([{name:'Authorization',value:''}]);setEndpointForm(ENDPOINT_FORM);setModal('endpoint');}}><Plus size={17}/>Add custom MCP server</button></div></>}
       {modal==='details' && <><div className="connections-detail-intro"><span className="connections-provider-logo" style={{ color:provider.color }}><Logo id={provider.id}/></span><div><strong>{stateLabel(connection)}</strong><p>{provider.description}</p></div></div><p>{provider.detail}</p><dl className="connections-facts"><div><dt>Connection type</dt><dd>{connection?.mcpConfigured ? 'MCP server' : 'MCP server · not configured'}</dd></div><div><dt>Saved MCP endpoint</dt><dd>{connection?.mcpServerUrl || 'Not configured'}</dd></div><div><dt>Endpoint verification</dt><dd>{connection?.mcpConfigured && connection?.mcpProbe?.ok ? `${connection.mcpProbe.tool_count ?? 0} tools · checked ${dateLabel(connection.mcpProbe.checked_at)}` : 'Not verified'}</dd></div>{selected==='marketo' && <><div><dt>Optional API adapter</dt><dd>{connection?.status==='configured' ? 'Configured' : 'Not configured'}</dd></div><div><dt>Last recorded API sync</dt><dd>{dateLabel(connection?.lastSync)} · {connection?.lastSyncStatus?.replaceAll('_',' ') || 'No outcome recorded'} · {connection?.lastSyncRecords ?? 0} ingested</dd></div></>}</dl>{Boolean(connection?.mcpProbe?.skills?.length) && <section>
         <h3>Published skills</h3><ul>{connection?.mcpProbe?.skills?.map(skill=><li key={skill.uri}><strong>{skill.name}</strong><p>{skill.description}</p></li>)}</ul>
-      </section>}{provider.docs && <a className="connections-link" href={provider.docs} target="_blank" rel="noopener noreferrer">Provider documentation<ExternalLink size={14}/></a>}{owner && <div className="connections-dialog-actions">{selected==='google_ads' && <button className="connection-button" disabled={busy} onClick={() => { setModal(null); openGoogleAdsSetup(); }}>Back to Ads Data Manager OAuth</button>}{selected==='marketo' && connection?.status==='configured' && <button className="connection-button is-primary" disabled={busy} onClick={() => void act(async () => { const result=await syncMarketo(); return `Sync recorded: ${result.fetched_records ?? 0} records fetched, ${result.ingested_records ?? 0} ingested. Review mappings and outcomes under Automation.`; })}>{busy ? <Loader2 size={15} className="animate-spin"/> : <RefreshCw size={15}/>}Sync now</button>}{selected==='marketo' && <button className="connection-button" disabled={busy} onClick={() => { setEndpointForm({ ...ENDPOINT_FORM,server_url:connection?.mcpServerUrl || '',header_name:connection?.mcpHeaderNames?.[0] || 'X-Marketo-Client-Id',documentation_url:provider.docs });setHeaders((connection?.mcpHeaderNames?.length?connection.mcpHeaderNames:['X-Marketo-Client-Id','X-Marketo-Client-Secret','X-Marketo-Munchkin-Id']).map(name=>({name,value:''})));setModal('endpoint'); }}>Configure MCP server</button>}{selected!=='parallel'&&(selected!=='marketo'||connection?.status==='configured')&&<button className="connection-button" disabled={busy} onClick={() => openSetup(selected)}>{selected==='marketo' ? 'Update existing sync credentials' : 'Configure MCP server'}</button>}{selected==='parallel'&&<button className="connection-button" disabled={busy||!connection?.mcpConfigured} onClick={()=>void act(async()=>{const result=await connectMcpConnector('parallel',provider.docs);return `Research connection verified: ${result.tool_count??0} research tools. Enrichment runs through scoped Operations Desk workflows.`;})}><RefreshCw size={15}/>Verify research connection</button>}{selected==='parallel'&&<p className="connections-footnote">Configured by workspace server settings; research credentials stay private on the backend.</p>}{selected!=='parallel'&&connection?.mcpConfigured && <button className="connection-button" disabled={busy} onClick={()=>void act(async()=>{
+      </section>}{provider.docs && <a className="connections-link" href={provider.docs} target="_blank" rel="noopener noreferrer">Provider documentation<ExternalLink size={14}/></a>}{owner && <div className="connections-dialog-actions">{selected==='google_ads' && <button className="connection-button" disabled={busy} onClick={() => { setModal(null); openGoogleAdsSetup(); }}>Back to Ads Data Manager OAuth</button>}{selected==='linkedin_ads' && <button className="connection-button" disabled={busy} onClick={() => { setModal(null); openLinkedInAdsSetup(); }}>Back to LinkedIn Ads OAuth</button>}{selected==='marketo' && connection?.status==='configured' && <button className="connection-button is-primary" disabled={busy} onClick={() => void act(async () => { const result=await syncMarketo(); return `Sync recorded: ${result.fetched_records ?? 0} records fetched, ${result.ingested_records ?? 0} ingested. Review mappings and outcomes under Automation.`; })}>{busy ? <Loader2 size={15} className="animate-spin"/> : <RefreshCw size={15}/>}Sync now</button>}{selected==='marketo' && <button className="connection-button" disabled={busy} onClick={() => { setEndpointForm({ ...ENDPOINT_FORM,server_url:connection?.mcpServerUrl || '',header_name:connection?.mcpHeaderNames?.[0] || 'X-Marketo-Client-Id',documentation_url:provider.docs });setHeaders((connection?.mcpHeaderNames?.length?connection.mcpHeaderNames:['X-Marketo-Client-Id','X-Marketo-Client-Secret','X-Marketo-Munchkin-Id']).map(name=>({name,value:''})));setModal('endpoint'); }}>Configure MCP server</button>}{selected!=='parallel'&&(selected!=='marketo'||connection?.status==='configured')&&<button className="connection-button" disabled={busy} onClick={() => openSetup(selected)}>{selected==='marketo' ? 'Update existing sync credentials' : 'Configure MCP server'}</button>}{selected==='parallel'&&<button className="connection-button" disabled={busy||!connection?.mcpConfigured} onClick={()=>void act(async()=>{const result=await connectMcpConnector('parallel',provider.docs);return `Research connection verified: ${result.tool_count??0} research tools. Enrichment runs through scoped Operations Desk workflows.`;})}><RefreshCw size={15}/>Verify research connection</button>}{selected==='parallel'&&<p className="connections-footnote">Configured by workspace server settings; research credentials stay private on the backend.</p>}{selected!=='parallel'&&connection?.mcpConfigured && <button className="connection-button" disabled={busy} onClick={()=>void act(async()=>{
         const result=await connectMcpConnector(selected, provider.docs);
         return `MCP verified · ${result.probe?.tool_count ?? 0} tools · ${result.probe?.skills?.length ?? 0} published skills`;
       })}><RefreshCw size={15}/>Verify MCP</button>}
