@@ -354,9 +354,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
           <div className="gads-readonly-banner" role="note">
             <ShieldCheck size={17} aria-hidden="true" />
             <div>
-              <strong>Read-only verification</strong> — connects via LinkedIn OAuth to verify an
-              ad account ID and inspect existing Matched Audience lists. No audience writes, list
-              creation, exports, conversions, or delivery controls are enabled here.
+              <strong>Read-only access in Dual Motion.</strong> Verify the account and choose an existing audience. This connection cannot send data or change membership.
             </div>
           </div>
 
@@ -510,8 +508,8 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
 
                 <dl className="gads-facts">
                   <div>
-                    <dt>Access scope</dt>
-                    <dd>Read-only verification (writes disabled)</dd>
+                    <dt>Connection mode</dt>
+                    <dd>Read only</dd>
                   </div>
                   <div>
                     <dt>Selected ad account ID</dt>
@@ -786,10 +784,10 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
           )}
 
           {/* Independent Advanced MCP Action */}
-          <section className="gads-advanced" aria-labelledby="liads-advanced-heading">
+          <details className="gads-advanced"><summary>Advanced MCP settings</summary>
             <div className="gads-advanced-row">
               <div>
-                <h3 id="liads-advanced-heading">Advanced: LinkedIn Ads MCP server</h3>
+                <h3 id="liads-advanced-heading">LinkedIn Ads MCP server</h3>
                 <p>
                   Optional remote MCP tool endpoint · independent from LinkedIn Ads OAuth. Status:{' '}
                   <strong>{mcpStateSummary(mcpConnector)}</strong>
@@ -808,7 +806,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                     : 'Configure MCP server'}
               </button>
             </div>
-          </section>
+          </details>
 
           <div className="gads-footer">
             <a

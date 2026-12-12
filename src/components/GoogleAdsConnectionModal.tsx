@@ -362,9 +362,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
           <div className="gads-readonly-banner" role="note">
             <ShieldCheck size={17} aria-hidden="true" />
             <div>
-              <strong>Read-only verification</strong> — connects via Google OAuth to verify an
-              advertiser customer ID and inspect existing audience lists. No audience sends, syncs,
-              list creation, conversion uploads, or delivery toggles are enabled here.
+              <strong>Read-only access in Dual Motion.</strong> Verify the account and choose an existing audience. This connection cannot send data or change membership.
             </div>
           </div>
 
@@ -516,8 +514,8 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
 
                 <dl className="gads-facts">
                   <div>
-                    <dt>Access scope</dt>
-                    <dd>Read-only verification (writes disabled)</dd>
+                    <dt>Connection mode</dt>
+                    <dd>Read only</dd>
                   </div>
                   <div>
                     <dt>Selected advertiser ID</dt>
@@ -816,10 +814,10 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
           )}
 
           {/* Independent Advanced MCP Action */}
-          <section className="gads-advanced" aria-labelledby="gads-advanced-heading">
+          <details className="gads-advanced"><summary>Advanced MCP settings</summary>
             <div className="gads-advanced-row">
               <div>
-                <h3 id="gads-advanced-heading">Advanced: Google Ads MCP server</h3>
+                <h3 id="gads-advanced-heading">Google Ads MCP server</h3>
                 <p>
                   Optional remote MCP tool endpoint · independent from Ads Data Manager OAuth.
                   Status: <strong>{mcpStateSummary(mcpConnector)}</strong>
@@ -838,7 +836,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                     : 'Configure MCP server'}
               </button>
             </div>
-          </section>
+          </details>
 
           <div className="gads-footer">
             <a

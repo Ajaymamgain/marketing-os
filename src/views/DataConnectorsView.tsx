@@ -349,22 +349,23 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   ): string {
     if (demo) return 'Preview';
     if (!owner || isRestricted) return 'View';
+    if (conn?.status === 'setup_required') return 'View setup';
     if (conn?.status === 'connected') return 'Manage';
     if (conn?.status === 'reconnect_required') return 'Reconnect';
     return 'Connect';
   }
 
-  const visible = providers.filter(p => (category === 'All providers' || p.category === category) && `${p.name} ${p.description} ${p.category}`.toLowerCase().includes(query.toLowerCase().trim()));
+  const isAdProvider = (id: string) => id === 'google_ads' || id === 'linkedin_ads';
+  const visible = providers.filter(p => (category === 'All providers' || p.category === category) && `${p.name} ${p.description} ${p.category}`.toLowerCase().includes(query.toLowerCase().trim()))
+    .sort((a, b) => Number(isAdProvider(b.id)) - Number(isAdProvider(a.id)));
   const title = modal === 'add' ? 'Add a connection' : modal === 'disconnect' ? `Disconnect ${provider.name}?` : modal === 'marketo' ? 'Connect Marketo Engage' : modal === 'tools' ? `${provider.name} tools` : modal === 'endpoint' ? selected==='custom' ? 'Add custom MCP server' : `${provider.name} MCP server` : selected === 'google_ads' ? 'Google Ads MCP server' : selected === 'linkedin_ads' ? 'LinkedIn Ads MCP server' : provider.name;
   return <div className="dm-connections">
-    <div className="connections-heading"><div><h1>Connections</h1><p>Verify the MCP servers and OAuth integrations that support your playbooks.</p></div><button className="connection-button" onClick={() => void act(async () => { await Promise.all([loadGoogleAdsStatus(owner, demo), loadLinkedInAdsStatus(owner, demo)]); return 'Connection status refreshed.'; })} disabled={busy || loading}><RefreshCw size={15} className={busy ? 'animate-spin' : ''}/>Refresh</button></div>
+    <div className="connections-heading"><div><h1>Connections</h1><p>Manage data sources and verify the audiences your playbooks can use.</p></div><button className="connection-button" onClick={() => void act(async () => { await Promise.all([loadGoogleAdsStatus(owner, demo), loadLinkedInAdsStatus(owner, demo)]); return 'Connection status refreshed.'; })} disabled={busy || loading}><RefreshCw size={15} className={busy ? 'animate-spin' : ''}/>Refresh</button></div>
     {message && <div className="connections-message" role="status"><CheckCircle2 size={16}/><span>{message}</span><button aria-label="Dismiss message" onClick={() => setMessage('')}><X size={15}/></button></div>}
     {error && !modal && !googleAdsModalOpen && !linkedinAdsModalOpen && <div className="connections-message is-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError('')}><X size={15}/></button></div>}
-    <ApiDecisionsControl />
-    <section className="connections-owned" aria-label="Connection summary"><div><span className="connections-icon"><Plug size={20}/></span><div><h2>MCP connections</h2><p>{loading ? 'Checking saved connections…' : `${savedCount} configured · MCP endpoints stay private to your workspace`}</p></div></div><div className="flex flex-wrap items-center gap-4"><a href="#demand-units" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('DEMAND_UNITS'); } }}>Review Scoring<ArrowUpRight size={15}/></a><a href="#operations-desk" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('OPERATIONS_DESK'); } }}>Operations Desk<ArrowUpRight size={15}/></a><a href="#automation" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('AUTOMATION'); } }}>View Automation<ArrowUpRight size={15}/></a></div></section>
     {!owner && !loading && <p className="connections-footnote" role="status"><ShieldCheck size={16}/>Workspace owner permission is required to add connections, save credentials, or approve read tools.</p>}
     <section aria-labelledby="data-providers-title">
-      <div className="connections-section-heading"><div><h2 id="data-providers-title">Data providers</h2><p>Connect a provider-approved MCP server or native OAuth integration. Verify access before granting workspace use.</p></div>{owner && <button className="connection-button" onClick={() => { setError(''); setModal('add'); }} disabled={busy}><Plus size={15}/>Add MCP connector</button>}</div>
+      <div className="connections-section-heading"><div><h2 id="data-providers-title">Data providers</h2><p>Google Ads and LinkedIn Ads are read-only.</p></div>{owner && <button className="connection-button is-primary" onClick={() => { setError(''); setModal('add'); }} disabled={busy}><Plus size={15}/>Add MCP connector</button>}</div>
       <div className="connections-filters"><label className="connections-search"><Search size={16}/><input type="search" aria-label="Search data providers" placeholder="Search data providers" value={query} onChange={e => setQuery(e.target.value)}/></label><div className="connections-categories" role="group" aria-label="Provider categories">{categories.map(item => <button key={item} aria-pressed={category===item} onClick={() => setCategory(item)}>{item}</button>)}</div></div>
       <div className="connections-providers">{visible.map(p => {
         const item = connectors.find(c => c.id === p.id);
@@ -376,11 +377,13 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
             googleAdsError
           );
           return <article key={p.id} className="connections-provider">
-            <button className="connections-provider-info" onClick={openGoogleAdsSetup} aria-label="Open Google Ads Ads Data Manager setup">
+            <button className="connections-provider-info" onClick={openGoogleAdsSetup} aria-label="Open Google Ads setup">
               <span className="connections-provider-logo" style={{ color: p.color }}><Logo id={p.id}/></span>
               <span>
                 <strong>{p.name}</strong>
-                <span>{p.description}</span>
+                <span>{!demo && googleAdsConnection?.customer_id
+                  ? `Account ${googleAdsConnection.customer_id} · ${googleAdsConnection.audience?.name || 'Choose an audience'}`
+                  : 'Verify a customer account and Customer Match list.'}</span>
               </span>
             </button>
             <div className="connections-provider-action">
@@ -407,7 +410,9 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
               <span className="connections-provider-logo" style={{ color: p.color }}><Logo id={p.id}/></span>
               <span>
                 <strong>{p.name}</strong>
-                <span>{p.description}</span>
+                <span>{!demo && linkedinAdsConnection?.customer_id
+                  ? `Account ${linkedinAdsConnection.customer_id} · ${linkedinAdsConnection.audience?.name || 'Choose an audience'}`
+                  : 'Verify an ad account and Matched Audience.'}</span>
               </span>
             </button>
             <div className="connections-provider-action">
@@ -428,6 +433,9 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     </section>
     <p className="connections-footnote"><ShieldCheck size={16}/>Audience changes require verified identity, consent and coverage. A saved endpoint does not start a data sync.</p>
 
+    <h2 className="connections-settings-title">Workspace settings</h2>
+    <ApiDecisionsControl />
+    <section className="connections-owned" aria-label="Connection summary"><div><span className="connections-icon"><Plug size={20}/></span><div><h2>MCP connections</h2><p>{loading ? 'Checking saved connections…' : `${savedCount} configured · MCP endpoints stay private to your workspace`}</p></div></div><div className="flex flex-wrap items-center gap-4"><a href="#demand-units" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('DEMAND_UNITS'); } }}>Review Scoring<ArrowUpRight size={15}/></a><a href="#operations-desk" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('OPERATIONS_DESK'); } }}>Operations Desk<ArrowUpRight size={15}/></a><a href="#automation" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('AUTOMATION'); } }}>View Automation<ArrowUpRight size={15}/></a></div></section>
     <GoogleAdsConnectionModal
       open={googleAdsModalOpen}
       demo={demo}
