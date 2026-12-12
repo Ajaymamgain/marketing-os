@@ -1357,3 +1357,217 @@ export async function launchPlaybookLiftPilot(
   }
   return { pilot: data.pilot as PlaybookLiftPilot };
 }
+
+export type GoogleAdsConnectionStatus =
+  | 'setup_required'
+  | 'not_connected'
+  | 'connected'
+  | 'reconnect_required';
+
+export interface GoogleAdsAudience {
+  id: string;
+  name: string;
+}
+
+export interface GoogleAdsConnection {
+  configured: boolean;
+  status: GoogleAdsConnectionStatus;
+  customer_id: string | null;
+  manager_customer_id: string | null;
+  audience: GoogleAdsAudience | null;
+  verified_at: string | null;
+  writes_enabled: false;
+}
+
+export interface GoogleAdsConnectionResponse {
+  connection: GoogleAdsConnection;
+  message?: string;
+}
+
+export interface GoogleAdsConnectResponse extends GoogleAdsConnectionResponse {
+  authorization_url: string;
+}
+
+export interface GoogleAdsAudiencesResponse extends GoogleAdsConnectionResponse {
+  audiences: GoogleAdsAudience[];
+}
+
+export class WorkspacePermissionError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'WorkspacePermissionError';
+    this.status = status;
+  }
+}
+
+const VALID_GOOGLE_ADS_STATUSES: ReadonlySet<GoogleAdsConnectionStatus> = new Set([
+  'setup_required',
+  'not_connected',
+  'connected',
+  'reconnect_required',
+]);
+
+function normalizeGoogleAdsAudience(raw: unknown): GoogleAdsAudience | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { id?: unknown; name?: unknown };
+  const id = typeof candidate.id === 'string' || typeof candidate.id === 'number'
+    ? String(candidate.id).trim()
+    : '';
+  const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
+  if (!id) return null;
+  return { id, name: name || `Audience ${id}` };
+}
+
+function normalizeGoogleAdsConnection(raw: unknown): GoogleAdsConnection {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawStatus = typeof obj.status === 'string' ? obj.status : 'not_connected';
+  const status: GoogleAdsConnectionStatus = VALID_GOOGLE_ADS_STATUSES.has(
+    rawStatus as GoogleAdsConnectionStatus
+  )
+    ? (rawStatus as GoogleAdsConnectionStatus)
+    : 'not_connected';
+  return {
+    configured: Boolean(obj.configured),
+    status,
+    customer_id:
+      typeof obj.customer_id === 'string' && obj.customer_id.trim()
+        ? obj.customer_id.trim()
+        : null,
+    manager_customer_id:
+      typeof obj.manager_customer_id === 'string' && obj.manager_customer_id.trim()
+        ? obj.manager_customer_id.trim()
+        : null,
+    audience: normalizeGoogleAdsAudience(obj.audience),
+    verified_at:
+      typeof obj.verified_at === 'string' && obj.verified_at.trim()
+        ? obj.verified_at.trim()
+        : null,
+    writes_enabled: false,
+  };
+}
+
+function normalizeGoogleAdsAudiences(raw: unknown): GoogleAdsAudience[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(normalizeGoogleAdsAudience)
+    .filter((item): item is GoogleAdsAudience => item !== null);
+}
+
+export function validateGoogleOAuthUrl(rawUrl: string): string {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) {
+    throw new Error('Google authorization URL was missing from the server response.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Google authorization URL was malformed.');
+  }
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.hostname.toLowerCase() !== 'accounts.google.com' ||
+    parsed.username ||
+    parsed.password
+  ) {
+    throw new Error('Refused redirect: authorization URL must point to https://accounts.google.com.');
+  }
+  return parsed.toString();
+}
+
+export async function fetchGoogleAdsConnection(
+  signal?: AbortSignal
+): Promise<GoogleAdsConnection> {
+  const response = await workspaceFetch(`${API_BASE}/v1/connections/google-ads`, {
+    credentials: 'include',
+    signal,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 || response.status === 403) {
+    const serverMessage =
+      typeof data?.error === 'string' && data.error.trim()
+        ? data.error.trim()
+        : 'Workspace owner permission is required to view Google Ads setup.';
+    throw new WorkspacePermissionError(serverMessage, response.status);
+  }
+  if (!response.ok || data?.success === false) {
+    const serverMessage =
+      typeof data?.error === 'string' && data.error.trim()
+        ? data.error.trim()
+        : `Google Ads connection status could not load (${response.status}).`;
+    throw new Error(serverMessage);
+  }
+  if (!data?.connection || typeof data.connection !== 'object') {
+    throw new Error('Google Ads connection response was incomplete.');
+  }
+  return normalizeGoogleAdsConnection(data.connection);
+}
+
+export async function connectGoogleAds(): Promise<GoogleAdsConnectResponse> {
+  const data = await connectorPost('/v1/connections/google-ads', { action: 'connect' });
+  const authorization_url = validateGoogleOAuthUrl(
+    typeof data?.authorization_url === 'string' ? data.authorization_url : ''
+  );
+  return {
+    authorization_url,
+    connection: normalizeGoogleAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function refreshGoogleAdsAuthorization(): Promise<GoogleAdsConnectionResponse> {
+  const data = await connectorPost('/v1/connections/google-ads', { action: 'refresh' });
+  return {
+    connection: normalizeGoogleAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function disconnectGoogleAds(): Promise<GoogleAdsConnectionResponse> {
+  const data = await connectorPost('/v1/connections/google-ads', { action: 'disconnect' });
+  return {
+    connection: normalizeGoogleAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function verifyGoogleAdsAccount(
+  customerId: string,
+  managerCustomerId?: string | null
+): Promise<GoogleAdsAudiencesResponse> {
+  const payload: Record<string, unknown> = {
+    action: 'account',
+    customer_id: customerId.trim(),
+    manager_customer_id: managerCustomerId && managerCustomerId.trim() ? managerCustomerId.trim() : null,
+  };
+  const data = await connectorPost('/v1/connections/google-ads', payload);
+  return {
+    connection: normalizeGoogleAdsConnection(data?.connection),
+    audiences: normalizeGoogleAdsAudiences(data?.audiences),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function listGoogleAdsAudiences(): Promise<GoogleAdsAudiencesResponse> {
+  const data = await connectorPost('/v1/connections/google-ads', { action: 'audiences' });
+  return {
+    connection: normalizeGoogleAdsConnection(data?.connection),
+    audiences: normalizeGoogleAdsAudiences(data?.audiences),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
+export async function verifyGoogleAdsAudience(
+  audienceId: string
+): Promise<GoogleAdsConnectionResponse> {
+  const data = await connectorPost('/v1/connections/google-ads', {
+    action: 'verify',
+    audience_id: audienceId.trim(),
+  });
+  return {
+    connection: normalizeGoogleAdsConnection(data?.connection),
+    message: typeof data?.message === 'string' ? data.message : undefined,
+  };
+}
+
