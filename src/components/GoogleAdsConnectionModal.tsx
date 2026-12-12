@@ -168,11 +168,10 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
   const status = activeConnection?.status || 'not_connected';
   const isConnected = status === 'connected';
   const isReconnectRequired = status === 'reconnect_required';
-  const isSetupRequired = status === 'setup_required';
-  const canRefreshAuth = canOperate && (isConnected || isReconnectRequired);
-  const canDisconnect =
-    canOperate && (isConnected || isReconnectRequired || Boolean(activeConnection?.configured));
-  const canConnect = canOperate && !isSetupRequired;
+  const isSetupRequired = status === 'setup_required' || activeConnection?.configured === false;
+  const canRefreshAuth = canOperate && isConnected;
+  const canDisconnect = canOperate && (isConnected || isReconnectRequired);
+  const canConnect = canOperate && activeConnection?.configured === true;
 
   const handleClose = () => {
     if (!isBusy) onClose();
@@ -506,12 +505,11 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                   </div>
                 )}
 
-                {isReconnectRequired && !demo && (
+                {isReconnectRequired && !isSetupRequired && !demo && (
                   <div className="gads-notice is-warning" role="status">
                     <AlertTriangle size={16} aria-hidden="true" />
                     <div className="gads-notice-body">
-                      Authorization needs to be renewed before verifying your advertiser account or
-                      audience lists. Try Refresh authorization or reconnect with Google Ads.
+                      Reconnect Google Ads to verify your advertiser account and audience lists.
                     </div>
                   </div>
                 )}
@@ -570,7 +568,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                         <Loader2 size={15} className="animate-spin" aria-hidden="true" />
                         Redirecting to Google…
                       </>
-                    ) : isReconnectRequired ? (
+                    ) : isConnected || isReconnectRequired ? (
                       'Reconnect Google Ads'
                     ) : (
                       'Connect Google Ads'
