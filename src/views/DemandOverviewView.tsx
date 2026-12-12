@@ -49,17 +49,18 @@ export const DemandOverviewView: React.FC<Props> = ({
   const workerIssues = workers.filter(([, worker]) => !worker.healthy).length;
   const pilot = runtime?.execution_policy.integration_mode === 'dry_run';
 
+  const destinations: ActiveNavTab[] = ['DEMAND_UNITS','FUNNEL','COVERAGE','TASKS'];
   const metrics = [
     {
       title: 'Tracked demand',
       value: accounts.length,
-      detail: 'Account and need pairs',
+      detail: `${new Set(accounts.map(a => a.domain)).size} distinct accounts`,
       icon: Target,
     },
     {
       title: 'Sales-ready demand',
       value: ready,
-      detail: 'Sales lane with verified coverage',
+      detail: accounts.length ? `${Math.round(100 * ready / accounts.length)}% of tracked demand` : 'Verified sales lane',
       icon: CheckCircle2,
     },
     {
@@ -81,7 +82,7 @@ export const DemandOverviewView: React.FC<Props> = ({
       <div className="dm-page-heading">
         <div>
           <h1>Demand overview</h1>
-          <p>Track demand, review qualification gaps and prioritize follow-up.</p>
+          <p>Review sales readiness, buying group gaps and recent activity.</p>
         </div>
         <button
           type="button"
@@ -93,15 +94,15 @@ export const DemandOverviewView: React.FC<Props> = ({
       </div>
 
       <div className="overview-metrics grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {metrics.map(({ title, value, detail, icon: Icon }) => (
-          <article className="dm-card dm-metric" key={title}>
+        {metrics.map(({ title, value, detail, icon: Icon }, index) => (
+          <button type="button" onClick={() => onNavigateTab(destinations[index])} className="dm-card dm-metric" key={title}>
             <div className="flex items-center justify-between">
               <span>{title}</span>
               <Icon size={17} />
             </div>
             <strong>{value.toLocaleString()}</strong>
             <p>{detail}</p>
-          </article>
+          </button>
         ))}
       </div>
 

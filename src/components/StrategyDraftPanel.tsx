@@ -84,7 +84,7 @@ interface StrategyDraftPanelProps {
   onPublished?: () => void;
 }
 
-const MAX_BRIEF_CHARS = 300;
+
 const MAX_NAME_CHARS = 120;
 const POLL_INTERVAL_MS = 2500;
 const MAX_POLL_ATTEMPTS = 40;
@@ -271,13 +271,7 @@ function buildLocalSampleDraft(
         ? false
         : templateId === 'EVENT_FOLLOW_UP';
 
-  const needKey = lower.includes('data')
-    ? 'data_platform'
-    : lower.includes('workflow') || lower.includes('automation')
-      ? 'workflow_automation'
-      : lower.includes('security') || lower.includes('cloud')
-        ? 'cloud_security'
-        : currentNeedKey || DEMO_SAMPLE_CATALOG.needs[0].id;
+  const needKey = currentNeedKey || DEMO_SAMPLE_CATALOG.needs[0].id;
 
   const needLabel =
     DEMO_SAMPLE_CATALOG.needs.find((item) => item.id === needKey)?.label || 'Cloud security';
@@ -603,6 +597,8 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     window.requestAnimationFrame(() => nameInputRef.current?.focus());
   };
 
+  const needPrefix = 'Buying need: ' + draft.need_key + '\n';
+  const MAX_BRIEF_CHARS = Math.max(0, 300 - needPrefix.length);
   const handleDraftFromGoal = async () => {
     const trimmedBrief = brief.trim();
     if (!trimmedBrief) {
@@ -643,7 +639,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     try {
       const started = await postStrategyAction<{ job: StrategyGenerateJob }>({
         action: 'generate',
-        intent: trimmedBrief,
+        intent: needPrefix + trimmedBrief,
         request_key: makeRequestKey(),
       });
 
@@ -662,6 +658,11 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         if (job.error || status === 'failed' || status === 'error' || status === 'cancelled') {
           setGenerateStatus(null);
           setGenerateError(job.error || 'Could not draft a strategy from this goal. Start with a template instead.');
+          return true;
+        }
+        if (job.draft && job.draft.need_key !== draft.need_key) {
+          setGenerateStatus(null);
+          setGenerateError('The draft targeted a different buying need. Your current strategy was kept. Check the goal or start from a template.');
           return true;
         }
         if (job.draft) {
@@ -1061,6 +1062,27 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   </div>
                 )}
 
+                  <label className="sd-field" htmlFor="sd-need">
+                    Buying need
+                    <select
+                      id="sd-need"
+                      value={draft.need_key}
+                      disabled={generating || !needs.length}
+                      onChange={(event) => updateDraft({ need_key: event.target.value })}
+                    >
+                      {needs.length === 0 ? (
+                        <option value="">
+                          {catalogLoading ? 'Loading needs…' : 'No buying needs available'}
+                        </option>
+                      ) : (
+                        needs.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.label}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </label>
                 <label className="sd-field" htmlFor="sd-goal-brief">
                   Goal brief (optional)
                   <textarea
@@ -1081,7 +1103,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   <button
                     type="button"
                     className="dm-button dm-button-primary"
-                    disabled={generating || !canUseAssistant || !brief.trim()}
+                    disabled={generating || !canUseAssistant || !brief.trim() || !draft.need_key}
                     onClick={() => void handleDraftFromGoal()}
                   >
                     {generating ? (
@@ -1186,27 +1208,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                     </select>
                   </label>
 
-                  <label className="sd-field" htmlFor="sd-need">
-                    Buying need
-                    <select
-                      id="sd-need"
-                      value={draft.need_key}
-                      disabled={!needs.length}
-                      onChange={(event) => updateDraft({ need_key: event.target.value })}
-                    >
-                      {needs.length === 0 ? (
-                        <option value="">
-                          {catalogLoading ? 'Loading needs…' : 'No buying needs available'}
-                        </option>
-                      ) : (
-                        needs.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.label}
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </label>
+
                 </div>
 
                 <div className="sd-field-grid">
@@ -1317,6 +1319,9 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                     </div>
                   </div>
 
+                  {previewIsFresh && preview.qualifying === 0 && (
+                    <p role="status" className="dm-notice dm-notice-warning">No accounts qualify. Check the buying need, thresholds and exclusions before publishing.</p>
+                  )}
                   {preview.publish_blocker && (
                     <div className="dm-notice dm-notice-warning" role="status">
                       {preview.publish_blocker}

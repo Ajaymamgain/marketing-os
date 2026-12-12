@@ -24,6 +24,11 @@ export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({ onNaviga
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="dm-button" onClick={() => {
+            const panel = document.getElementById('email-pilots');
+            panel?.focus({preventScroll: true});
+            panel?.scrollIntoView({block: 'start'});
+          }}>Email pilots ↓</button>
           {onNavigateTab ? (
             <>
               <button
@@ -68,9 +73,8 @@ export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({ onNaviga
         <ApiDecisionsControl />
       </div>
 
-      <MarketoEmailPilotsPanel />
-
       <OperationsJobsPanel light onNavigateTab={onNavigateTab} />
+      <div id="email-pilots" tabIndex={-1}><MarketoEmailPilotsPanel /></div>
     </div>
   );
 };

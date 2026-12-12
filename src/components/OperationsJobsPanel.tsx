@@ -88,6 +88,7 @@ type OperationsState = {
   research_configured: boolean;
   enabled: boolean;
   configured: boolean;
+  strategy_model_configured?: boolean;
   installed: boolean;
   worker_healthy: boolean;
   state: string;
@@ -763,7 +764,7 @@ export function OperationsJobsPanel({
         status: state.configured ? 'Configured' : 'Operations model unconfigured',
         detail: state.configured
           ? 'Server-side operations model configuration is present.'
-          : 'Configured on the workspace server; keys are never entered in this screen.',
+          : 'An administrator must configure the operations model on the server.',
       },
       {
         id: 'operations-runtime',
@@ -832,14 +833,30 @@ export function OperationsJobsPanel({
 
   return (
     <div className="space-y-5" aria-label="Operations Desk workbench">
+      <section className="dm-runtime" aria-label="Agent availability">
+        <div className="dm-runtime-title">
+          <GitBranch size={20}/><h2>Operations agent</h2>
+          <span>{unavailable || !state ? 'Status unavailable' : deskStatusLabel}</span>
+        </div>
+        <div className="dm-runtime-path">
+          {readinessChecks.map(({id,label,status,ready,unknown,detail}) =>
+            <div key={id} title={detail} data-ready={ready && !unknown && !unavailable}>
+              <span>{label.replace('Operations ', '')}</span>
+              <strong>{unavailable ? 'Unknown' : status.replace('Operations model unconfigured', 'Needs setup')}</strong>
+            </div>)}
+        </div>
+        <p>{state?.strategy_model_configured && !state.configured && !unavailable
+          ? 'A separate model is configured for strategy drafts only. '
+          : ''}Agents read approved sources and prepare proposals. Publishing remains a separate step.</p>
+      </section>
       {/* Compact 12-Column Flat Ledger Strip (answers what can run and what needs attention) */}
       <section
         className="grid grid-cols-1 divide-y divide-[#e2e8f0] rounded-[10px] border border-[#e2e8f0] bg-white sm:grid-cols-12 sm:divide-x sm:divide-y-0"
         aria-label="Operations Desk status"
       >
         <div className="px-4 py-3 sm:col-span-3">
-          <p className="text-[11px] font-medium text-[#64748b]">Desk readiness</p>
-          <p className={`mt-0.5 text-sm font-semibold ${deskStatusTone}`}>{deskStatusLabel}</p>
+          <p className="text-[11px] font-medium text-[#64748b]">Trigger policy</p>
+          <p className={`mt-0.5 text-sm font-semibold ${deskStatusTone}`}>{!state ? '—' : state.policy?.enabled ? 'Automatic' : 'Manual'}</p>
           <p className="mt-0.5 text-[11px] text-[#64748b]">
             {unavailable
               ? 'Last snapshot shown'
@@ -999,33 +1016,7 @@ export function OperationsJobsPanel({
                 </div>
               </div>
 
-              <ul
-                className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
-                aria-label="Operations readiness conditions"
-              >
-                {readinessChecks.map((check) => (
-                  <li
-                    key={check.id}
-                    className="rounded-md border border-[#fde68a] bg-white px-3 py-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-[#475569]">{check.label}</span>
-                      <span
-                        className={`font-semibold ${
-                          check.ready
-                            ? 'text-[#15803d]'
-                            : check.unknown
-                              ? 'text-[#64748b]'
-                              : 'text-[#b45309]'
-                        }`}
-                      >
-                        {check.status}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] leading-snug text-[#64748b]">{check.detail}</p>
-                  </li>
-                ))}
-              </ul>
+
             </div>
           </div>
         </div>

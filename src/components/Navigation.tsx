@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ChevronsLeft, ChevronsRight, ExternalLink, X, ChevronDown, Inbox, BookOpen, Cable, BriefcaseBusiness } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, ExternalLink, X, Inbox, BookOpen, Cable, BriefcaseBusiness, ListChecks, Users, ChartNoAxesCombined, Route, Funnel, SlidersHorizontal, PanelsTopLeft, Layers, ShieldCheck, FileInput, KeyRound, Zap, Megaphone, type LucideIcon } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import {
   PRIMARY_SECTIONS,
@@ -7,6 +7,14 @@ import {
   getWorkspaceSection,
   WorkspaceSection,
 } from '../config/workspaceNav';
+
+const icons: Partial<Record<ActiveNavTab, LucideIcon>> = {
+  ACCOUNTS: PanelsTopLeft, FUNNEL: Funnel, JOURNEY: Route, COMMITTEES: Users,
+  COVERAGE: ShieldCheck, SEGMENTS: Layers, DEMAND_UNITS: ChartNoAxesCombined,
+  RULES: SlidersHorizontal, DECISION_OPS: Inbox, SIGNALS: BookOpen,
+  OPERATIONS_DESK: BriefcaseBusiness, CONVERSIONS: Megaphone, AUTOMATION: Zap,
+  TASKS: ListChecks, CONNECTORS: Cable, SIMULATOR: FileInput, TERMINAL: KeyRound,
+};
 
 interface NavigationProps {
   activeTab: ActiveNavTab;
@@ -29,6 +37,17 @@ export const Navigation: React.FC<NavigationProps> = ({
 }) => {
   const { section: activeSection } = getWorkspaceSection(activeTab);
 
+  const linksRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = linksRef.current;
+    const link = box?.querySelector<HTMLButtonElement>('[aria-current="page"]');
+    if (box && link) {
+      const offset = link.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      if (offset < 0 || offset + link.offsetHeight > box.clientHeight)
+        box.scrollTop += offset - box.clientHeight / 2;
+    }
+  }, [activeTab, isCompact]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && onHideSidebar && window.matchMedia('(max-width: 767px)').matches) {
@@ -40,42 +59,24 @@ export const Navigation: React.FC<NavigationProps> = ({
   }, [onHideSidebar]);
 
   const renderSectionLink = (section: WorkspaceSection) => {
-    const Icon = section.icon;
-    const isActive = activeSection?.id === section.id;
-    const count = section.id === 'operations' && urgentTaskCount > 0 ? urgentTaskCount : 0;
-
+    const grouped = section.tabs.length > 1 && !isCompact;
+    const links = grouped ? section.tabs : [{id: section.defaultTab, label: section.label}];
     return (
       <React.Fragment key={section.id}>
-      <button
-        aria-label={section.label}
-        type="button"
-        onClick={() => onSelectTab(section.defaultTab)}
-        title={isCompact ? section.label : undefined}
-        className={`dm-nav-link ${isActive ? 'is-active' : ''} ${
-          isCompact ? 'md:justify-center md:px-0' : ''
-        }`}
-        aria-current={isActive && (isCompact || section.tabs.length === 1) ? 'page' : undefined}
-      >
-        <Icon size={17} strokeWidth={1.8} className="shrink-0" />
-        <span className={`truncate ${isCompact ? 'md:hidden' : ''}`}>{section.label}</span>
-        {count > 0 && !isCompact && (
-          <span className="dm-nav-count">
-            {count}
-          </span>
-        )}
-        {isActive && !isCompact && section.tabs.length > 1 && <ChevronDown className="ml-auto" size={15} />}
-      </button>
-      {isActive && !isCompact && section.tabs.length > 1 && (
-        <div className="dm-nav-children">
-          {section.tabs.map(tab => (
-            <button type="button" key={tab.id} aria-current={tab.id === activeTab ? 'page' : undefined}
-              onClick={() => onSelectTab(tab.id)}>
-              {tab.label}
-              {tab.id === 'COVERAGE' && !!coverageHoldCount && <span className="dm-nav-count">{coverageHoldCount}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+        {grouped && <p className="dm-nav-heading">{section.label}</p>}
+        {links.map(({id,label}) => {
+          const Icon = grouped ? icons[id] || section.icon : section.icon;
+          const current = grouped ? activeTab === id : activeSection?.id === section.id;
+          const count = id === 'COVERAGE' ? coverageHoldCount : id === 'TASKS' ? urgentTaskCount : 0;
+          return <button key={id} type="button" onClick={() => onSelectTab(id)}
+            title={isCompact ? label : undefined} aria-label={label}
+            aria-current={current ? 'page' : undefined}
+            className={`dm-nav-link ${current ? 'is-active' : ''} ${isCompact ? 'md:justify-center md:px-0' : ''}`}>
+            <Icon size={17} strokeWidth={1.8} />
+            <span className={isCompact ? 'md:hidden' : ''}>{label}</span>
+            {!!count && !isCompact && <span className="dm-nav-count">{count}</span>}
+          </button>;
+        })}
       </React.Fragment>
     );
   };
@@ -105,26 +106,11 @@ export const Navigation: React.FC<NavigationProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1">
+        <div ref={linksRef} className="dm-links flex-1 overflow-y-auto px-2.5 py-4 space-y-1">
           {!isCompact && <p className="dm-nav-heading">Workspace</p>}
-          {PRIMARY_SECTIONS.map(renderSectionLink)}
+          {PRIMARY_SECTIONS.filter(s => s.tabs.length === 1).map(renderSectionLink)}
+          {PRIMARY_SECTIONS.filter(s => s.tabs.length > 1).map(renderSectionLink)}
           {FOOTER_SECTIONS.map(renderSectionLink)}
-          {!isCompact && (
-            <>
-              <p className="dm-nav-heading">Quick access</p>
-              {[
-                { id: 'DECISION_OPS', label: 'Decision Inbox', icon: Inbox },
-                { id: 'SIGNALS', label: 'Playbooks', icon: BookOpen },
-                { id: 'OPERATIONS_DESK', label: 'Operations Desk', icon: BriefcaseBusiness },
-                { id: 'CONNECTORS', label: 'Connections', icon: Cable },
-              ].filter(link => !activeSection?.tabs.some(tab => tab.id === link.id)).map(({id, label, icon: Icon}) => (
-                <button key={id} type="button" className="dm-nav-link"
-                  onClick={() => onSelectTab(id as ActiveNavTab)}>
-                  <Icon size={16} />{label}
-                </button>
-              ))}
-            </>
-          )}
         </div>
 
         <div className="border-t border-[#e2e8f0] px-2.5 py-3 space-y-1">
