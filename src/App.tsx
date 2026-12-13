@@ -120,6 +120,9 @@ const ACCOUNT_CONTEXT_TABS = new Set<ActiveNavTab>([
   'INTELLIGENCE',
 ]);
 
+// Keep account search local when the active view provides its own filters.
+const HEADER_SEARCH_TABS = new Set<ActiveNavTab>(['OVERVIEW','FUNNEL','COVERAGE','TASKS']);
+
 interface WorkspaceShellProps {
   activeTab: ActiveNavTab;
   setActiveTab: (tab: ActiveNavTab) => void;
@@ -273,6 +276,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               demoMode ? 'dry_run' : runtime?.execution_policy.integration_mode
             }
             onRefresh={() => setRefreshNonce((current) => current + 1)}
+            showSearch={HEADER_SEARCH_TABS.has(activeTab)}
             searchQuery={searchFilter}
             onSearchAccount={(query) => setSearchFilter(query)}
             activeAccountCount={accounts.length}
@@ -301,7 +305,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               ref={mainRef}
               tabIndex={-1}
               id="main-content"
-              className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 xl:px-8"
+              className={`min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 xl:px-8 ${!isSidebarHidden && !isSidebarCompact ? 'has-expanded-nav' : ''}`}
             >
               {activeSection && activeSection.tabs.length > 1 && (
                 <WorkspaceSubNav
@@ -588,6 +592,15 @@ export function App() {
     () => window.matchMedia('(max-width: 767px)').matches
   );
   const [isSidebarCompact, setIsSidebarCompact] = useState(false);
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 767px)');
+    const adapt = () => {
+      setIsSidebarHidden(mobile.matches);
+      if (mobile.matches) setIsSidebarCompact(false);
+    };
+    mobile.addEventListener('change', adapt);
+    return () => mobile.removeEventListener('change', adapt);
+  }, []);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [scoreFormula, setScoreFormula] = useState('fit × 0.35 + intent × 0.40 + coverage × 0.25');
 
@@ -775,8 +788,7 @@ export function App() {
     };
   }, [refreshNonce, independentView, isLanding, demoMode, activeTab]);
 
-  const visibleAccounts = accounts.filter((a) => {
-    if (!searchFilter) return true;
+  const visibleAccounts = !searchFilter || !HEADER_SEARCH_TABS.has(activeTab) ? accounts : accounts.filter((a) => {
     const query = searchFilter.toLowerCase();
     return (
       a.accountName.toLowerCase().includes(query) ||

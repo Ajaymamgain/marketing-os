@@ -1,11 +1,12 @@
 import { DualMotionLogo } from './DualMotionLogo';
 import React, { useEffect, useRef } from 'react';
-import { PanelLeft, RefreshCw, Search, X, Command, Sparkles } from 'lucide-react';
+import { PanelLeft, RefreshCw, Search, X, Sparkles } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import { getWorkspaceSection } from '../config/workspaceNav';
 
 interface HeaderProps {
   independentView?: boolean;
+  showSearch: boolean;
   activeTab: ActiveNavTab;
   onRefresh: () => void;
   searchQuery?: string;
@@ -21,6 +22,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   independentView,
+  showSearch,
   activeTab,
   onRefresh,
   searchQuery = '',
@@ -34,12 +36,13 @@ export const Header: React.FC<HeaderProps> = ({
   integrationMode,
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const smallSearchRef = useRef<HTMLInputElement>(null);
   const { section, subTab } = getWorkspaceSection(activeTab);
   const hasMultipleSubTabs = (section?.tabs.length ?? 0) > 1;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (independentView || document.querySelector('dialog[open]')) return;
+      if (document.querySelector('dialog[open]')) return;
       const target = event.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -48,20 +51,41 @@ export const Header: React.FC<HeaderProps> = ({
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      if (event.key === '/' && !isEditable && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        searchInputRef.current?.focus();
-      } else if (event.key === 'Escape' && document.activeElement === searchInputRef.current) {
+      if (
+        event.key === '/' &&
+        !isEditable &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        const input = showSearch
+          ? searchInputRef.current?.offsetWidth
+            ? searchInputRef.current
+            : smallSearchRef.current
+          : Array.from(
+              document.querySelectorAll<HTMLInputElement>(
+                'main input[type="search"], main input[placeholder^="Search"]',
+              ),
+            ).find((field) => field.offsetWidth && !field.disabled);
+        if (input) {
+          event.preventDefault();
+          input.focus();
+        }
+      } else if (
+        event.key === 'Escape' &&
+        (document.activeElement === searchInputRef.current ||
+          document.activeElement === smallSearchRef.current)
+      ) {
         if (searchQuery) {
           onSearchAccount('');
         } else {
-          searchInputRef.current?.blur();
+          if (target instanceof HTMLInputElement) target.blur();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [independentView, onSearchAccount, searchQuery]);
+  }, [showSearch, onSearchAccount, searchQuery]);
 
   const modeLabel =
     integrationMode === 'dry_run'
@@ -85,17 +109,26 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         <div className="min-w-0 flex-1">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-2 text-sm"
+          >
             <button
               type="button"
               onClick={() => onNavigateTab?.('DECISION_OPS')}
               className="inline-flex gap-1.5 items-center shrink-0 whitespace-nowrap font-semibold tracking-tight text-[#0f172a] hover:text-[#1d4ed8]"
             >
-              <DualMotionLogo className="size-7" />Dual Motion
+              <DualMotionLogo className="size-7" />
+              Dual Motion
             </button>
             {section && (
               <>
-                <span className="hidden text-[#cbd5e1] sm:inline" aria-hidden="true">/</span>
+                <span
+                  className="hidden text-[#cbd5e1] sm:inline"
+                  aria-hidden="true"
+                >
+                  /
+                </span>
                 {hasMultipleSubTabs ? (
                   <button
                     type="button"
@@ -113,7 +146,12 @@ export const Header: React.FC<HeaderProps> = ({
             )}
             {hasMultipleSubTabs && subTab && (
               <>
-                <span className="hidden text-[#cbd5e1] sm:inline" aria-hidden="true">/</span>
+                <span
+                  className="hidden text-[#cbd5e1] sm:inline"
+                  aria-hidden="true"
+                >
+                  /
+                </span>
                 <span className="hidden truncate font-medium text-[#0f172a] sm:inline">
                   {subTab.label}
                 </span>
@@ -127,7 +165,14 @@ export const Header: React.FC<HeaderProps> = ({
               <>
                 {activeAccountCount.toLocaleString()} demand units
                 {lastUpdated ? (
-                  <> · Updated {new Date(lastUpdated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</>
+                  <>
+                    {' '}
+                    · Updated{' '}
+                    {new Date(lastUpdated).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </>
                 ) : (
                   <> · Syncing workspace</>
                 )}
@@ -136,24 +181,42 @@ export const Header: React.FC<HeaderProps> = ({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
-          <button type="button" className="cmd-launch" aria-label="Ask workspace" onClick={() => window.dispatchEvent(new Event('dm:ask'))}>
-            <Sparkles size={15}/><span>Ask</span>
+        <div className="dm-header-actions flex shrink-0 items-center gap-3">
+          <button
+            type="button"
+            className="cmd-launch ask-launch"
+            aria-label="Ask workspace"
+            onClick={() => window.dispatchEvent(new Event('dm:ask'))}
+          >
+            <Sparkles size={15} />
+            <span>Ask</span>
           </button>
-          <button type="button" className="cmd-launch" aria-label="Open commands" aria-keyshortcuts="Meta+K Control+K" onClick={() => window.dispatchEvent(new Event('dm:commands'))}>
-            <Command size={15}/><span>Commands</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+          <button
+            type="button"
+            className="cmd-launch"
+            aria-label="Open commands"
+            aria-keyshortcuts="Meta+K Control+K"
+            onClick={() => window.dispatchEvent(new Event('dm:commands'))}
+          >
+            <Search size={15} />
+            <span>Jump to…</span>
+            <kbd>
+              {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}
+            </kbd>
           </button>
           {modeLabel && (
             <span
-              className={`hidden whitespace-nowrap text-xs font-semibold sm:inline ${
-                integrationMode === 'dry_run' ? 'text-[#b45309]' : 'text-[#15803d]'
+              className={`dm-mode hidden whitespace-nowrap text-xs font-semibold sm:inline ${
+                integrationMode === 'dry_run'
+                  ? 'text-[#b45309]'
+                  : 'text-[#15803d]'
               }`}
             >
               {modeLabel}
             </span>
           )}
 
-          {!independentView && (
+          {showSearch && (
             <label className="relative hidden lg:block">
               <span className="sr-only">Search demand units</span>
               <Search
@@ -201,7 +264,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {!independentView && (
+      {showSearch && (
         <div className="border-t border-[#f1f5f9] px-4 py-2 lg:hidden">
           <label className="relative block">
             <span className="sr-only">Search demand units</span>
@@ -210,6 +273,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]"
             />
             <input
+              ref={smallSearchRef}
               type="search"
               value={searchQuery}
               placeholder="Search accounts or domains…"

@@ -5,6 +5,7 @@ import App from './App.tsx';
 import './index.css';
 import './workspace.css';
 import './focus.css';
+import './motion.css';
 import {WorkspaceErrorBoundary} from './components/WorkspaceErrorBoundary';
 
 createRoot(document.getElementById('root')!).render(

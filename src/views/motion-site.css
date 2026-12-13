@@ -1,0 +1,713 @@
+.flux-site {
+  --fl: #ff6837;
+  --wire: #ffffff24;
+  background: #0b0c0e;
+  color: #f7f6f2;
+  font:
+    500 15px/1.55 'DM Sans',
+    sans-serif;
+  letter-spacing: -0.015em;
+  overflow: clip;
+  min-height: 100svh;
+  outline: none;
+}
+.flux-site :is(button, a) {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  transition:
+    color 0.18s,
+    background 0.18s,
+    transform 0.18s;
+}
+.flux-site :focus-visible {
+  outline: 3px solid #ff8647;
+  outline-offset: 3px;
+}
+.flux-width {
+  width: min(88%, 1300px);
+  margin: auto;
+}
+.flux-bar {
+  border-bottom: 1px solid var(--wire);
+  background: #0b0c0ef2;
+  position: relative;
+  z-index: 3;
+}
+.flux-bar .flux-width,
+.flux-site footer > div,
+.flux-access,
+.flux-bar nav,
+.flux-ctas,
+.flux-connect > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(16px, 2.2vw, 36px);
+}
+.flux-bar .flux-width {
+  min-height: 80px;
+}
+.flux-site .flux-brand {
+  font:
+    750 22px Manrope,
+    sans-serif;
+  letter-spacing: -0.055em;
+  gap: 10px;
+  white-space: nowrap;
+  color: #fff;
+}
+.flux-brand svg {
+  width: 34px;
+  height: 34px;
+}
+.flux-bar nav,
+.flux-access,
+.flux-site footer {
+  font-size: 14px;
+  color: #d8d8da;
+}
+.flux-site button:hover,
+.flux-site a:hover {
+  color: var(--fl);
+}
+.flux-site .flux-btn {
+  padding: 0 21px;
+  min-height: 50px;
+  border-radius: 9px;
+  font-weight: 680;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  gap: 14px;
+  white-space: nowrap;
+}
+.flux-site .paper {
+  background: #f6f5f1;
+  color: #111216;
+  min-height: 40px;
+  font-size: 14px;
+  padding: 0 15px;
+}
+.flux-site .orange {
+  background: var(--fl);
+  color: #180b05;
+  box-shadow:
+    inset 0 1px #ffffff40,
+    0 4px 20px #f0441417;
+}
+.flux-site .ghost {
+  border: 1px solid #ffffff44;
+  background: #ffffff05;
+  gap: 10px;
+}
+.flux-site .flux-btn:hover {
+  transform: translateY(-2px);
+  background: #ff8854;
+  color: #100b07;
+}
+.flux-site .ghost:hover {
+  background: #242426;
+  color: white;
+}
+.flux-bar .flux-menu,
+.flux-drawer {
+  display: none;
+}
+.flux-hero {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 42% 68% at 76% 52%, #48180570, transparent),
+    linear-gradient(105deg, #101115, #0a0b0d 60%);
+  overflow: hidden;
+}
+.flux-hero:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(#ffdab009 1px, transparent 1px),
+    linear-gradient(90deg, #ffdab009 1px, transparent 1px);
+  background-size: 68px 68px;
+  mask-image: linear-gradient(95deg, transparent 18%, black 72%);
+}
+.flux-hero > .flux-width {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(560px, 45vw, 692px);
+}
+.flux-copy {
+  position: relative;
+  width: 52%;
+  padding: 72px 0 80px;
+  z-index: 1;
+}
+.flux-label {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font:
+    500 11.5px/1.4 ui-monospace,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: #e6dcd7;
+}
+.flux-label i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fl);
+  box-shadow:
+    0 0 0 4px #ff683718,
+    0 0 14px #ff5c2075;
+}
+.flux-site h1,
+.flux-site h2,
+.flux-site h3 {
+  font-family: Manrope, sans-serif;
+  font-weight: 620;
+  letter-spacing: -0.056em;
+  line-height: 1.05;
+}
+.flux-site h1 {
+  margin: 27px 0;
+  font-size: clamp(68px, 7.53vw, 112px);
+  line-height: 1.015;
+}
+.flux-site em {
+  font-style: normal;
+  color: var(--fl);
+}
+.flux-site p {
+  font-size: 18px;
+  line-height: 1.6;
+  max-width: 455px;
+  color: #b7b8be;
+  font-weight: 440;
+}
+.flux-copy p {
+  font-size: clamp(18px, 1.48vw, 22px);
+  max-width: 24em;
+  line-height: 1.52;
+}
+.flux-ctas {
+  margin-top: 34px;
+  gap: 12px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.flux-art {
+  position: absolute;
+  width: 58%;
+  right: -4%;
+  aspect-ratio: 740/636;
+}
+.flux-orbit,
+.flux-orbit canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.flux-axis,
+.flux-site .flux-pause {
+  position: absolute;
+  color: #c7bfb5a8;
+  font: 300 16px monospace;
+}
+.flux-axis.a {
+  left: 13%;
+  top: 14%;
+}
+.flux-axis.b {
+  right: 7%;
+  top: 14%;
+}
+.flux-axis.c {
+  bottom: 13%;
+  left: 13%;
+}
+.flux-site .flux-pause {
+  right: 6%;
+  bottom: 11%;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #fff3;
+  border-radius: 50%;
+}
+.flux-connect {
+  border-top: 1px solid var(--wire);
+  background: #111214;
+}
+.flux-connect > div {
+  padding-block: 34px;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.flux-connect button {
+  font-size: clamp(15px, 1.32vw, 20px);
+  font-weight: 640;
+  letter-spacing: -0.04em;
+  color: #e0e1e6;
+}
+.flux-connect button:first-child {
+  font-size: 14px;
+  font-weight: 480;
+  letter-spacing: -0.01em;
+  color: #b9bbc2;
+}
+.flux-connect img {
+  height: 26px;
+  width: 26px;
+  object-fit: contain;
+  filter: grayscale(1) invert(1) brightness(1.65);
+  mix-blend-mode: screen;
+}
+.flux-connect button:hover img {
+  filter: none;
+  mix-blend-mode: normal;
+  border-radius: 5px;
+}
+.flux-light {
+  background: #f6f5f0;
+  color: #191a1e;
+}
+.flux-light p {
+  color: #52545b;
+}
+.flux-light .flux-label {
+  color: #57534f;
+}
+.flux-site section.flux-width {
+  padding-block: clamp(68px, 8.5vw, 124px);
+}
+.flux-site h2 {
+  font-size: clamp(37px, 4.2vw, 64px);
+  margin: 23px 0;
+  letter-spacing: -0.057em;
+}
+.flux-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 54px;
+  border-top: 1px solid #d0d0cd;
+}
+.flux-steps article {
+  display: flex;
+  flex-direction: column;
+  padding: 26px 24px 0;
+  gap: 14px;
+  border-left: 1px solid #d0d0cd;
+}
+.flux-steps article:first-child {
+  padding-left: 0;
+  border: none;
+}
+.flux-steps article > div {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  color: #a93710;
+  font: 12px monospace;
+}
+.flux-site h3 {
+  font-size: 22px;
+  line-height: 1.24;
+  letter-spacing: -0.035em;
+}
+.flux-steps p {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+.flux-steps button {
+  margin-top: auto;
+  align-self: start;
+  font-size: 14px;
+  font-weight: 650;
+}
+.flux-site #score-lab,
+.flux-site #connections {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr;
+  align-items: center;
+  gap: 8%;
+  border-top: 1px solid #d0d0cd;
+}
+.flux-accounts {
+  margin: 28px 0 20px;
+  max-width: 440px;
+}
+.flux-accounts button {
+  width: 100%;
+  padding: 13px 0;
+  border-bottom: 1px solid #dddcd6;
+  justify-content: space-between;
+  font-size: 17px;
+}
+.flux-light button:hover,
+.flux-light a:hover,
+.flux-accounts button[aria-pressed='true'] {
+  color: #b13308;
+}
+.flux-light a {
+  font-weight: 650;
+}
+.flux-lab {
+  background: white;
+  border: 1px solid #ddddd9;
+  border-radius: 19px;
+  padding: clamp(20px, 3vw, 44px);
+  box-shadow:
+    0 24px 48px #1c1c1910,
+    0 3px 4px #1c1c1906;
+}
+.flux-lab header,
+.flux-weights,
+.flux-lab button[role='switch'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.flux-lab header {
+  line-height: 1.3;
+  border-bottom: 1px solid #dddcd6;
+  padding-bottom: 18px;
+  margin-bottom: 15px;
+}
+.flux-lab header b {
+  font-size: 21px;
+  letter-spacing: -0.045em;
+}
+.flux-lab header span {
+  display: block;
+  margin-top: 4px;
+  color: #666;
+}
+.flux-number {
+  font-size: 45px;
+  letter-spacing: -0.06em;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.flux-lab small {
+  font-size: 13px;
+  color: #626267;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.flux-lab label {
+  display: grid;
+  grid-template-columns: 1fr 36% 30px;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.flux-lab input {
+  accent-color: #c74414;
+  min-width: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.flux-lab label b {
+  text-align: right;
+}
+.flux-weights {
+  font-size: 13px;
+  color: #64646a;
+  margin: 8px 0 16px;
+}
+.flux-weights button {
+  color: #af350f;
+}
+.flux-lab button[role='switch'] {
+  width: 100%;
+  padding: 16px 0;
+  border-top: 1px solid #dddcd6;
+}
+.flux-lab button i {
+  background: #8b8b90;
+  border-radius: 20px;
+  width: 40px;
+  padding: 3px;
+}
+.flux-lab button i:before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  background: white;
+  display: block;
+  border-radius: 50%;
+}
+.flux-lab button[aria-checked='true'] i {
+  background: #147353;
+}
+.flux-lab button[aria-checked='true'] i:before {
+  transform: translateX(17px);
+}
+.flux-lab [role='status'] {
+  display: flex;
+  gap: 9px;
+  background: #f6f5f0;
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.flux-lab [role='status'] svg {
+  flex: none;
+  color: #b93e12;
+}
+.flux-site #connections {
+  border: 0;
+}
+.flux-site #connections .flux-btn {
+  margin-top: 28px;
+}
+.flux-code {
+  background: #16171a;
+  border: 1px solid var(--wire);
+  border-radius: 14px;
+  min-width: 0;
+  padding: 18px 24px;
+}
+.flux-code > div {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--wire);
+}
+.flux-code button {
+  color: #b9b9bf;
+  font-size: 14px;
+  padding: 7px 0 12px;
+}
+.flux-code button[aria-pressed='true'] {
+  border-bottom: 2px solid var(--fl);
+  color: white;
+}
+.flux-code button:last-child {
+  margin-left: auto;
+}
+.flux-code pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #ffb38f;
+  font: 13px/1.7 monospace;
+  min-height: 220px;
+  padding: 18px 0;
+}
+.flux-code small {
+  color: #aaaab2;
+}
+.flux-site footer > div {
+  padding-block: 38px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--wire);
+}
+@media (max-width: 1040px) {
+  .flux-width {
+    width: 91%;
+  }
+  .flux-bar nav,
+  .flux-access .flux-signin {
+    display: none;
+  }
+  .flux-bar .flux-menu {
+    display: flex;
+  }
+  .flux-drawer {
+    display: grid;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    border-block: 1px solid #fff2;
+    background: #141518;
+    padding: 15px;
+  }
+  .flux-drawer button {
+    padding: 12px;
+  }
+  .flux-steps {
+    grid-template-columns: 1fr 1fr;
+    gap: 32px 0;
+  }
+  .flux-steps article:nth-child(3) {
+    border: none;
+    padding-left: 0;
+  }
+  .flux-copy {
+    width: 58%;
+  }
+  .flux-copy p {
+    max-width: 85%;
+  }
+  .flux-art {
+    right: -8%;
+  }
+  .flux-site .flux-btn {
+    font-size: 14px;
+    padding-inline: 14px;
+    gap: 9px;
+  }
+  .flux-connect button:first-child {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .flux-width {
+    width: 89%;
+  }
+  .flux-bar .flux-width {
+    min-height: 68px;
+  }
+  .flux-site .flux-brand {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .flux-brand svg {
+    width: 26px;
+  }
+  .flux-access {
+    gap: 12px;
+  }
+  .flux-access .paper {
+    font-size: 13px;
+    min-height: 36px;
+    padding-inline: 10px;
+  }
+  .flux-hero > .flux-width {
+    display: block;
+    min-height: 0;
+  }
+  .flux-copy {
+    width: 100%;
+    padding: 52px 0 0;
+  }
+  .flux-copy p {
+    max-width: 26em;
+    font-size: 17px;
+  }
+  .flux-site h1 {
+    font-size: clamp(49px, 13.3vw, 78px);
+    margin: 19px 0;
+  }
+  .flux-ctas {
+    gap: 10px;
+    margin-top: 24px;
+  }
+  .flux-art {
+    position: relative;
+    right: auto;
+    margin: 12px auto 0;
+    width: min(103%, 440px);
+  }
+  .flux-connect > div {
+    gap: 18px;
+    justify-content: center;
+    padding-block: 23px;
+  }
+  .flux-connect button {
+    font-size: 14px;
+  }
+  .flux-connect img {
+    width: 21px;
+    height: 21px;
+  }
+  .flux-site #score-lab,
+  .flux-site #connections {
+    grid-template-columns: 100%;
+    gap: 34px;
+  }
+  .flux-lab label small {
+    display: block;
+  }
+  .flux-number {
+    font-size: 33px;
+  }
+  .flux-lab header b {
+    font-size: 18px;
+  }
+  .flux-code {
+    padding: 14px;
+  }
+  .flux-code > div {
+    gap: 13px;
+  }
+  .flux-code pre {
+    font-size: 12px;
+  }
+  .flux-steps {
+    margin-top: 36px;
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .flux-steps article {
+    padding: 18px 0;
+    border: none;
+    border-bottom: 1px solid #dad9d5;
+  }
+  .flux-steps article > div {
+    margin: 0;
+  }
+  .flux-site footer > div {
+    justify-content: flex-start;
+  }
+  .flux-site footer .flux-brand {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 380px) {
+  .flux-access .paper svg {
+    display: none;
+  }
+  .flux-site .flux-btn {
+    font-size: 13px;
+    padding-inline: 11px;
+  }
+  .flux-brand svg {
+    width: 23px;
+  }
+  .flux-site .flux-brand {
+    font-size: 16px;
+  }
+  .flux-ctas {
+    gap: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flux-pause {
+    display: none !important;
+  }
+  .flux-site button {
+    transition: none;
+  }
+}
+
+.flux-connect button:last-child img {
+  filter: grayscale(1) brightness(1.45);
+}
+@media (max-width: 355px) {
+  .flux-site .flux-access .paper {
+    display: none;
+  }
+  .flux-site .flux-ctas {
+    flex-wrap: wrap;
+  }
+  .flux-site .flux-btn {
+    gap: 6px;
+  }
+  .flux-site .flux-lab {
+    padding: 14px;
+  }
+}

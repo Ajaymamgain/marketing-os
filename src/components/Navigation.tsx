@@ -34,7 +34,8 @@ export const Navigation: React.FC<NavigationProps> = ({
     const box = linksRef.current;
     const link = box?.querySelector<HTMLButtonElement>('[aria-current="page"]');
     if (box && link) {
-      const offset = link.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      const offset =
+        link.getBoundingClientRect().top - box.getBoundingClientRect().top;
       if (offset < 0 || offset + link.offsetHeight > box.clientHeight)
         box.scrollTop += offset - box.clientHeight / 2;
     }
@@ -42,7 +43,11 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && onHideSidebar && window.matchMedia('(max-width: 767px)').matches) {
+      if (
+        event.key === 'Escape' &&
+        onHideSidebar &&
+        window.matchMedia('(max-width: 767px)').matches
+      ) {
         onHideSidebar();
       }
     };
@@ -54,13 +59,42 @@ export const Navigation: React.FC<NavigationProps> = ({
     const current = activeSection?.id === section.id;
     const Icon = section.icon;
     return (
-      <button key={section.id} type="button" onClick={() => onSelectTab(section.defaultTab)}
-        title={isCompact ? section.label : undefined} aria-label={section.label}
-        aria-current={current ? 'page' : undefined}
-        className={`dm-nav-link ${current ? 'is-active' : ''} ${isCompact ? 'md:justify-center md:px-0' : ''}`}>
-        <Icon size={17} strokeWidth={1.8} />
-        <span className={isCompact ? 'md:hidden' : ''}>{section.label}</span>
-      </button>
+      <React.Fragment key={section.id}>
+        <button
+          type="button"
+          onClick={() => onSelectTab(section.defaultTab)}
+          title={isCompact ? section.label : undefined}
+          aria-label={section.label}
+          aria-current={current && isCompact ? 'page' : undefined}
+          className={`dm-nav-link ${current ? 'is-active' : ''} ${isCompact ? 'md:justify-center md:px-0' : ''}`}
+        >
+          <Icon size={17} strokeWidth={1.8} />
+          <span className={isCompact ? 'md:hidden' : ''}>{section.label}</span>
+        </button>
+        {current && !isCompact && (
+          <div className="dm-nav-children">
+            {section.tabs.map(({ id, label }) => {
+              const count =
+                id === 'TASKS'
+                  ? urgentTaskCount
+                  : id === 'COVERAGE'
+                    ? coverageHoldCount
+                    : 0;
+              return (
+                <button
+                  type="button"
+                  key={id}
+                  onClick={() => onSelectTab(id)}
+                  aria-current={activeTab === id ? 'page' : undefined}
+                >
+                  {label}
+                  {!!count && <span className="dm-nav-count">{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </React.Fragment>
     );
   };
 
@@ -78,7 +112,9 @@ export const Navigation: React.FC<NavigationProps> = ({
         }`}
       >
         <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3 md:hidden">
-          <span className="text-sm font-semibold text-[#0f172a]">Navigation</span>
+          <span className="text-sm font-semibold text-[#0f172a]">
+            Navigation
+          </span>
           <button
             type="button"
             className="dm-icon-button"
@@ -89,7 +125,10 @@ export const Navigation: React.FC<NavigationProps> = ({
           </button>
         </div>
 
-        <div ref={linksRef} className="dm-links flex-1 overflow-y-auto px-2.5 py-4 space-y-1">
+        <div
+          ref={linksRef}
+          className="dm-links flex-1 overflow-y-auto px-2.5 py-4 space-y-1"
+        >
           {!isCompact && <p className="dm-nav-heading">Workspace</p>}
           {PRIMARY_SECTIONS.map(renderSectionLink)}
           {FOOTER_SECTIONS.map(renderSectionLink)}
@@ -115,9 +154,15 @@ export const Navigation: React.FC<NavigationProps> = ({
                 isCompact ? 'justify-center px-0' : ''
               }`}
               title={isCompact ? 'Expand navigation' : 'Collapse navigation'}
-              aria-label={isCompact ? 'Expand navigation' : 'Collapse navigation'}
+              aria-label={
+                isCompact ? 'Expand navigation' : 'Collapse navigation'
+              }
             >
-              {isCompact ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}
+              {isCompact ? (
+                <ChevronsRight size={16} />
+              ) : (
+                <ChevronsLeft size={16} />
+              )}
               {!isCompact && <span>Collapse navigation</span>}
             </button>
           )}

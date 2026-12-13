@@ -5,6 +5,8 @@ import {
   ChevronDown,
   X,
   CircleCheck,
+  Clock3,
+  Layers3,
   CirclePause,
 } from 'lucide-react';
 import { TelemetrySignal, AccountDemandUnit, ActiveNavTab } from '../types';
@@ -30,7 +32,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
   onSelectAccount,
   onNavigateTab,
 }) => {
-  const { focusAccount } = useAccountContext();
+  const { focusAccount, focusedDomain, focusedUnitId } = useAccountContext();
   const [items, setItems] = useState<DecisionRecommendation[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -63,9 +65,24 @@ export const DecisionOperationsView: React.FC<Props> = ({
   }, [accounts]);
 
   const accountById = useMemo(
-    () => new Map(accounts.map((a) => [a.id, a])),
-    [accounts],
+    () =>
+      new Map(
+        accounts
+          .filter(
+            (a) =>
+              (!focusedDomain || a.domain.toLowerCase() === focusedDomain) &&
+              (!focusedUnitId || a.id === focusedUnitId),
+          )
+          .map((a) => [a.id, a]),
+      ),
+    [accounts, focusedDomain, focusedUnitId],
   );
+
+  useEffect(() => {
+    setFilter('all');
+    setQuery('');
+    setLimit(20);
+  }, [focusedDomain, focusedUnitId]);
 
   const matchingAccounts = useMemo(
     () => items.filter((item) => accountById.has(item.demand_unit_key)),
@@ -166,56 +183,49 @@ export const DecisionOperationsView: React.FC<Props> = ({
       </div>
 
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="group"
-            aria-label="Decision filters"
-            className="dm-segmented queue-filters"
-          >
+        <div
+          role="group"
+          aria-label="Decision filters"
+          className="decision-stats"
+        >
+          {(
+            [
+              ['all', 'All decisions', matchingAccounts.length, Layers3],
+              ['blocked', 'On hold', blockedCount, CirclePause],
+              ['overdue', 'Overdue', overdueCount, Clock3],
+              ['ready', 'Ready to review', readyCount, CircleCheck],
+            ] as const
+          ).map(([id, label, count, Icon]) => (
             <button
+              key={id}
               type="button"
-              aria-pressed={filter === 'all'}
+              aria-pressed={filter === id}
               onClick={() => {
-                setFilter('all');
+                setFilter(id);
                 setLimit(20);
               }}
             >
-              All ({matchingAccounts.length})
+              <span>
+                <Icon size={16} />
+                {label}
+              </span>
+              <strong>{count.toLocaleString()}</strong>
+              <i aria-hidden="true">
+                <i
+                  style={{
+                    width:
+                      (matchingAccounts.length
+                        ? (count * 100) / matchingAccounts.length
+                        : 0) + '%',
+                  }}
+                />
+              </i>
             </button>
-            <button
-              type="button"
-              aria-pressed={filter === 'blocked'}
-              onClick={() => {
-                setFilter('blocked');
-                setLimit(20);
-              }}
-            >
-              Holds ({blockedCount})
-            </button>
-            <button
-              type="button"
-              aria-pressed={filter === 'overdue'}
-              onClick={() => {
-                setFilter('overdue');
-                setLimit(20);
-              }}
-            >
-              Overdue ({overdueCount})
-            </button>
-            <button
-              type="button"
-              aria-pressed={filter === 'ready'}
-              onClick={() => {
-                setFilter('ready');
-                setLimit(20);
-              }}
-            >
-              Review ({readyCount})
-            </button>
-          </div>
-
+          ))}
+        </div>
+        <div className="pt-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <label className="relative w-full sm:w-64">
+            <label className="relative min-w-36 flex-1">
               <span className="sr-only">Search decisions</span>
               <Search
                 size={15}
@@ -224,7 +234,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
               <input
                 type="search"
                 className="dm-input dm-search-input w-full"
-                placeholder="Account, need, or blocker…"
+                placeholder="Find decisions…"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -317,6 +327,11 @@ export const DecisionOperationsView: React.FC<Props> = ({
               <details key={item.demand_unit_key} className="queue-row">
                 <summary>
                   <span className="q-name">
+                    <span className="q-monogram" aria-hidden="true">
+                      {(account?.accountName || item.account_domain)
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </span>
                     <strong>
                       {account?.accountName || item.account_domain}
                     </strong>
@@ -425,7 +440,8 @@ export const DecisionOperationsView: React.FC<Props> = ({
           className="dm-button w-full"
           onClick={() => setLimit((count) => count + 20)}
         >
-          Show 20 more decisions ({visible.length - limit} remaining)
+          Show {Math.min(20, visible.length - limit)} more decisions (
+          {visible.length - limit} remaining)
         </button>
       )}
 
