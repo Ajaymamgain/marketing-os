@@ -45,7 +45,7 @@ export const WorkspaceSubNav: React.FC<WorkspaceSubNavProps> = ({
   };
 
   return (
-    <div className="mx-auto mb-6 max-w-[1440px] border-b border-[#e2e8f0]">
+    <div className="dm-views mx-auto mb-6 max-w-[1440px] border-b border-[#e2e8f0]">
       <div
         role="tablist"
         aria-label={`${section.label} views`}

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ChevronsLeft, ChevronsRight, ExternalLink, X, Inbox, BookOpen, Cable, BriefcaseBusiness, ListChecks, Users, ChartNoAxesCombined, Route, Funnel, SlidersHorizontal, PanelsTopLeft, Layers, ShieldCheck, FileInput, KeyRound, Zap, Megaphone, type LucideIcon } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, ExternalLink, X } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import {
   PRIMARY_SECTIONS,
@@ -7,14 +7,6 @@ import {
   getWorkspaceSection,
   WorkspaceSection,
 } from '../config/workspaceNav';
-
-const icons: Partial<Record<ActiveNavTab, LucideIcon>> = {
-  ACCOUNTS: PanelsTopLeft, FUNNEL: Funnel, JOURNEY: Route, COMMITTEES: Users,
-  COVERAGE: ShieldCheck, SEGMENTS: Layers, DEMAND_UNITS: ChartNoAxesCombined,
-  RULES: SlidersHorizontal, DECISION_OPS: Inbox, SIGNALS: BookOpen,
-  OPERATIONS_DESK: BriefcaseBusiness, CONVERSIONS: Megaphone, AUTOMATION: Zap,
-  TASKS: ListChecks, CONNECTORS: Cable, SIMULATOR: FileInput, TERMINAL: KeyRound,
-};
 
 interface NavigationProps {
   activeTab: ActiveNavTab;
@@ -59,25 +51,16 @@ export const Navigation: React.FC<NavigationProps> = ({
   }, [onHideSidebar]);
 
   const renderSectionLink = (section: WorkspaceSection) => {
-    const grouped = section.tabs.length > 1 && !isCompact;
-    const links = grouped ? section.tabs : [{id: section.defaultTab, label: section.label}];
+    const current = activeSection?.id === section.id;
+    const Icon = section.icon;
     return (
-      <React.Fragment key={section.id}>
-        {grouped && <p className="dm-nav-heading">{section.label}</p>}
-        {links.map(({id,label}) => {
-          const Icon = grouped ? icons[id] || section.icon : section.icon;
-          const current = grouped ? activeTab === id : activeSection?.id === section.id;
-          const count = id === 'COVERAGE' ? coverageHoldCount : id === 'TASKS' ? urgentTaskCount : 0;
-          return <button key={id} type="button" onClick={() => onSelectTab(id)}
-            title={isCompact ? label : undefined} aria-label={label}
-            aria-current={current ? 'page' : undefined}
-            className={`dm-nav-link ${current ? 'is-active' : ''} ${isCompact ? 'md:justify-center md:px-0' : ''}`}>
-            <Icon size={17} strokeWidth={1.8} />
-            <span className={isCompact ? 'md:hidden' : ''}>{label}</span>
-            {!!count && !isCompact && <span className="dm-nav-count">{count}</span>}
-          </button>;
-        })}
-      </React.Fragment>
+      <button key={section.id} type="button" onClick={() => onSelectTab(section.defaultTab)}
+        title={isCompact ? section.label : undefined} aria-label={section.label}
+        aria-current={current ? 'page' : undefined}
+        className={`dm-nav-link ${current ? 'is-active' : ''} ${isCompact ? 'md:justify-center md:px-0' : ''}`}>
+        <Icon size={17} strokeWidth={1.8} />
+        <span className={isCompact ? 'md:hidden' : ''}>{section.label}</span>
+      </button>
     );
   };
 
@@ -108,8 +91,7 @@ export const Navigation: React.FC<NavigationProps> = ({
 
         <div ref={linksRef} className="dm-links flex-1 overflow-y-auto px-2.5 py-4 space-y-1">
           {!isCompact && <p className="dm-nav-heading">Workspace</p>}
-          {PRIMARY_SECTIONS.filter(s => s.tabs.length === 1).map(renderSectionLink)}
-          {PRIMARY_SECTIONS.filter(s => s.tabs.length > 1).map(renderSectionLink)}
+          {PRIMARY_SECTIONS.map(renderSectionLink)}
           {FOOTER_SECTIONS.map(renderSectionLink)}
         </div>
 

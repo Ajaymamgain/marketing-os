@@ -1,6 +1,6 @@
 import { DualMotionLogo } from './DualMotionLogo';
 import React, { useEffect, useRef } from 'react';
-import { PanelLeft, RefreshCw, Search, X } from 'lucide-react';
+import { PanelLeft, RefreshCw, Search, X, Command } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import { getWorkspaceSection } from '../config/workspaceNav';
 
@@ -39,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (independentView) return;
+      if (independentView || document.querySelector('dialog[open]')) return;
       const target = event.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -88,7 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
             <button
               type="button"
-              onClick={() => onNavigateTab?.('OVERVIEW')}
+              onClick={() => onNavigateTab?.('DECISION_OPS')}
               className="inline-flex gap-1.5 items-center shrink-0 whitespace-nowrap font-semibold tracking-tight text-[#0f172a] hover:text-[#1d4ed8]"
             >
               <DualMotionLogo className="size-7" />Dual Motion
@@ -137,6 +137,9 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
+          <button type="button" className="cmd-launch" aria-label="Open commands" aria-keyshortcuts="Meta+K Control+K" onClick={() => window.dispatchEvent(new Event('dm:commands'))}>
+            <Command size={15}/><span>Commands</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+          </button>
           {modeLabel && (
             <span
               className={`hidden whitespace-nowrap text-xs font-semibold sm:inline ${

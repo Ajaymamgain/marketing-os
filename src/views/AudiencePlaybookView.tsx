@@ -48,6 +48,7 @@ import {
 } from '../services/api';
 
 interface Props {
+  commandBrief?: {goal:string} | null;
   accounts: AccountDemandUnit[];
   loading?: boolean;
   onNavigateTab?: (tab: ActiveNavTab) => void;
@@ -84,6 +85,7 @@ const readPlaybookSurface = (): PlaybookSurface => {
 
 export const AudiencePlaybookView: React.FC<Props> = ({
   accounts,
+  commandBrief,
   loading = false,
   onNavigateTab,
 }) => {
@@ -138,6 +140,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [customPlaybooks, setCustomPlaybooks] = useState<CustomPlaybook[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isStrategyDraftOpen, setIsStrategyDraftOpen] = useState(false);
+  useEffect(() => {
+    if (commandBrief && (canEdit || isDemoMode())) setIsStrategyDraftOpen(true);
+  }, [commandBrief, canEdit]);
   const [demoMode, setDemoMode] = useState<boolean>(() => isDemoMode());
 
   // Custom playbook modal form state
@@ -666,6 +671,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       )}
 
       <StrategyDraftPanel
+        commandBrief={commandBrief}
         open={isStrategyDraftOpen}
         onClose={() => setIsStrategyDraftOpen(false)}
         showPublished={surface === 'library'}

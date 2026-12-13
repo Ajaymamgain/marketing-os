@@ -220,6 +220,7 @@ export interface OperationalTask {
 
 export type ActiveNavTab =
   | 'LANDING'
+  | 'LIFT'
   | 'OVERVIEW'
   | 'DEMAND_UNITS'
   | 'FUNNEL'

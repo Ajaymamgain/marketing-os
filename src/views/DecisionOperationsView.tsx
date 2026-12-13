@@ -1,7 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Search, ShieldCheck, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Search,
+  ChevronDown,
+  X,
+  CircleCheck,
+  CirclePause,
+} from 'lucide-react';
 import { TelemetrySignal, AccountDemandUnit, ActiveNavTab } from '../types';
-import { fetchDecisionRecommendations, DecisionRecommendation } from '../services/api';
+import {
+  fetchDecisionRecommendations,
+  DecisionRecommendation,
+} from '../services/api';
 import { useAccountContext } from '../context/AccountContext';
 import { buildWorkspaceHref } from '../demo/demoMode';
 
@@ -12,7 +22,7 @@ interface Props {
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
-type DecisionFilter = 'all' | 'blocked' | 'ready';
+type DecisionFilter = 'all' | 'blocked' | 'overdue' | 'ready';
 type DecisionSort = 'score' | 'coverage_asc' | 'name';
 
 export const DecisionOperationsView: React.FC<Props> = ({
@@ -39,7 +49,10 @@ export const DecisionOperationsView: React.FC<Props> = ({
         }
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Decisions unavailable.');
+        if (active)
+          setError(
+            err instanceof Error ? err.message : 'Decisions unavailable.',
+          );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -51,27 +64,39 @@ export const DecisionOperationsView: React.FC<Props> = ({
 
   const accountById = useMemo(
     () => new Map(accounts.map((a) => [a.id, a])),
-    [accounts]
+    [accounts],
   );
 
   const matchingAccounts = useMemo(
     () => items.filter((item) => accountById.has(item.demand_unit_key)),
-    [items, accountById]
+    [items, accountById],
   );
 
   const blockedCount = useMemo(
     () => matchingAccounts.filter((item) => item.blockers.length > 0).length,
-    [matchingAccounts]
+    [matchingAccounts],
   );
 
-  const readyCount = matchingAccounts.length - blockedCount;
+  const overdueCount = matchingAccounts.filter(
+    (item) => !item.blockers.length && item.overdue_tasks > 0,
+  ).length;
+  const readyCount = matchingAccounts.length - blockedCount - overdueCount;
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return matchingAccounts
       .filter((item) => {
         if (filter === 'blocked' && item.blockers.length === 0) return false;
-        if (filter === 'ready' && item.blockers.length > 0) return false;
+        if (
+          filter === 'overdue' &&
+          (item.blockers.length || !item.overdue_tasks)
+        )
+          return false;
+        if (
+          filter === 'ready' &&
+          (item.blockers.length > 0 || item.overdue_tasks > 0)
+        )
+          return false;
         if (!q) return true;
         const account = accountById.get(item.demand_unit_key);
         return [
@@ -84,11 +109,16 @@ export const DecisionOperationsView: React.FC<Props> = ({
       })
       .sort((a, b) => {
         if (sort === 'coverage_asc') {
-          return a.coverage_score - b.coverage_score || b.composite_score - a.composite_score;
+          return (
+            a.coverage_score - b.coverage_score ||
+            b.composite_score - a.composite_score
+          );
         }
         if (sort === 'name') {
-          const na = accountById.get(a.demand_unit_key)?.accountName || a.account_domain;
-          const nb = accountById.get(b.demand_unit_key)?.accountName || b.account_domain;
+          const na =
+            accountById.get(a.demand_unit_key)?.accountName || a.account_domain;
+          const nb =
+            accountById.get(b.demand_unit_key)?.accountName || b.account_domain;
           return na.localeCompare(nb);
         }
         return b.composite_score - a.composite_score;
@@ -98,11 +128,11 @@ export const DecisionOperationsView: React.FC<Props> = ({
   const hasFilters = filter !== 'all' || query.trim().length > 0;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6">
+    <div className="dm-queue mx-auto max-w-[1440px] space-y-6">
       <div className="dm-page-heading">
         <div>
-          <h1>Decision Inbox</h1>
-          <p>Review policy holds and the next operating step for each demand unit.</p>
+          <h1>Inbox</h1>
+          <p>Review recommended actions and resolve holds before delivery.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {onNavigateTab ? (
@@ -112,7 +142,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
                 className="dm-button"
                 onClick={() => onNavigateTab('OPERATIONS_DESK')}
               >
-                Operations Desk
+                Cases
               </button>
               <button
                 type="button"
@@ -125,7 +155,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
           ) : (
             <>
               <a href="#operations-desk" className="dm-button">
-                Operations Desk
+                Cases
               </a>
               <a href="#playbooks" className="dm-button dm-button-primary">
                 Open Playbooks <ArrowRight size={15} />
@@ -135,35 +165,13 @@ export const DecisionOperationsView: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <article className="dm-card dm-metric">
-          <div>Decisions queued</div>
-          <strong className="tabular-nums">{matchingAccounts.length.toLocaleString()}</strong>
-          <p>Evaluated demand units in active workspace</p>
-        </article>
-        <article className="dm-card dm-metric">
-          <div>Policy holds</div>
-          <strong className="tabular-nums text-[#b45309]">{blockedCount.toLocaleString()}</strong>
-          <p>Held for coverage, mapping, or consent requirements</p>
-        </article>
-        <article className="dm-card dm-metric">
-          <div>Ready to route</div>
-          <strong className="tabular-nums text-[#15803d]">{readyCount.toLocaleString()}</strong>
-          <p>Cleared policy checks for next operating step</p>
-        </article>
-      </div>
-
-      <div className="dm-notice">
-        <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[#64748b]" />
-        <p>
-          Decision Inbox shows recorded recommendations and held actions. Provider delivery only
-          runs in Playbooks after coverage, destination mapping, and consent checks pass.
-        </p>
-      </div>
-
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="group" aria-label="Decision filters" className="dm-segmented">
+          <div
+            role="group"
+            aria-label="Decision filters"
+            className="dm-segmented queue-filters"
+          >
             <button
               type="button"
               aria-pressed={filter === 'all'}
@@ -172,7 +180,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
                 setLimit(20);
               }}
             >
-              All decisions ({matchingAccounts.length})
+              All ({matchingAccounts.length})
             </button>
             <button
               type="button"
@@ -182,7 +190,17 @@ export const DecisionOperationsView: React.FC<Props> = ({
                 setLimit(20);
               }}
             >
-              Policy holds ({blockedCount})
+              Holds ({blockedCount})
+            </button>
+            <button
+              type="button"
+              aria-pressed={filter === 'overdue'}
+              onClick={() => {
+                setFilter('overdue');
+                setLimit(20);
+              }}
+            >
+              Overdue ({overdueCount})
             </button>
             <button
               type="button"
@@ -192,7 +210,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
                 setLimit(20);
               }}
             >
-              Ready ({readyCount})
+              Review ({readyCount})
             </button>
           </div>
 
@@ -241,7 +259,9 @@ export const DecisionOperationsView: React.FC<Props> = ({
               {visible.length.toLocaleString()}
             </strong>{' '}
             matching decisions
-            {hasFilters ? ` (${matchingAccounts.length.toLocaleString()} total)` : ''}
+            {hasFilters
+              ? ` (${matchingAccounts.length.toLocaleString()} total)`
+              : ''}
           </span>
           {hasFilters && (
             <button
@@ -266,7 +286,11 @@ export const DecisionOperationsView: React.FC<Props> = ({
       )}
 
       {loading && (
-        <div className="grid gap-4 lg:grid-cols-2" role="status" aria-label="Loading decision queue">
+        <div
+          className="grid gap-4 lg:grid-cols-2"
+          role="status"
+          aria-label="Loading decision queue"
+        >
           {[0, 1, 2, 3].map((idx) => (
             <div key={idx} className="dm-card space-y-3">
               <div className="dm-skeleton h-5 w-48" />
@@ -278,94 +302,118 @@ export const DecisionOperationsView: React.FC<Props> = ({
       )}
 
       {!loading && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="queue-list">
+          <div className="queue-labels" aria-hidden="true">
+            <span>Account &amp; need</span>
+            <span>Recommended action</span>
+            <span>Score</span>
+            <span>Status</span>
+            <span />
+          </div>
           {visible.slice(0, limit).map((item) => {
             const account = accountById.get(item.demand_unit_key);
-            const hasHold = item.blockers.length > 0;
+            const hasHold = item.blockers.length > 0 || item.overdue_tasks > 0;
             return (
-              <section className="dm-card flex flex-col" key={item.demand_unit_key}>
-                <div className="dm-section-title">
-                  <div>
-                    <h2>{account?.accountName || item.account_domain}</h2>
-                    <p className="capitalize">{item.need_key.replaceAll('_', ' ')}</p>
-                  </div>
-                  <span
-                    className={`text-xs font-semibold whitespace-nowrap ${
-                      hasHold ? 'text-[#b45309]' : 'text-[#15803d]'
-                    }`}
-                  >
-                    {hasHold ? 'Policy hold' : 'Ready to route'}
+              <details key={item.demand_unit_key} className="queue-row">
+                <summary>
+                  <span className="q-name">
+                    <strong>
+                      {account?.accountName || item.account_domain}
+                    </strong>
+                    <small>{item.need_key.replaceAll('_', ' ')}</small>
                   </span>
-                </div>
-
-                <p className="mt-4 text-sm font-medium leading-6 text-[#0f172a]">
-                  {item.recommended_action}
-                </p>
-
-                <p className="dm-caption mt-2 tabular-nums">
-                  Score {item.composite_score.toFixed(1)} · Coverage {item.coverage_score}%
-                </p>
-
-                {item.blockers.length > 0 && (
-                  <div className="mt-3 space-y-1.5 border-t border-[#f1f5f9] pt-3">
-                    {item.blockers.map((blocker) => (
-                      <p className="text-xs text-[#92400e]" key={blocker.code}>
-                        {blocker.message}
-                      </p>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-auto flex flex-wrap items-center gap-4 pt-5">
-                  {account && (
-                    <button
-                      type="button"
-                      className="dm-button"
-                      onClick={() => onSelectAccount(account)}
-                    >
-                      Inspect evidence <ArrowRight size={14} />
-                    </button>
+                  <span className="q-action">{item.recommended_action}</span>
+                  <span className="q-score">
+                    <span className="sr-only">Score </span>
+                    {item.composite_score.toFixed(1)}
+                  </span>
+                  <span className={hasHold ? 'q-hold' : 'q-ready'}>
+                    {hasHold ? (
+                      <CirclePause size={15} />
+                    ) : (
+                      <CircleCheck size={15} />
+                    )}
+                    {item.blockers.length
+                      ? 'Hold'
+                      : hasHold
+                        ? 'Overdue'
+                        : 'Review'}
+                  </span>
+                  <ChevronDown size={15} className="q-chevron" />
+                </summary>
+                <div className="q-detail">
+                  <p>{item.recommended_action}</p>
+                  <strong>
+                    Buying group coverage · {item.coverage_score}%
+                  </strong>
+                  {item.blockers.length > 0 && (
+                    <div className="mt-3 space-y-1.5 border-t border-[#f1f5f9] pt-3">
+                      {item.blockers.map((blocker) => (
+                        <p
+                          className="text-xs text-[#92400e]"
+                          key={blocker.code}
+                        >
+                          {blocker.message}
+                        </p>
+                      ))}
+                    </div>
                   )}
-                  <a
-                    className="dm-text-button"
-                    href={buildWorkspaceHref({
-                      hash: 'playbooks',
-                      params: {
-                        account: item.account_domain,
-                        unit: item.demand_unit_key,
-                        playbook_view: 'preview',
-                      },
-                    })}
-                    onClick={(event) => {
-                      focusAccount({
-                        domain: item.account_domain,
-                        unitId: item.demand_unit_key,
-                      });
-                      if (onNavigateTab) {
-                        event.preventDefault();
-                        const url = new URL(window.location.href);
-                        url.searchParams.set('playbook_view', 'preview');
-                        window.history.replaceState(window.history.state, '', url);
-                        onNavigateTab('SIGNALS');
-                      }
-                    }}
-                  >
-                    Open in Playbooks
-                  </a>
-                  <a
-                    className="dm-text-button"
-                    href="#tasks"
-                    onClick={(event) => {
-                      if (onNavigateTab) {
-                        event.preventDefault();
-                        onNavigateTab('TASKS');
-                      }
-                    }}
-                  >
-                    View activity
-                  </a>
+
+                  <div className="mt-auto flex flex-wrap items-center gap-4 pt-5">
+                    {account && (
+                      <button
+                        type="button"
+                        className="dm-button"
+                        onClick={() => onSelectAccount(account)}
+                      >
+                        Inspect evidence <ArrowRight size={14} />
+                      </button>
+                    )}
+                    <a
+                      className="dm-text-button"
+                      href={buildWorkspaceHref({
+                        hash: 'playbooks',
+                        params: {
+                          account: item.account_domain,
+                          unit: item.demand_unit_key,
+                          playbook_view: 'preview',
+                        },
+                      })}
+                      onClick={(event) => {
+                        focusAccount({
+                          domain: item.account_domain,
+                          unitId: item.demand_unit_key,
+                        });
+                        if (onNavigateTab) {
+                          event.preventDefault();
+                          const url = new URL(window.location.href);
+                          url.searchParams.set('playbook_view', 'preview');
+                          window.history.replaceState(
+                            window.history.state,
+                            '',
+                            url,
+                          );
+                          onNavigateTab('SIGNALS');
+                        }
+                      }}
+                    >
+                      Open in Playbooks
+                    </a>
+                    <a
+                      className="dm-text-button"
+                      href="#tasks"
+                      onClick={(event) => {
+                        if (onNavigateTab) {
+                          event.preventDefault();
+                          onNavigateTab('TASKS');
+                        }
+                      }}
+                    >
+                      View activity
+                    </a>
+                  </div>
                 </div>
-              </section>
+              </details>
             );
           })}
         </div>

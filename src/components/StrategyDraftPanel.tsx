@@ -77,6 +77,7 @@ export interface StrategyPreviewResult {
 }
 
 interface StrategyDraftPanelProps {
+  commandBrief?: {goal:string} | null;
   open: boolean;
   onClose: () => void;
   showPublished?: boolean;
@@ -418,6 +419,7 @@ export async function postStrategyAction<T>(body: Record<string, unknown>): Prom
 export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   open,
   onClose,
+  commandBrief,
   showPublished = false,
   onOpenMarketoSetup,
   onPublished,
@@ -430,6 +432,9 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [brief, setBrief] = useState('');
+  useEffect(() => {
+    if (commandBrief) setBrief(commandBrief.goal);
+  }, [commandBrief]);
   const [draft, setDraft] = useState<StrategyDraft>(() =>
     buildTemplateStarter(
       'EVENT_FOLLOW_UP',

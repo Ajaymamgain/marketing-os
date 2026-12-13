@@ -1,8 +1,7 @@
 import {
-  LayoutDashboard,
+  Inbox,
   Building2,
-  Radar,
-  Target,
+  ChartNoAxesCombined,
   Workflow,
   Settings,
   type LucideIcon,
@@ -15,7 +14,7 @@ export interface WorkspaceSubTab {
 }
 
 export interface WorkspaceSection {
-  id: 'overview' | 'accounts' | 'intelligence' | 'scoring' | 'operations' | 'settings';
+  id: 'inbox' | 'accounts' | 'playbooks' | 'reports' | 'settings';
   label: string;
   icon: LucideIcon;
   defaultTab: ActiveNavTab;
@@ -26,65 +25,58 @@ export interface WorkspaceSection {
 
 export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
   {
-    id: 'overview',
-    label: 'Overview',
-    icon: LayoutDashboard,
-    defaultTab: 'OVERVIEW',
-    subtitle: 'Demand pulse',
+    id: 'inbox',
+    label: 'Inbox',
+    icon: Inbox,
+    defaultTab: 'DECISION_OPS',
+    subtitle: 'Decisions and investigations',
     placement: 'primary',
-    tabs: [{ id: 'OVERVIEW', label: 'Overview' }],
+    tabs: [
+      { id: 'DECISION_OPS', label: 'Decisions' },
+      { id: 'OPERATIONS_DESK', label: 'Cases' },
+      { id: 'TASKS', label: 'Activity' },
+    ],
   },
   {
     id: 'accounts',
     label: 'Accounts',
     icon: Building2,
     defaultTab: 'ACCOUNTS',
-    subtitle: 'Accounts & pipeline',
+    subtitle: 'Accounts and signals',
     placement: 'primary',
     tabs: [
-      { id: 'ACCOUNTS', label: 'Account matrix' },
-      { id: 'FUNNEL', label: 'Demand funnel' },
-      { id: 'JOURNEY', label: 'Customer journey' },
-      { id: 'COMMITTEES', label: 'Buying committees' },
-      { id: 'COVERAGE', label: 'Coverage checks' },
+      { id: 'ACCOUNTS', label: 'Matrix' },
+      { id: 'INTELLIGENCE', label: 'Intelligence' },
+      { id: 'DEMAND_UNITS', label: 'Scores' },
       { id: 'SEGMENTS', label: 'Segments' },
+      { id: 'JOURNEY', label: 'Journey' },
+      { id: 'COMMITTEES', label: 'Buying groups' },
+      { id: 'COVERAGE', label: 'Coverage' },
     ],
   },
   {
-    id: 'intelligence',
-    label: 'Intelligence',
-    icon: Radar,
-    defaultTab: 'INTELLIGENCE',
-    subtitle: 'Research workspace',
-    placement: 'primary',
-    tabs: [{ id: 'INTELLIGENCE', label: 'Account & ad intelligence' }],
-  },
-  {
-    id: 'scoring',
-    label: 'Scoring',
-    icon: Target,
-    defaultTab: 'DEMAND_UNITS',
-    subtitle: 'Scoring & models',
-    placement: 'primary',
-    tabs: [
-      { id: 'DEMAND_UNITS', label: 'Demand scores' },
-      { id: 'RULES', label: 'Scoring studio' },
-    ],
-  },
-  {
-    id: 'operations',
-    label: 'Operations',
+    id: 'playbooks',
+    label: 'Playbooks',
     icon: Workflow,
-    defaultTab: 'DECISION_OPS',
-    subtitle: 'Marketing operations',
+    defaultTab: 'SIGNALS',
+    subtitle: 'Strategies and delivery',
     placement: 'primary',
     tabs: [
-      { id: 'DECISION_OPS', label: 'Decision Inbox' },
-      { id: 'OPERATIONS_DESK', label: 'Operations Desk' },
-      { id: 'SIGNALS', label: 'Playbooks' },
-      { id: 'CONVERSIONS', label: 'Ad Delivery' },
-      { id: 'AUTOMATION', label: 'Automation' },
-      { id: 'TASKS', label: 'Activity & tasks' },
+      { id: 'SIGNALS', label: 'Strategies' },
+      { id: 'CONVERSIONS', label: 'Ad delivery' },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Reports',
+    icon: ChartNoAxesCombined,
+    defaultTab: 'OVERVIEW',
+    subtitle: 'Pipeline and impact',
+    placement: 'primary',
+    tabs: [
+      { id: 'OVERVIEW', label: 'Overview' },
+      { id: 'FUNNEL', label: 'Demand funnel' },
+      { id: 'LIFT', label: 'Playbook lift' },
     ],
   },
   {
@@ -96,25 +88,34 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
     placement: 'footer',
     tabs: [
       { id: 'CONNECTORS', label: 'Connections' },
-      { id: 'SIMULATOR', label: 'Data imports & replay' },
+      { id: 'RULES', label: 'Scoring studio' },
+      { id: 'AUTOMATION', label: 'Automation' },
+      { id: 'SIMULATOR', label: 'Imports & replay' },
       { id: 'TERMINAL', label: 'Workspace access' },
     ],
   },
 ];
 
-export const PRIMARY_SECTIONS = WORKSPACE_SECTIONS.filter((s) => s.placement === 'primary');
-export const FOOTER_SECTIONS = WORKSPACE_SECTIONS.filter((s) => s.placement === 'footer');
+export const PRIMARY_SECTIONS = WORKSPACE_SECTIONS.filter(
+  (s) => s.placement === 'primary',
+);
+export const FOOTER_SECTIONS = WORKSPACE_SECTIONS.filter(
+  (s) => s.placement === 'footer',
+);
 
-export const INDEPENDENT_TABS: ReadonlySet<ActiveNavTab> = new Set<ActiveNavTab>([
-  'CONNECTORS',
-  'SEGMENTS',
-  'AUTOMATION',
-  'OPERATIONS_DESK',
-  'INTELLIGENCE',
-  'CONVERSIONS',
-]);
+export const INDEPENDENT_TABS: ReadonlySet<ActiveNavTab> =
+  new Set<ActiveNavTab>([
+    'LIFT',
+    'CONNECTORS',
+    'SEGMENTS',
+    'AUTOMATION',
+    'OPERATIONS_DESK',
+    'INTELLIGENCE',
+    'CONVERSIONS',
+  ]);
 
 export const TAB_TO_HASH: Record<ActiveNavTab, string> = {
+  LIFT: 'lift',
   LANDING: 'landing',
   OVERVIEW: 'overview',
   DEMAND_UNITS: 'demand-units',
@@ -139,6 +140,10 @@ export const TAB_TO_HASH: Record<ActiveNavTab, string> = {
 
 export const HASH_TO_TAB: Record<string, ActiveNavTab> = {
   '': 'LANDING',
+  inbox: 'DECISION_OPS',
+  reports: 'OVERVIEW',
+  lift: 'LIFT',
+  cases: 'OPERATIONS_DESK',
   landing: 'LANDING',
   overview: 'OVERVIEW',
   waterfall: 'OVERVIEW',

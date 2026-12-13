@@ -41,6 +41,8 @@ import {
   fetchPlaybooks,
 } from './services/api';
 
+import { CommandMenu } from './components/CommandMenu';
+const LiftReport = lazy(() => import('./components/PlaybookLiftPanel').then(m => ({default:m.PlaybookLiftPanel})));
 const DemandOverviewView = lazy(() =>
   import('./views/DemandOverviewView').then((m) => ({ default: m.DemandOverviewView }))
 );
@@ -172,6 +174,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   independentView,
   demoMode,
 }) => {
+  const [brief, setBrief] = useState<{goal:string} | null>(null);
+  useEffect(() => { if (activeTab !== 'SIGNALS') setBrief(null); }, [activeTab]);
   const mainRef = React.useRef<HTMLElement>(null);
   const {
     drawerAccount,
@@ -246,7 +250,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       {activeTab === 'LANDING' ? (
         <Suspense fallback={<div className="dm-empty" role="status">Loading product website…</div>}>
           <LandingPageView
-            onNavigateTab={(tab) => setActiveTab(tab)}
+            onNavigateTab={(tab) => setActiveTab(tab === "OVERVIEW" ? "DECISION_OPS" : tab)}
             onSelectAccount={(acc) => openAccountDrawer(acc)}
             accounts={visibleAccounts}
             theme={theme}
@@ -255,6 +259,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         </Suspense>
       ) : (
         <>
+          <CommandMenu key={String(demoMode)} demo={demoMode} navigate={tab => {
+            if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarHidden(true);
+            setActiveTab(tab);
+          }} draft={goal => setBrief({goal})}/>
           <Header
             activeTab={activeTab}
             independentView={independentView}
@@ -294,7 +302,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               id="main-content"
               className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 xl:px-8"
             >
-              {activeSection && activeSection.tabs.length > 1 && (isSidebarCompact || isSidebarHidden) && (
+              {activeSection && activeSection.tabs.length > 1 && (
                 <WorkspaceSubNav
                   section={activeSection}
                   activeTab={activeTab}
@@ -398,6 +406,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                     </div>
                   )}
 
+                  {activeTab === 'LIFT' && <LiftReport />}
                   {activeTab === 'OVERVIEW' && (
                     <DemandOverviewView
                       accounts={visibleAccounts}
@@ -477,6 +486,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
                   {activeTab === 'SIGNALS' && (
                     <AudiencePlaybookView
+                      commandBrief={brief}
                       accounts={visibleAccounts}
                       loading={isLoading}
                       onNavigateTab={(tab) => setActiveTab(tab)}

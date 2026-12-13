@@ -1774,3 +1774,23 @@ export const reviewBridges = () => connectorPost('/v1/operations/jobs', {
   workflow: 'connector-review', target: 'warehouse', request_key: crypto.randomUUID()
 });
 export const bridgeReport = (id: string) => productGet('/v1/operations/jobs/' + encodeURIComponent(id));
+
+export type CommandScope = {id:string; label:string};
+export type CommandWorkflow = 'connector-review'|'sync-investigation'|'configuration-analysis'|'company-enrichment'|'customer-onboarding';
+export async function commandContext(signal:AbortSignal) {
+  const user = await productGet('/v1/auth/me',signal);
+  if ((user.role ?? user.user?.role) !== 'owner') throw new Error('A workspace owner is required to run commands.');
+  return productGet('/v1/operations/status',signal) as Promise<{
+    api_enabled:boolean; enabled:boolean; configured:boolean; installed:boolean;
+    worker_healthy:boolean; strategy_model_configured:boolean;
+    targets: Partial<Record<CommandWorkflow,CommandScope[]>>;
+  }>;
+}
+export const runCommand = (workflow:CommandWorkflow,target:string,key:string) =>
+  connectorPost('/v1/operations/jobs',{workflow,target,request_key:key});
+
+export const intakeStatus = (signal:AbortSignal) => productGet('/v1/intake/connections', signal) as Promise<{
+  connections: {connection_id:string; name:string; source_type:string; status:string; last_tested_at?:string}[];
+  sources: {source_type:string; label:string; resources:{name:string}[]}[];
+  health?: {connection_id:string; run_status:string|null; rows_intake:number; rows_duplicate:number; rows_dead:number; started_at:string; finished_at?:string}[];
+}>;
