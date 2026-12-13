@@ -11,7 +11,7 @@ const percent = (value?: number) =>
   typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value * 100)}%` : 'Not recorded';
 
 export const JevDecisionCard: React.FC<Props> = ({ jevDecision: decision, compact }) => {
-  if (!decision?.applied || decision.provider !== 'typesafe') {
+  if (!decision?.applied || !['pi','typesafe'].includes(decision.provider)) {
     return (
       <div className="dm-notice">
         <Info size={16} className="mt-0.5 shrink-0 text-[#64748b]" />
@@ -36,7 +36,7 @@ export const JevDecisionCard: React.FC<Props> = ({ jevDecision: decision, compac
             <Sparkles size={16} className="text-[#1d4ed8]" />
             Recorded decision evaluation
           </h2>
-          <p>Recorded evidence · policy checks enforced</p>
+          <p>{decision.provider === 'pi' ? 'Local evaluation · model estimates' : 'Recorded evidence'} · policy checks enforced</p>
         </div>
         <span className="text-xs font-semibold text-[#15803d]">Recorded</span>
       </div>

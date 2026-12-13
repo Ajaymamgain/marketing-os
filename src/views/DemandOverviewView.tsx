@@ -39,7 +39,7 @@ export const DemandOverviewView: React.FC<Props> = ({
     (a) => a.committee.coverageScore > 0 && a.scoreAudit?.routingState === 'SALES_LANE'
   ).length;
   const evaluated = accounts.filter(
-    (a) => a.jevDecision?.applied && a.jevDecision.provider === 'typesafe'
+    (a) => a.jevDecision?.applied && ['pi','typesafe'].includes(a.jevDecision.provider)
   ).length;
   const pending = tasks.filter((task) => task.audit?.source === 'jev_decision' && !task.archived);
   const ranked = [...accounts].sort((a, b) => b.compositeScore - a.compositeScore).slice(0, 7);

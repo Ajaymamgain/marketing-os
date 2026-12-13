@@ -131,7 +131,7 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
         <div>
           <h1>Automation</h1>
           <p className="auto-subtitle">
-            Workflow scheduling, evaluation cadence, delivery pipeline, and workspace health.
+            {status?.decision_engine.provider === 'pi' ? 'Local decisions · scoring, delivery and worker health.' : 'Evaluation schedule, delivery and worker health.'}
           </p>
         </div>
         <div className="auto-header-actions">
