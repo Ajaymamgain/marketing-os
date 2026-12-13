@@ -48,7 +48,7 @@ import {
 } from '../services/api';
 
 interface Props {
-  commandBrief?: {goal:string} | null;
+  commandBrief?: import('../components/StrategyDraftPanel').StrategyBrief | null;
   accounts: AccountDemandUnit[];
   loading?: boolean;
   onNavigateTab?: (tab: ActiveNavTab) => void;

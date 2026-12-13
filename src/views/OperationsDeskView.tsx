@@ -4,7 +4,7 @@ import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
 import { OperationsJobsPanel } from '../components/OperationsJobsPanel';
 
 interface OperationsDeskViewProps {
-  onNavigateTab?: (tab: ActiveNavTab) => void;
+  onNavigateTab?: (tab: ActiveNavTab, source?: import('../components/StrategyDraftPanel').StrategyBrief) => void;
 }
 
 export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({

@@ -1,6 +1,6 @@
 import { DualMotionLogo } from './DualMotionLogo';
 import React, { useEffect, useRef } from 'react';
-import { PanelLeft, RefreshCw, Search, X, Command } from 'lucide-react';
+import { PanelLeft, RefreshCw, Search, X, Command, Sparkles } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import { getWorkspaceSection } from '../config/workspaceNav';
 
@@ -137,6 +137,9 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
+          <button type="button" className="cmd-launch" aria-label="Ask workspace" onClick={() => window.dispatchEvent(new Event('dm:ask'))}>
+            <Sparkles size={15}/><span>Ask</span>
+          </button>
           <button type="button" className="cmd-launch" aria-label="Open commands" aria-keyshortcuts="Meta+K Control+K" onClick={() => window.dispatchEvent(new Event('dm:commands'))}>
             <Command size={15}/><span>Commands</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
           </button>

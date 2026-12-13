@@ -1,3 +1,5 @@
+import { requestCaseFocus } from '../services/caseFocus';
+import { WorkspaceChat } from './WorkspaceChat';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -136,11 +138,11 @@ type Props = {
   draft: (goal: string) => void;
 };
 export function CommandMenu(props: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'' | 'ask' | 'commands'>('');
   useEffect(() => {
-    const show = () => {
+    const show = (event?: Event) => {
       if (!document.querySelector('dialog[open],[aria-modal="true"]'))
-        setOpen(true);
+        setOpen(event?.type === 'dm:ask' ? 'ask' : 'commands');
     };
     const key = (e: KeyboardEvent) => {
       if (
@@ -153,13 +155,17 @@ export function CommandMenu(props: Props) {
       }
     };
     window.addEventListener('dm:commands', show);
+    window.addEventListener('dm:ask', show);
     window.addEventListener('keydown', key);
     return () => {
       window.removeEventListener('dm:commands', show);
+      window.removeEventListener('dm:ask', show);
       window.removeEventListener('keydown', key);
     };
   }, []);
-  return open ? <Palette {...props} close={() => setOpen(false)} /> : null;
+  return open ? (
+    <Palette {...props} initialAsk={open === 'ask'} close={() => setOpen('')} />
+  ) : null;
 }
 
 function Palette({
@@ -167,7 +173,9 @@ function Palette({
   navigate,
   draft,
   close,
-}: Props & { close: () => void }) {
+  initialAsk,
+}: Props & { close: () => void; initialAsk: boolean }) {
+  const [chat, setChat] = useState(initialAsk);
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const [query, filter] = useState('');
@@ -186,6 +194,8 @@ function Palette({
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score);
   const go = (tab: ActiveNavTab) => {
+    if (tab === 'OPERATIONS_DESK' && job)
+      requestCaseFocus({ filter: 'all', job });
     dialog.current?.close();
     close();
     navigate(tab);
@@ -193,6 +203,7 @@ function Palette({
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
+    if (initialAsk) el.querySelector('textarea')?.focus();
     const dismiss = () => close();
     window.addEventListener('hashchange', dismiss);
     return () => {
@@ -213,12 +224,23 @@ function Palette({
         if (controller.signal.aborted) return;
         load(data);
         if (action === actions[1]) pick('warehouse');
+        if (action === actions[2]) {
+          const provider = /google/i.test(query)
+            ? 'google-ads-access'
+            : /linkedin/i.test(query)
+              ? 'linkedin-ads-access'
+              : /marketo/i.test(query)
+                ? 'marketo'
+                : '';
+          if (data.targets['connector-review']?.some((t) => t.id === provider))
+            pick(provider);
+        }
       })
       .catch((e) => {
         if (!controller.signal.aborted) fail(e.message);
       });
     return () => controller.abort();
-  }, [action, demo]);
+  }, [action, demo, chat]);
   useEffect(() => {
     if (!job) return;
     let active = true,
@@ -311,178 +333,216 @@ function Palette({
         if (e.target === dialog.current) close();
       }}
     >
-      <div className="cmd-body">
-        <div className="cmd-head">
-          {action ? (
-            <>
-              <button
-                className="cmd-back"
-                aria-label="Back to commands"
-                disabled={busy}
-                onClick={() => {
-                  select(undefined);
-                  pick('');
-                  load(undefined);
-                  fail('');
-                  setJob('');
-                  showReport('');
-                }}
-              >
-                <ArrowLeft size={17} />
-              </button>
-              <strong>{action.title}</strong>
-            </>
-          ) : (
-            <>
-              <Search size={18} />
-              <input
-                ref={search}
-                aria-label="Search commands and views"
-                placeholder="Find a view or describe a task…"
-                role="combobox"
-                aria-expanded="true"
-                aria-controls="cmd-list"
-                aria-autocomplete="list"
-                aria-activedescendant={
-                  rows.length ? 'cmd-option-' + index : undefined
-                }
-                value={query}
-                onChange={(e) => {
-                  filter(e.target.value);
-                  highlight(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || !rows.length) return;
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    choose(rows[index].a);
-                  }
-                  if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
-                    e.preventDefault();
-                    highlight(
-                      (index + (e.key === 'ArrowUp' ? -1 : 1) + rows.length) %
-                        rows.length,
-                    );
-                  }
-                }}
-              />
-            </>
-          )}
-          <button aria-label="Close commands" onClick={close}>
-            <X size={17} />
-          </button>
-        </div>
-        {!action ? (
-          <>
-            <div
-              className="cmd-list"
-              id="cmd-list"
-              role="listbox"
-              aria-label="Available commands"
-            >
-              {rows.map(({ a }, i) => (
+      {chat && (
+        <WorkspaceChat
+          initial={query}
+          demo={demo}
+          close={close}
+          commands={() => setChat(false)}
+          label={(a) =>
+            a.caseFilter === 'review'
+              ? 'View cases awaiting review'
+              : a.caseFilter === 'failed'
+                ? 'View failures'
+                : a.action ||
+                  destinations.find((d) => d.tab === a.tab)?.title ||
+                  ''
+          }
+          pick={(a, message) => {
+            const page = destinations.find((d) => d.tab === a.tab);
+            if (page?.tab === 'OPERATIONS_DESK' && a.caseFilter)
+              requestCaseFocus({ filter: a.caseFilter });
+            if (page?.tab) return go(page.tab);
+            const item = actions.find((x) => x.title === a.action);
+            if (item) {
+              filter(message);
+              highlight(0);
+              setChat(false);
+              choose(item);
+            }
+          }}
+        />
+      )}
+      {!chat && (
+        <div className="cmd-body">
+          <div className="cmd-head">
+            {action ? (
+              <>
                 <button
-                  key={a.title}
-                  role="option"
-                  aria-selected={index === i}
-                  tabIndex={-1}
-                  id={'cmd-option-' + i}
-                  onPointerMove={() => highlight(i)}
-                  onClick={() => choose(a)}
-                >
-                  <a.icon size={16} />
-                  <span>{a.title}</span>
-                  <small>{a.group}</small>
-                  {i === index ? <CornerDownLeft size={14} /> : <i />}
-                </button>
-              ))}
-              {!rows.length && (
-                <p role="status">
-                  No matching command. Try “draft nurture” or “review sync”.
-                </p>
-              )}
-            </div>
-            <footer>
-              <span>↑ ↓ Select</span>
-              <span>↵ Open</span>
-              <span>Esc Close</span>
-            </footer>
-          </>
-        ) : (
-          <div className="cmd-preview">
-            <p>{action.description}</p>
-            {!demo && !state && !error && (
-              <p role="status">Checking permissions and available targets…</p>
-            )}
-            {workflow && targets.length > 0 && (
-              <label>
-                Scope
-                <select
-                  value={target}
-                  disabled={busy || !!job || action === actions[1]}
-                  onChange={(e) => {
-                    pick(e.target.value);
+                  className="cmd-back"
+                  aria-label="Back to commands"
+                  disabled={busy}
+                  onClick={() => {
+                    select(undefined);
+                    pick('');
+                    load(undefined);
                     fail('');
-                    request.current = crypto.randomUUID();
+                    setJob('');
+                    showReport('');
                   }}
                 >
-                  <option value="">Choose a target…</option>
-                  {targets.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <ArrowLeft size={17} />
+                </button>
+                <strong>{action.title}</strong>
+              </>
+            ) : (
+              <>
+                <Search size={18} />
+                <input
+                  ref={search}
+                  aria-label="Search commands and views"
+                  placeholder="Find a view or describe a task…"
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-controls="cmd-list"
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    rows.length ? 'cmd-option-' + index : undefined
+                  }
+                  value={query}
+                  onChange={(e) => {
+                    filter(e.target.value);
+                    highlight(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || !rows.length) return;
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      choose(rows[index].a);
+                    }
+                    if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
+                      e.preventDefault();
+                      highlight(
+                        (index + (e.key === 'ArrowUp' ? -1 : 1) + rows.length) %
+                          rows.length,
+                      );
+                    }
+                  }}
+                />
+              </>
             )}
-            {blocker && <p role="status">{blocker}</p>}
-            {error && <p role="alert">{error}</p>}
-            {job && (
-              <p role="status">
-                {report ||
-                  'Case submitted. You can close this window and follow progress in Cases.'}
-              </p>
-            )}
-            {!workflow && (state || demo) && (
-              <button
-                className="cmd-primary"
-                onClick={() => {
-                  draft(query.trim());
-                  go('SIGNALS');
-                }}
-              >
-                Open draft editor <ArrowRight size={15} />
+            {!action && !demo && (
+              <button onClick={() => setChat(true)}>
+                <Sparkles size={15} />
+                Ask
               </button>
             )}
-            {workflow && !job && (
-              <button
-                className="cmd-primary"
-                disabled={busy || !!blocker || !selected}
-                onClick={start}
-              >
-                {busy ? 'Submitting…' : 'Run review'} <ArrowRight size={15} />
-              </button>
-            )}
-            {workflow && (
-              <button
-                onClick={() =>
-                  go(
-                    job
-                      ? 'OPERATIONS_DESK'
-                      : workflow === 'connector-review'
-                        ? 'CONNECTORS'
-                        : 'OPERATIONS_DESK',
-                  )
-                }
-              >
-                {job || workflow !== 'connector-review'
-                  ? 'Open cases'
-                  : 'Open connections'}
-              </button>
-            )}
+            <button aria-label="Close commands" onClick={close}>
+              <X size={17} />
+            </button>
           </div>
-        )}
-      </div>
+          {!action ? (
+            <>
+              <div
+                className="cmd-list"
+                id="cmd-list"
+                role="listbox"
+                aria-label="Available commands"
+              >
+                {rows.map(({ a }, i) => (
+                  <button
+                    key={a.title}
+                    role="option"
+                    aria-selected={index === i}
+                    tabIndex={-1}
+                    id={'cmd-option-' + i}
+                    onPointerMove={() => highlight(i)}
+                    onClick={() => choose(a)}
+                  >
+                    <a.icon size={16} />
+                    <span>{a.title}</span>
+                    <small>{a.group}</small>
+                    {i === index ? <CornerDownLeft size={14} /> : <i />}
+                  </button>
+                ))}
+                {!rows.length && (
+                  <p role="status">
+                    No matching command. Try “draft nurture” or “review sync”.
+                  </p>
+                )}
+              </div>
+              <footer>
+                <span>↑ ↓ Select</span>
+                <span>↵ Open</span>
+                <span>Esc Close</span>
+              </footer>
+            </>
+          ) : (
+            <div className="cmd-preview">
+              <p>{action.description}</p>
+              {!demo && !state && !error && (
+                <p role="status">Checking permissions and available targets…</p>
+              )}
+              {workflow && targets.length > 0 && (
+                <label>
+                  Scope
+                  <select
+                    value={target}
+                    disabled={busy || !!job || action === actions[1]}
+                    onChange={(e) => {
+                      pick(e.target.value);
+                      fail('');
+                      request.current = crypto.randomUUID();
+                    }}
+                  >
+                    <option value="">Choose a target…</option>
+                    {targets.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {blocker && <p role="status">{blocker}</p>}
+              {error && <p role="alert">{error}</p>}
+              {job && (
+                <p role="status">
+                  {report ||
+                    'Case submitted. You can close this window and follow progress in Cases.'}
+                </p>
+              )}
+              {!workflow && (state || demo) && (
+                <button
+                  className="cmd-primary"
+                  onClick={() => {
+                    draft(query.trim());
+                    go('SIGNALS');
+                  }}
+                >
+                  Open draft editor <ArrowRight size={15} />
+                </button>
+              )}
+              {workflow && !job && (
+                <button
+                  className="cmd-primary"
+                  disabled={busy || !!blocker || !selected}
+                  onClick={start}
+                >
+                  {busy ? 'Submitting…' : 'Run review'} <ArrowRight size={15} />
+                </button>
+              )}
+              {workflow && (
+                <button
+                  onClick={() =>
+                    go(
+                      job
+                        ? 'OPERATIONS_DESK'
+                        : workflow === 'connector-review'
+                          ? 'CONNECTORS'
+                          : 'OPERATIONS_DESK',
+                    )
+                  }
+                >
+                  {job || workflow !== 'connector-review'
+                    ? 'Open cases'
+                    : 'Open connections'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </dialog>
   );
 }

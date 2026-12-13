@@ -1794,3 +1794,7 @@ export const intakeStatus = (signal:AbortSignal) => productGet('/v1/intake/conne
   sources: {source_type:string; label:string; resources:{name:string}[]}[];
   health?: {connection_id:string; run_status:string|null; rows_intake:number; rows_duplicate:number; rows_dead:number; started_at:string; finished_at?:string}[];
 }>;
+
+export type WorkspaceAnswer = {caseFilter?:'review'|'failed'|'all';reply:string; lines?:string[]; action?:string; tab?:string; account?:string};
+export const askWorkspace = (message:string, previous:string, account:string) =>
+  connectorPost('/v1/operations/command', {message,previous,account,page:location.hash.slice(1,65)}) as Promise<WorkspaceAnswer>;

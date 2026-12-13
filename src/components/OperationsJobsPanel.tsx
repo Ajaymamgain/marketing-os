@@ -1,3 +1,4 @@
+import { onCaseFocus } from '../services/caseFocus';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -111,6 +112,7 @@ type StatusFilter = 'all' | 'draft' | 'active' | 'paused' | 'completed' | 'revie
 const INITIAL_VISIBLE_RUNS = 12;
 
 const WORKFLOW_NAMES: Record<string, string> = {
+  'playbook-authoring': 'Playbook strategy',
   'connector-review': 'MCP connection review',
   'sync-investigation': 'Investigate a failed delivery',
   'customer-onboarding': 'Review imported data',
@@ -263,6 +265,10 @@ function hasPendingProposal(job?: Job | null): boolean {
 }
 
 function workflowNextTab(workflow?: string): { tab: ActiveNavTab; label: string; hash: string } {
+  if (workflow === 'playbook-authoring')
+    return { tab: 'SIGNALS', label: 'Open Playbooks', hash: '#playbooks' };
+  if (workflow === 'customer-onboarding')
+    return { tab: 'SIMULATOR', label: 'Review imports', hash: '#simulator' };
   if (workflow === 'connector-review')
     return { tab: 'CONNECTORS', label: 'Review Connections', hash: '#connections' };
   if (workflow === 'configuration-analysis')
@@ -285,7 +291,7 @@ export function OperationsJobsPanel({
   decisionSettingsSlot,
 }: {
   light: boolean;
-  onNavigateTab?: (tab: ActiveNavTab) => void;
+  onNavigateTab?: (tab: ActiveNavTab, source?: import('../components/StrategyDraftPanel').StrategyBrief) => void;
   decisionSettingsSlot?: React.ReactNode;
 }) {
   const [state, setState] = useState<OperationsState | null>(null);
@@ -325,6 +331,21 @@ export function OperationsJobsPanel({
   const [vizPinnedCaseId, setVizPinnedCaseId] = useState<string | null>(null);
   const [vizFocusTick, setVizFocusTick] = useState(0);
 
+  const [requestedCase, requestCase] = useState('');
+  useEffect(()=>onCaseFocus(({filter,job})=>{
+    setNewCaseOpen(false);
+    setSettingsOpen(false);
+    setStatusFilter(filter);
+    window.requestAnimationFrame(()=>{
+      listTopRef.current?.closest('main')?.scrollTo({top:0});
+      listTopRef.current?.querySelector('.od-list-scroll')?.scrollTo({top:0});
+    });
+    setWorkflowFilter('all');
+    setRunSearch('');
+    setShowAllRuns(Boolean(job));
+    setTab('inbox');
+    requestCase(job || '');
+  }),[]);
   const [selectedTriggers, setSelectedTriggers] = useState<string[]>([]);
   const [draftDirty, setDraftDirty] = useState(false);
 
@@ -429,7 +450,7 @@ export function OperationsJobsPanel({
   useEffect(() => {
     if (!newCaseOpen && !settingsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
       if (newCaseOpen) {
         setNewCaseOpen(false);
         newCaseButtonRef.current?.focus();
@@ -442,6 +463,19 @@ export function OperationsJobsPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [newCaseOpen, settingsOpen]);
 
+  useEffect(()=>{
+    if (!requestedCase || !state) return;
+    if(state.jobs.some(j=>j.id===requestedCase)){
+      setSelectedJobId(requestedCase);
+      requestCase('');
+    } else {
+      void refresh().then(next=>{
+        if(next.jobs.some(j=>j.id===requestedCase)) setSelectedJobId(requestedCase);
+        else setError('The requested case is outside the recent queue.');
+      }).catch(()=>setError('Could not refresh cases.'));
+      requestCase('');
+    }
+  },[requestedCase,state]);
   const policySignature = JSON.stringify(state?.policy?.workflows || []);
   useEffect(() => {
     if (!draftDirty) setSelectedTriggers(JSON.parse(policySignature));
@@ -467,28 +501,22 @@ export function OperationsJobsPanel({
   }, [state?.targets]);
 
   const resolveTargetLabel = useCallback(
-    (job: Pick<Job, 'workflow' | 'target'>): string => {
+    (job: Pick<Job, 'workflow' | 'target' | 'result'>): string => {
       if (!job.target) return 'Target not recorded';
       const wfMatch = targetLabelLookup.byWorkflow.get(job.workflow)?.get(job.target);
-      if (wfMatch) return wfMatch;
+      if (wfMatch) return wfMatch.replaceAll('_', ' ');
       const anyMatch = targetLabelLookup.globalLookup.get(job.target);
-      if (anyMatch) return anyMatch;
+      if (anyMatch) return anyMatch.replaceAll('_', ' ');
+      if (job.workflow === 'playbook-authoring') {
+        const name = job.result?.report?.proposal?.match(/^Name: (.+)$/m)?.[1];
+        if(name) return name;
+      }
       return job.target.replaceAll('_', ' ');
     },
     [targetLabelLookup]
   );
 
-  const draftCount = useMemo(() => jobs.filter((j) => j.status === 'draft').length, [jobs]);
-  const reviewCount = useMemo(() => jobs.filter((j) => hasPendingProposal(j)).length, [jobs]);
-  const failedCount = useMemo(() => jobs.filter((j) => j.status === 'failed').length, [jobs]);
-  const pausedCaseCount = useMemo(
-    () => jobs.filter((j) => ['paused', 'blocked', 'awaiting_review'].includes(j.status)).length,
-    [jobs]
-  );
-  const completedCount = useMemo(
-    () => jobs.filter((j) => ['succeeded', 'completed'].includes(j.status)).length,
-    [jobs]
-  );
+  const reviewCount = jobs.filter((j) => j.status === 'awaiting_review').length;
   const attentionCount = useMemo(
     () => jobs.filter((j) => ['failed', 'blocked'].includes(j.status)).length,
     [jobs]
@@ -498,21 +526,10 @@ export function OperationsJobsPanel({
     [jobs]
   );
 
-  const filteredJobs = useMemo(() => {
+  const matchingJobs = useMemo(() => {
     const q = runSearch.trim().toLowerCase();
     return jobs.filter((job) => {
       if (workflowFilter !== 'all' && job.workflow !== workflowFilter) return false;
-      if (statusFilter === 'draft' && job.status !== 'draft') return false;
-      if (statusFilter === 'active' && !['queued', 'running'].includes(job.status)) return false;
-      if (
-        statusFilter === 'paused' &&
-        !['paused', 'blocked', 'awaiting_review'].includes(job.status)
-      )
-        return false;
-      if (statusFilter === 'completed' && !['succeeded', 'completed'].includes(job.status))
-        return false;
-      if (statusFilter === 'review' && !hasPendingProposal(job)) return false;
-      if (statusFilter === 'failed' && job.status !== 'failed') return false;
       if (!q) return true;
       const wfName = WORKFLOW_NAMES[job.workflow] || job.workflow;
       const humanTarget = resolveTargetLabel(job);
@@ -526,7 +543,28 @@ export function OperationsJobsPanel({
         (job.last_error || '').toLowerCase().includes(q)
       );
     });
-  }, [jobs, statusFilter, workflowFilter, runSearch, resolveTargetLabel]);
+  }, [jobs, workflowFilter, runSearch, resolveTargetLabel]);
+
+  const grouped = useMemo(() => {
+    const groups: Record<StatusFilter, Job[]> = {
+      all:matchingJobs, draft:[], active:[], paused:[], completed:[], review:[], failed:[]
+    };
+    for (const job of matchingJobs) {
+      switch(job.status) {
+        case 'draft': groups.draft.push(job); break;
+        case 'queued': case 'running': groups.active.push(job); break;
+        case 'paused': groups.paused.push(job); break;
+        case 'succeeded': case 'completed': groups.completed.push(job); break;
+        case 'awaiting_review': groups.review.push(job); break;
+        case 'failed': case 'blocked': groups.failed.push(job); break;
+      }
+    }
+    return groups;
+  },[matchingJobs]);
+  const filteredJobs = grouped[statusFilter];
+  useEffect(()=>{
+    inspectorRef.current?.scrollTo({top:0});
+  },[selectedJobId]);
 
   // Keep selection strictly inside filteredJobs at all times (even across background refreshes)
   const activeJobSummary = useMemo(() => {
@@ -688,6 +726,11 @@ export function OperationsJobsPanel({
   };
 
   const openNewCaseDrawer = (workflowId?: string, skillId?: string) => {
+    // Avoid opening a delivery investigation when no failed jobs exist.
+    if (!workflowId && !targets.length && state) {
+      workflowId = ['configuration-analysis', 'connector-review', 'customer-onboarding', 'sync-investigation']
+        .find(id => state.targets[id]?.length);
+    }
     if (workflowId) {
       setWorkflow(workflowId);
       setSelectedSkillId(skillId || '');
@@ -979,6 +1022,29 @@ export function OperationsJobsPanel({
           : 'od-tone-warning';
 
   const nextHandoff = workflowNextTab(inspectedJob?.workflow);
+  const handoff = async () => {
+    if (!inspectedJob || busy) return;
+    if (!onNavigateTab) return navigateSettings(nextHandoff.tab,nextHandoff.hash);
+    if (inspectedJob.workflow !== 'playbook-authoring' || !owner || inspectedJob.status !== 'awaiting_review') {
+      onNavigateTab(nextHandoff.tab);
+      return;
+    }
+    const id = inspectedJob.id;
+    setBusy(true);
+    setError('');
+    try {
+      const {resumeStrategyCase} = await import('./StrategyDraftPanel');
+      const source = await resumeStrategyCase(id);
+      if (currentId.current === id) onNavigateTab('SIGNALS',source);
+    } catch(error) {
+      if (currentId.current === id) setError(error instanceof Error ? error.message : 'Unable to load this strategy.');
+    } finally {setBusy(false)}
+  };
+  const currentId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    currentId.current = inspectedJob?.id;
+    return () => {currentId.current = undefined};
+  },[inspectedJob?.id]);
   const hasActiveFilters = statusFilter !== 'all' || workflowFilter !== 'all' || Boolean(runSearch);
 
   const inspectedTargetLabel = inspectedJob ? resolveTargetLabel(inspectedJob) : '';
@@ -1027,13 +1093,13 @@ export function OperationsJobsPanel({
     count: number;
     dot?: string;
   }> = [
-    { id: 'all', label: 'All', count: jobs.length },
-    { id: 'draft', label: 'Draft', count: draftCount, dot: 'od-dot-neutral' },
-    { id: 'active', label: 'Active', count: activeRunCount, dot: 'od-dot-active' },
-    { id: 'paused', label: 'Paused', count: pausedCaseCount, dot: 'od-dot-warning' },
-    { id: 'completed', label: 'Completed', count: completedCount, dot: 'od-dot-ready' },
-    { id: 'review', label: 'Awaiting review', count: reviewCount, dot: 'od-dot-warning' },
-    { id: 'failed', label: 'Failed', count: failedCount, dot: 'od-dot-danger' },
+    { id: 'all', label: 'All', count: grouped.all.length },
+    { id: 'draft', label: 'Draft', count: grouped.draft.length, dot: 'od-dot-neutral' },
+    { id: 'active', label: 'Active', count: grouped.active.length, dot: 'od-dot-active' },
+    { id: 'paused', label: 'Paused', count: grouped.paused.length, dot: 'od-dot-warning' },
+    { id: 'completed', label: 'Completed', count: grouped.completed.length, dot: 'od-dot-ready' },
+    { id: 'review', label: 'Awaiting review', count: grouped.review.length, dot: 'od-dot-warning' },
+    { id: 'failed', label: 'Failed', count: grouped.failed.length, dot: 'od-dot-danger' },
   ];
 
   return (
@@ -1708,6 +1774,7 @@ export function OperationsJobsPanel({
                       onChange={(e) => setWorkflowFilter(e.target.value)}
                     >
                       <option value="all">All workflows</option>
+                        {jobs.some(j=>j.workflow==='playbook-authoring') && <option value="playbook-authoring">Playbook strategy</option>}
                       {SKILLS.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.title}
@@ -1722,7 +1789,7 @@ export function OperationsJobsPanel({
                     <input
                       type="search"
                       className="od-input od-search-input"
-                      placeholder="Search target, workflow, error…"
+                      placeholder="Search cases"
                       value={runSearch}
                       onChange={(e) => setRunSearch(e.target.value)}
                     />
@@ -2037,14 +2104,14 @@ export function OperationsJobsPanel({
                                   {inspectedJob.status === 'draft' ? 'Cancel draft' : 'Cancel run'}
                                 </button>
                               )}
-                            <button
+                            {SKILLS.some(s=>s.id===inspectedJob.workflow) && <button
                               type="button"
                               className="od-btn"
                               onClick={() => handleOpenCaseVisualization(inspectedJob)}
                             >
                               <GitBranch size={14} aria-hidden="true" />
                               Workflow view
-                            </button>
+                            </button>}
                           </div>
                         </div>
 
@@ -2196,11 +2263,9 @@ export function OperationsJobsPanel({
                               <button
                                 type="button"
                                 className="od-btn od-btn-primary"
-                                onClick={() =>
-                                  navigateSettings(nextHandoff.tab, nextHandoff.hash)
-                                }
+                                onClick={handoff} disabled={busy}
                               >
-                                {nextHandoff.label} <ArrowRight size={13} aria-hidden="true" />
+                                {inspectedJob.workflow === 'playbook-authoring' && owner && inspectedJob.status === 'awaiting_review' ? 'Review strategy' : nextHandoff.label} <ArrowRight size={13} aria-hidden="true" />
                               </button>
                             </div>
                           </section>
@@ -2232,11 +2297,15 @@ export function OperationsJobsPanel({
                                     : 'Open Agent settings'}
                                 </button>
                               )}
-                              {inspectedJob.status === 'failed' && (
+                              {inspectedJob.status === 'failed' && SKILLS.some(s=>s.id===inspectedJob.workflow) &&
+                                state?.targets[inspectedJob.workflow]?.some(item=>item.id===inspectedJob.target) && (
                                 <button
                                   type="button"
                                   className="od-btn"
-                                  onClick={() => openNewCaseDrawer(inspectedJob.workflow)}
+                                  onClick={() => {
+                                    openNewCaseDrawer(inspectedJob.workflow);
+                                    setTarget(inspectedJob.target);
+                                  }}
                                 >
                                   Run again
                                 </button>
@@ -2244,11 +2313,9 @@ export function OperationsJobsPanel({
                               <button
                                 type="button"
                                 className="od-btn"
-                                onClick={() =>
-                                  navigateSettings(nextHandoff.tab, nextHandoff.hash)
-                                }
+                                onClick={handoff} disabled={busy}
                               >
-                                {nextHandoff.label} <ArrowRight size={13} aria-hidden="true" />
+                                {inspectedJob.workflow === 'playbook-authoring' && owner && inspectedJob.status === 'awaiting_review' ? 'Review strategy' : nextHandoff.label} <ArrowRight size={13} aria-hidden="true" />
                               </button>
                             </div>
                           </section>

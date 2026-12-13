@@ -76,8 +76,22 @@ export interface StrategyPreviewResult {
   publish_blocker: string | null;
 }
 
+export type StrategyBrief = {goal: string; source?: {id:string; draft:StrategyDraft}};
+
+export async function resumeStrategyCase(id: string): Promise<StrategyBrief> {
+  const [{job}, catalog] = await Promise.all([fetchStrategyJob(id), fetchStrategiesCatalog()]);
+  const draft = job.draft;
+  if (!catalog.can_manage || job.id !== id || job.status !== 'awaiting_review' ||
+      !draft?.name?.trim() || !catalog.needs.some(n=>n.id===draft.need_key) ||
+      !catalog.templates.some(t=>t.id===draft.template) ||
+      ![draft.min_fit,draft.min_intent].every(n=>typeof n==='number' && Number.isFinite(n) && n>=0 && n<=100)) {
+    throw new Error('This draft is unavailable or no longer matches the strategy catalog. Review the case before continuing.');
+  }
+  return {goal:'', source:{id, draft:draft as StrategyDraft}};
+}
+
 interface StrategyDraftPanelProps {
-  commandBrief?: {goal:string} | null;
+  commandBrief?: StrategyBrief | null;
   open: boolean;
   onClose: () => void;
   showPublished?: boolean;
@@ -436,13 +450,13 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     if (commandBrief) setBrief(commandBrief.goal);
   }, [commandBrief]);
   const [draft, setDraft] = useState<StrategyDraft>(() =>
-    buildTemplateStarter(
+    commandBrief?.source?.draft ?? buildTemplateStarter(
       'EVENT_FOLLOW_UP',
       isDemoMode() ? DEMO_SAMPLE_CATALOG.needs[0].id : '',
       isDemoMode() ? DEMO_SAMPLE_CATALOG.needs : []
     )
   );
-  const draftInitializedRef = useRef<boolean>(isDemoMode());
+  const draftInitializedRef = useRef<boolean>(isDemoMode() || !!commandBrief?.source);
 
   const [generating, setGenerating] = useState(false);
   const [generateStatus, setGenerateStatus] = useState<string | null>(null);
@@ -461,7 +475,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   const [publishError, setPublishError] = useState<string | null>(null);
   const [publishedFeedback, setPublishedFeedback] = useState<PublishedStrategyRow | null>(null);
 
-  const [lastGeneratedJobId, setLastGeneratedJobId] = useState<string | null>(null);
+  const [lastGeneratedJobId, setLastGeneratedJobId] = useState<string | null>(commandBrief?.source?.id ?? null);
   const [sampleDraftGenerated, setSampleDraftGenerated] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<StrategyReviewTarget | null>(null);
 
@@ -511,6 +525,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         if (signal?.aborted) return;
         setCatalog(next);
         setDraft((prev) => {
+          if (commandBrief?.source && draftInitializedRef.current) return prev;
           if (draftInitializedRef.current && prev.need_key && next.needs.some((n) => n.id === prev.need_key)) {
             return prev;
           }
@@ -527,7 +542,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         if (!signal?.aborted) setCatalogLoading(false);
       }
     },
-    [demo]
+    [demo,commandBrief?.source]
   );
 
   useEffect(() => {

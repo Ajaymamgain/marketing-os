@@ -175,7 +175,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   independentView,
   demoMode,
 }) => {
-  const [brief, setBrief] = useState<{goal:string} | null>(null);
+  const [brief, setBrief] = useState<import('./components/StrategyDraftPanel').StrategyBrief | null>(null);
   useEffect(() => { if (activeTab !== 'SIGNALS') setBrief(null); }, [activeTab]);
   const mainRef = React.useRef<HTMLElement>(null);
   const {
@@ -483,7 +483,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   )}
 
                   {activeTab === 'OPERATIONS_DESK' && (
-                    <OperationsDeskView onNavigateTab={(tab) => setActiveTab(tab)} />
+                    <OperationsDeskView onNavigateTab={(tab,source) => {
+                      if(tab==='SIGNALS' && source && !demoMode) setBrief(source);
+                      setActiveTab(tab);
+                    }} />
                   )}
 
                   {activeTab === 'SIGNALS' && (

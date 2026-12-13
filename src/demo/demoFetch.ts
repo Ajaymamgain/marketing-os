@@ -1,3 +1,4 @@
+import { sampleCases, sampleCaseDetail } from './caseFixtures';
 import { isDemoMode } from './demoMode';
 import {
   DEMO_MANAGED_PLAYBOOKS,
@@ -462,6 +463,10 @@ function handleDemoRequest(url: URL, method: string): Response {
   if (path === '/v1/operations/skills') {
     return jsonResponse({ skills: [], can_edit: false });
   }
+  if (path.startsWith('/v1/operations/jobs/')) {
+    const detail = sampleCaseDetail(path.split('/').pop() || '');
+    return detail ? jsonResponse(detail) : jsonResponse({error:'Sample case unavailable'},404);
+  }
   if (path === '/v1/operations/status') {
     return jsonResponse({
       policy: { enabled: false, workflows: [], revision: 0 },
@@ -469,7 +474,7 @@ function handleDemoRequest(url: URL, method: string): Response {
       targets: {},
       automatic_workflows: [],
       workflows: [],
-      jobs: [],
+      jobs: sampleCases,
       enabled: false,
       configured: false,
       installed: false,
