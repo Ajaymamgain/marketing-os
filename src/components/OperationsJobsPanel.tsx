@@ -1,15 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   FileCheck2,
   GitBranch,
   KeyRound,
   ListChecks,
+  Plus,
   RefreshCw,
   Search,
+  Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Users,
@@ -31,6 +35,7 @@ import {
   type JobDetailPayload,
   type StepActor,
 } from './OperationsWorkflowVisualization';
+import './operations-desk.css';
 
 type Fact = {
   field: string;
@@ -102,6 +107,8 @@ type OperationsState = {
 
 type DeskTab = 'inbox' | 'board' | 'triggers' | 'instructions';
 type StatusFilter = 'all' | 'draft' | 'active' | 'paused' | 'completed' | 'review' | 'failed';
+
+const INITIAL_VISIBLE_RUNS = 12;
 
 const WORKFLOW_NAMES: Record<string, string> = {
   'connector-review': 'MCP connection review',
@@ -231,8 +238,18 @@ function statusTextTone(status?: string | null): string {
   if (normalized === 'paused' || normalized === 'blocked' || normalized === 'awaiting_review')
     return 'text-[#b45309]';
   if (normalized === 'succeeded' || normalized === 'completed') return 'text-[#15803d]';
-  if (normalized === 'running' || normalized === 'queued') return 'text-[#1d4ed8]';
+  if (normalized === 'running' || normalized === 'queued') return 'text-[#4338ca]';
   return 'text-[#475569]';
+}
+
+function statusDotClass(status?: string | null): string {
+  const normalized = (status || '').toLowerCase();
+  if (normalized === 'failed') return 'od-dot-danger';
+  if (normalized === 'paused' || normalized === 'blocked' || normalized === 'awaiting_review')
+    return 'od-dot-warning';
+  if (normalized === 'succeeded' || normalized === 'completed') return 'od-dot-ready';
+  if (normalized === 'running' || normalized === 'queued') return 'od-dot-active';
+  return 'od-dot-neutral';
 }
 
 function hasPendingProposal(job?: Job | null): boolean {
@@ -245,19 +262,31 @@ function hasPendingProposal(job?: Job | null): boolean {
   );
 }
 
-function workflowNextTab(workflow?: string): { tab: ActiveNavTab; label: string } {
-  if (workflow === 'connector-review') return { tab: 'CONNECTORS', label: 'Review Connections' };
-  if (workflow === 'configuration-analysis') return { tab: 'RULES', label: 'Open Scoring Studio' };
-  if (workflow === 'sync-investigation') return { tab: 'SIGNALS', label: 'Open Playbooks' };
-  return { tab: 'DECISION_OPS', label: 'Open Decision Inbox' };
+function workflowNextTab(workflow?: string): { tab: ActiveNavTab; label: string; hash: string } {
+  if (workflow === 'connector-review')
+    return { tab: 'CONNECTORS', label: 'Review Connections', hash: '#connections' };
+  if (workflow === 'configuration-analysis')
+    return { tab: 'RULES', label: 'Open Scoring Studio', hash: '#scoring' };
+  if (workflow === 'sync-investigation')
+    return { tab: 'SIGNALS', label: 'Open Playbooks', hash: '#playbooks' };
+  return { tab: 'DECISION_OPS', label: 'Open Decision Inbox', hash: '#decisions' };
+}
+
+function formatOutcomeLabel(outcome?: string | null): string {
+  if (!outcome) return '';
+  const cleaned = outcome.replaceAll('_', ' ').trim();
+  if (!cleaned) return '';
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 export function OperationsJobsPanel({
   light,
   onNavigateTab,
+  decisionSettingsSlot,
 }: {
   light: boolean;
   onNavigateTab?: (tab: ActiveNavTab) => void;
+  decisionSettingsSlot?: React.ReactNode;
 }) {
   const [state, setState] = useState<OperationsState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -270,6 +299,9 @@ export function OperationsJobsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  const [newCaseOpen, setNewCaseOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [skills, setSkills] = useState<WorkspaceSkill[]>([]);
   const [skillsCanEdit, setSkillsCanEdit] = useState(false);
@@ -296,7 +328,10 @@ export function OperationsJobsPanel({
   const [selectedTriggers, setSelectedTriggers] = useState<string[]>([]);
   const [draftDirty, setDraftDirty] = useState(false);
 
+  const listTopRef = useRef<HTMLDivElement | null>(null);
   const inspectorRef = useRef<HTMLDivElement | null>(null);
+  const newCaseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const newCaseRef = useRef<HTMLElement | null>(null);
   const workflowSelectRef = useRef<HTMLSelectElement | null>(null);
   const targetSelectRef = useRef<HTMLSelectElement | null>(null);
@@ -390,6 +425,23 @@ export function OperationsJobsPanel({
     };
   }, []);
 
+  // Close on-demand drawers with Escape for clean keyboard support
+  useEffect(() => {
+    if (!newCaseOpen && !settingsOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (newCaseOpen) {
+        setNewCaseOpen(false);
+        newCaseButtonRef.current?.focus();
+      } else if (settingsOpen) {
+        setSettingsOpen(false);
+        settingsButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [newCaseOpen, settingsOpen]);
+
   const policySignature = JSON.stringify(state?.policy?.workflows || []);
   useEffect(() => {
     if (!draftDirty) setSelectedTriggers(JSON.parse(policySignature));
@@ -397,81 +449,34 @@ export function OperationsJobsPanel({
 
   const jobs = state?.jobs || [];
 
-  // Default to latest job if none selected yet
-  useEffect(() => {
-    if (!jobs.length) {
-      setSelectedJobId('');
-      setDetail(null);
-      return;
+  // Resolve human-readable target labels from workspace targets catalog when available
+  const targetLabelLookup = useMemo(() => {
+    const byWorkflow = new Map<string, Map<string, string>>();
+    const globalLookup = new Map<string, string>();
+    const rawTargets = state?.targets || {};
+    for (const [wfId, list] of Object.entries(rawTargets)) {
+      const wfMap = new Map<string, string>();
+      for (const item of list || []) {
+        const cleanLabel = item.label.replaceAll('_', ' ').trim();
+        wfMap.set(item.id, cleanLabel);
+        if (!globalLookup.has(item.id)) globalLookup.set(item.id, cleanLabel);
+      }
+      byWorkflow.set(wfId, wfMap);
     }
-    if (!selectedJobId || !jobs.some((j) => j.id === selectedJobId)) {
-      setSelectedJobId(jobs[0].id);
-    }
-  }, [jobs, selectedJobId]);
+    return { byWorkflow, globalLookup };
+  }, [state?.targets]);
 
-  // Fetch detailed checks & evidence whenever selectedJobId or its updated_at changes
-  const activeJobSummary = useMemo(
-    () => jobs.find((j) => j.id === selectedJobId) || null,
-    [jobs, selectedJobId]
+  const resolveTargetLabel = useCallback(
+    (job: Pick<Job, 'workflow' | 'target'>): string => {
+      if (!job.target) return 'Target not recorded';
+      const wfMatch = targetLabelLookup.byWorkflow.get(job.workflow)?.get(job.target);
+      if (wfMatch) return wfMatch;
+      const anyMatch = targetLabelLookup.globalLookup.get(job.target);
+      if (anyMatch) return anyMatch;
+      return job.target.replaceAll('_', ' ');
+    },
+    [targetLabelLookup]
   );
-
-  useEffect(() => {
-    if (!activeJobSummary) {
-      setDetail(null);
-      setDetailError('');
-      return;
-    }
-    let active = true;
-    setDetailLoading(true);
-    setDetailError('');
-    read<{ job: Job; steps: Step[] }>(`/v1/operations/jobs/${encodeURIComponent(activeJobSummary.id)}`)
-      .then((res) => {
-        if (active) setDetail(res);
-      })
-      .catch((cause) => {
-        if (active) {
-          setDetail(null);
-          setDetailError(
-            cause instanceof Error ? cause.message : 'Run evidence could not be loaded.'
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setDetailLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [activeJobSummary?.id, activeJobSummary?.updated_at, activeJobSummary?.status]);
-
-  const targets = state?.targets?.[workflow] || [];
-  const filteredTargets = useMemo(
-    () =>
-      targets.filter((item) =>
-        item.label.toLowerCase().includes(targetSearch.trim().toLowerCase())
-      ),
-    [targets, targetSearch]
-  );
-  const confirmedTarget = targets.some((item) => item.id === target)
-    ? target
-    : targets[0]?.id || '';
-  const visibleTarget = filteredTargets.some((item) => item.id === confirmedTarget)
-    ? confirmedTarget
-    : filteredTargets[0]?.id || '';
-
-  const ready = state?.state === 'running';
-  const paused = state?.state === 'paused';
-  const needsResearch = ['company-enrichment', 'people-enrichment'].includes(workflow);
-  const activeSkill = SKILLS.find((item) => item.id === workflow) || SKILLS[0];
-
-  const matchingPublishedSkills = useMemo(
-    () => skills.filter((item) => item.status === 'published' && item.workflow === workflow),
-    [skills, workflow]
-  );
-  const validSelectedSkillId = matchingPublishedSkills.some((item) => item.id === selectedSkillId)
-    ? selectedSkillId
-    : '';
-  const canEditSkills = skillsLoaded ? skillsCanEdit : owner;
 
   const draftCount = useMemo(() => jobs.filter((j) => j.status === 'draft').length, [jobs]);
   const reviewCount = useMemo(() => jobs.filter((j) => hasPendingProposal(j)).length, [jobs]);
@@ -510,16 +515,120 @@ export function OperationsJobsPanel({
       if (statusFilter === 'failed' && job.status !== 'failed') return false;
       if (!q) return true;
       const wfName = WORKFLOW_NAMES[job.workflow] || job.workflow;
+      const humanTarget = resolveTargetLabel(job);
+      const statusLabel = formatStatusLabel(job.status);
       return (
         wfName.toLowerCase().includes(q) ||
+        humanTarget.toLowerCase().includes(q) ||
         job.target.toLowerCase().includes(q) ||
+        statusLabel.toLowerCase().includes(q) ||
         job.status.toLowerCase().includes(q) ||
         (job.last_error || '').toLowerCase().includes(q)
       );
     });
-  }, [jobs, statusFilter, workflowFilter, runSearch]);
+  }, [jobs, statusFilter, workflowFilter, runSearch, resolveTargetLabel]);
 
-  const displayedJobs = showAllRuns ? filteredJobs : filteredJobs.slice(0, 10);
+  // Keep selection strictly inside filteredJobs at all times (even across background refreshes)
+  const activeJobSummary = useMemo(() => {
+    if (!filteredJobs.length) return null;
+    return filteredJobs.find((j) => j.id === selectedJobId) || filteredJobs[0];
+  }, [filteredJobs, selectedJobId]);
+
+  useEffect(() => {
+    const nextId = activeJobSummary?.id || '';
+    if (nextId !== selectedJobId) {
+      setSelectedJobId(nextId);
+    }
+    if (!nextId) {
+      setDetail(null);
+      setDetailError('');
+    }
+  }, [activeJobSummary?.id, selectedJobId]);
+
+  const displayedJobs = useMemo(() => {
+    if (showAllRuns) return filteredJobs;
+    const sliced = filteredJobs.slice(0, INITIAL_VISIBLE_RUNS);
+    if (activeJobSummary && !sliced.some((j) => j.id === activeJobSummary.id)) {
+      return filteredJobs;
+    }
+    return sliced;
+  }, [filteredJobs, showAllRuns, activeJobSummary]);
+
+  // Fetch detailed checks & evidence whenever the active filtered job or its updated_at/status changes
+  useEffect(() => {
+    if (!activeJobSummary) {
+      setDetail(null);
+      setDetailError('');
+      setDetailLoading(false);
+      return;
+    }
+    let active = true;
+    setDetailLoading(true);
+    setDetailError('');
+    read<{ job: Job; steps: Step[] }>(
+      `/v1/operations/jobs/${encodeURIComponent(activeJobSummary.id)}`
+    )
+      .then((res) => {
+        if (active) setDetail(res);
+      })
+      .catch((cause) => {
+        if (active) {
+          setDetail(null);
+          setDetailError(
+            cause instanceof Error ? cause.message : 'Run evidence could not be loaded.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeJobSummary?.id, activeJobSummary?.updated_at, activeJobSummary?.status]);
+
+  // Only consume fetched detail when it matches the currently active filtered job (prevents stale detail)
+  const matchedDetail =
+    detail && activeJobSummary && detail.job.id === activeJobSummary.id ? detail : null;
+  const inspectedJob = matchedDetail?.job || activeJobSummary;
+  const inspectedReport = inspectedJob?.result?.report;
+  const inspectedSteps = matchedDetail?.steps || [];
+  const inspectedHasProposal = hasPendingProposal(inspectedJob);
+  const inspectedUsage = inspectedJob?.result?.usage;
+  const inspectedReceipt = inspectedJob?.result?.provider_receipt;
+  const inspectedSubagents = useMemo(
+    () => extractRecordedSubagents(inspectedJob),
+    [inspectedJob]
+  );
+
+  const targets = state?.targets?.[workflow] || [];
+  const filteredTargets = useMemo(
+    () =>
+      targets.filter((item) =>
+        item.label.toLowerCase().includes(targetSearch.trim().toLowerCase())
+      ),
+    [targets, targetSearch]
+  );
+  const confirmedTarget = targets.some((item) => item.id === target)
+    ? target
+    : targets[0]?.id || '';
+  const visibleTarget = filteredTargets.some((item) => item.id === confirmedTarget)
+    ? confirmedTarget
+    : filteredTargets[0]?.id || '';
+
+  const ready = state?.state === 'running';
+  const paused = state?.state === 'paused';
+  const needsResearch = ['company-enrichment', 'people-enrichment'].includes(workflow);
+  const activeSkill = SKILLS.find((item) => item.id === workflow) || SKILLS[0];
+
+  const matchingPublishedSkills = useMemo(
+    () => skills.filter((item) => item.status === 'published' && item.workflow === workflow),
+    [skills, workflow]
+  );
+  const validSelectedSkillId = matchingPublishedSkills.some((item) => item.id === selectedSkillId)
+    ? selectedSkillId
+    : '';
+  const canEditSkills = skillsLoaded ? skillsCanEdit : owner;
 
   async function act<T>(fn: () => Promise<T>, successNote?: string): Promise<T | undefined> {
     setBusy(true);
@@ -578,19 +687,27 @@ export function OperationsJobsPanel({
     return res.skill;
   };
 
-  const handleSelectWorkflowForNewCase = (workflowId: string, skillId?: string) => {
-    setWorkflow(workflowId);
-    setSelectedSkillId(skillId || '');
-    setTarget('');
-    setTargetSearch('');
-    newCaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const openNewCaseDrawer = (workflowId?: string, skillId?: string) => {
+    if (workflowId) {
+      setWorkflow(workflowId);
+      setSelectedSkillId(skillId || '');
+      setTarget('');
+      setTargetSearch('');
+    }
+    setSettingsOpen(false);
+    setNewCaseOpen(true);
     window.setTimeout(() => {
-      if (targetSelectRef.current && !targetSelectRef.current.disabled) {
+      newCaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (workflowId && targetSelectRef.current && !targetSelectRef.current.disabled) {
         targetSelectRef.current.focus();
       } else {
         workflowSelectRef.current?.focus();
       }
-    }, 80);
+    }, 60);
+  };
+
+  const handleSelectWorkflowForNewCase = (workflowId: string, skillId?: string) => {
+    openNewCaseDrawer(workflowId, skillId);
   };
 
   const handleInspectJobInInbox = (jobId: string) => {
@@ -622,15 +739,18 @@ export function OperationsJobsPanel({
     };
     if (validSelectedSkillId) payload.skill_id = validSelectedSkillId;
 
+    const targetLabel =
+      targets.find((t) => t.id === visibleTarget)?.label.replaceAll('_', ' ') || visibleTarget;
     const created = (await act(
       () => mutate('/v1/operations/jobs', payload),
-      `Started case: ${WORKFLOW_NAMES[workflow] || workflow} for ${visibleTarget}.`
+      `Started case: ${WORKFLOW_NAMES[workflow] || workflow} for ${targetLabel}.`
     )) as { job?: { id?: string }; id?: string } | undefined;
     const createdId = created?.job?.id || created?.id;
     if (createdId) setSelectedJobId(createdId);
     if (created) {
       if (statusFilter !== 'all' && statusFilter !== 'active') setStatusFilter('all');
       if (workflowFilter !== 'all' && workflowFilter !== workflow) setWorkflowFilter('all');
+      setNewCaseOpen(false);
       setTab('inbox');
     }
   };
@@ -645,15 +765,18 @@ export function OperationsJobsPanel({
     };
     if (validSelectedSkillId) payload.skill_id = validSelectedSkillId;
 
+    const targetLabel =
+      targets.find((t) => t.id === visibleTarget)?.label.replaceAll('_', ' ') || visibleTarget;
     const created = (await act(
       () => mutate('/v1/operations/jobs', payload),
-      `Saved draft case: ${WORKFLOW_NAMES[workflow] || workflow} for ${visibleTarget} (no model calls).`
+      `Saved draft case: ${WORKFLOW_NAMES[workflow] || workflow} for ${targetLabel} (no model calls).`
     )) as { job?: { id?: string }; id?: string } | undefined;
     const createdId = created?.job?.id || created?.id;
     if (createdId) setSelectedJobId(createdId);
     if (created) {
       if (statusFilter !== 'all' && statusFilter !== 'draft') setStatusFilter('all');
       if (workflowFilter !== 'all' && workflowFilter !== workflow) setWorkflowFilter('all');
+      setNewCaseOpen(false);
       setTab('inbox');
     }
   };
@@ -667,7 +790,7 @@ export function OperationsJobsPanel({
           action: 'start',
           case_id: job.id,
         }),
-      `Started case: ${WORKFLOW_NAMES[job.workflow] || job.workflow} for ${job.target}.`
+      `Started case: ${WORKFLOW_NAMES[job.workflow] || job.workflow} for ${resolveTargetLabel(job)}.`
     )) as { job?: { id?: string }; id?: string } | undefined;
     if (started) {
       const nextId = started?.job?.id || started?.id || job.id;
@@ -681,7 +804,29 @@ export function OperationsJobsPanel({
     if (window.innerWidth < 1024) {
       window.setTimeout(() => {
         inspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
+      }, 50);
+    }
+  };
+
+  const handleListKeyDown = (event: React.KeyboardEvent, currentIndex: number) => {
+    if (!displayedJobs.length) return;
+    let nextIndex = -1;
+    if (event.key === 'ArrowDown') {
+      nextIndex = Math.min(displayedJobs.length - 1, currentIndex + 1);
+    } else if (event.key === 'ArrowUp') {
+      nextIndex = Math.max(0, currentIndex - 1);
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = displayedJobs.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const nextJob = displayedJobs[nextIndex];
+    if (nextJob) {
+      setSelectedJobId(nextJob.id);
+      document.getElementById(`ops-case-row-${nextJob.id}`)?.focus();
     }
   };
 
@@ -692,15 +837,18 @@ export function OperationsJobsPanel({
     setTab('board');
   };
 
-  const focusDecisionSettings = () => {
-    const el = document.getElementById('decision-service-settings');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.querySelector<HTMLElement>('button[role="switch"]')?.focus();
-      return;
+  const openAgentSettings = (focusDecision = false) => {
+    setNewCaseOpen(false);
+    setSettingsOpen(true);
+    if (focusDecision) {
+      window.setTimeout(() => {
+        const el = document.getElementById('decision-service-settings');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          el.querySelector<HTMLElement>('button[role="switch"]')?.focus();
+        }
+      }, 60);
     }
-    if (onNavigateTab) onNavigateTab('AUTOMATION');
-    else window.location.hash = '#automation';
   };
 
   const navigateSettings = (targetTab: ActiveNavTab, hash: string) => {
@@ -712,9 +860,9 @@ export function OperationsJobsPanel({
   };
 
   const tabs: Array<{ id: DeskTab; label: string; count?: number }> = [
-    { id: 'inbox', label: 'Case Inbox', count: jobs.length },
-    { id: 'board', label: 'Agent Board', count: SKILLS.length },
-    { id: 'triggers', label: 'Automatic triggers' },
+    { id: 'inbox', label: 'Inbox', count: jobs.length },
+    { id: 'board', label: 'Agent board', count: SKILLS.length },
+    { id: 'triggers', label: 'Triggers' },
     { id: 'instructions', label: 'Instructions' },
   ];
 
@@ -761,7 +909,7 @@ export function OperationsJobsPanel({
         label: 'Operations model',
         ready: Boolean(state.configured),
         unknown: false,
-        status: state.configured ? 'Configured' : 'Operations model unconfigured',
+        status: state.configured ? 'Configured' : 'Needs setup',
         detail: state.configured
           ? 'Server-side operations model configuration is present.'
           : 'An administrator must configure the operations model on the server.',
@@ -771,7 +919,7 @@ export function OperationsJobsPanel({
         label: 'Operations runtime',
         ready: Boolean(state.installed),
         unknown: false,
-        status: state.installed ? 'Available' : 'Runtime unavailable',
+        status: state.installed ? 'Available' : 'Unavailable',
         detail: state.installed
           ? 'Predefined workflow runtime is installed.'
           : 'The operations execution runtime is not available on this host.',
@@ -791,461 +939,686 @@ export function OperationsJobsPanel({
     ];
   }, [state, decisionServiceOn]);
 
-  const inspectedJob = detail?.job || activeJobSummary;
-  const inspectedReport = inspectedJob?.result?.report;
-  const inspectedSteps = detail?.steps || [];
-  const inspectedHasProposal = hasPendingProposal(inspectedJob);
-  const inspectedUsage = inspectedJob?.result?.usage;
-  const inspectedReceipt = inspectedJob?.result?.provider_receipt;
-  const inspectedSubagents = useMemo(
-    () => extractRecordedSubagents(inspectedJob),
-    [inspectedJob]
-  );
-
   const hasTechnicalDetails = Boolean(
     inspectedJob &&
       (inspectedJob.id ||
         inspectedJob.workflow ||
+        inspectedJob.target ||
         inspectedUsage?.model_calls != null ||
         inspectedUsage?.total_tokens != null ||
         (inspectedReport?.evidence_sequences && inspectedReport.evidence_sequences.length > 0))
   );
 
-  const deskStatusLabel = loading && !state
-    ? 'Checking status…'
-    : unavailable && !state
-      ? 'Unavailable'
-      : ready
-        ? 'Ready'
-        : paused
-          ? 'Runs paused'
-          : 'Setup required';
+  const deskStatusLabel =
+    loading && !state
+      ? 'Checking…'
+      : unavailable && !state
+        ? 'Unavailable'
+        : ready
+          ? 'Ready'
+          : paused
+            ? 'Runs paused'
+            : 'Setup required';
 
-  const deskStatusTone = loading && !state
-    ? 'text-[#64748b]'
-    : unavailable && !state
-      ? 'text-[#b91c1c]'
-      : ready
-        ? 'text-[#15803d]'
-        : 'text-[#b45309]';
+  const deskStatusDot =
+    loading && !state
+      ? 'od-dot-neutral'
+      : unavailable && !state
+        ? 'od-dot-danger'
+        : ready
+          ? 'od-dot-ready'
+          : 'od-dot-warning';
+
+  const deskStatusTone =
+    loading && !state
+      ? 'od-tone-muted'
+      : unavailable && !state
+        ? 'od-tone-danger'
+        : ready
+          ? 'od-tone-ready'
+          : 'od-tone-warning';
 
   const nextHandoff = workflowNextTab(inspectedJob?.workflow);
+  const hasActiveFilters = statusFilter !== 'all' || workflowFilter !== 'all' || Boolean(runSearch);
+
+  const inspectedTargetLabel = inspectedJob ? resolveTargetLabel(inspectedJob) : '';
+
+  const draftBlockReasons = useMemo(() => {
+    if (!inspectedJob || inspectedJob.status !== 'draft') return [];
+    const draftNeedsResearch = ['company-enrichment', 'people-enrichment'].includes(
+      inspectedJob.workflow
+    );
+    const reasons: string[] = [];
+    if (!owner) {
+      reasons.push('Workspace owner permission is required to start a case.');
+    }
+    if (!state) {
+      reasons.push('Operations Desk readiness status is unavailable.');
+    } else {
+      if (paused || decisionServiceOn === false) {
+        reasons.push(
+          'Runs paused — decision service is off (manual runs also require the decision service enabled).'
+        );
+      }
+      if (!state.configured) {
+        reasons.push('Operations model is unconfigured.');
+      }
+      if (!state.installed) {
+        reasons.push('Operations runtime is unavailable.');
+      }
+      if (!state.enabled) {
+        reasons.push('Operations worker is off.');
+      } else if (!state.worker_healthy) {
+        reasons.push('Operations worker is offline.');
+      }
+      if (draftNeedsResearch && !state.research_configured) {
+        reasons.push('Public research connection is not configured in Connections.');
+      }
+      if (!ready && reasons.length === 0) {
+        reasons.push('Run readiness checks have not passed yet.');
+      }
+    }
+    return reasons;
+  }, [inspectedJob, owner, state, paused, decisionServiceOn, ready]);
+
+  const statusFilterItems: Array<{
+    id: StatusFilter;
+    label: string;
+    count: number;
+    dot?: string;
+  }> = [
+    { id: 'all', label: 'All', count: jobs.length },
+    { id: 'draft', label: 'Draft', count: draftCount, dot: 'od-dot-neutral' },
+    { id: 'active', label: 'Active', count: activeRunCount, dot: 'od-dot-active' },
+    { id: 'paused', label: 'Paused', count: pausedCaseCount, dot: 'od-dot-warning' },
+    { id: 'completed', label: 'Completed', count: completedCount, dot: 'od-dot-ready' },
+    { id: 'review', label: 'Awaiting review', count: reviewCount, dot: 'od-dot-warning' },
+    { id: 'failed', label: 'Failed', count: failedCount, dot: 'od-dot-danger' },
+  ];
 
   return (
-    <div className="space-y-5" aria-label="Operations Desk workbench">
-      <section className="dm-runtime" aria-label="Agent availability">
-        <div className="dm-runtime-title">
-          <GitBranch size={20}/><h2>Operations agent</h2>
-          <span>{unavailable || !state ? 'Status unavailable' : deskStatusLabel}</span>
-        </div>
-        <div className="dm-runtime-path">
-          {readinessChecks.map(({id,label,status,ready,unknown,detail}) =>
-            <div key={id} title={detail} data-ready={ready && !unknown && !unavailable}>
-              <span>{label.replace('Operations ', '')}</span>
-              <strong>{unavailable ? 'Unknown' : status.replace('Operations model unconfigured', 'Needs setup')}</strong>
-            </div>)}
-        </div>
-        <p>{state?.strategy_model_configured && !state.configured && !unavailable
-          ? 'A separate model supports strategy drafts and warehouse reviews. '
-          : ''}Agents read approved sources and prepare proposals. Publishing remains a separate step.</p>
-      </section>
-      {/* Compact 12-Column Flat Ledger Strip (answers what can run and what needs attention) */}
-      <section
-        className="grid grid-cols-1 divide-y divide-[#e2e8f0] rounded-[10px] border border-[#e2e8f0] bg-white sm:grid-cols-12 sm:divide-x sm:divide-y-0"
-        aria-label="Operations Desk status"
-      >
-        <div className="px-4 py-3 sm:col-span-3">
-          <p className="text-[11px] font-medium text-[#64748b]">Trigger policy</p>
-          <p className={`mt-0.5 text-sm font-semibold ${deskStatusTone}`}>{!state ? '—' : state.policy?.enabled ? 'Automatic' : 'Manual'}</p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">
-            {unavailable
-              ? 'Last snapshot shown'
-              : paused
-                ? 'Decision service off'
-                : state?.policy?.enabled
-                  ? `${(state.policy.workflows || []).length} automatic triggers on`
-                  : 'Manual runs only'}
-          </p>
-        </div>
-
-        <div className="px-4 py-3 tabular-nums sm:col-span-3">
-          <p className="text-[11px] font-medium text-[#64748b]">Awaiting review</p>
-          <p
-            className={`mt-0.5 text-sm font-semibold ${
-              reviewCount > 0 ? 'text-[#b45309]' : 'text-[#0f172a]'
-            }`}
-          >
-            {state ? `${reviewCount.toLocaleString()} proposal${reviewCount === 1 ? '' : 's'}` : '—'}
-          </p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">Changes never auto-apply</p>
-        </div>
-
-        <div className="px-4 py-3 tabular-nums sm:col-span-3">
-          <p className="text-[11px] font-medium text-[#64748b]">Failed or held</p>
-          <p
-            className={`mt-0.5 text-sm font-semibold ${
-              attentionCount > 0 ? 'text-[#b91c1c]' : 'text-[#0f172a]'
-            }`}
-          >
-            {state
-              ? `${attentionCount.toLocaleString()} case${attentionCount === 1 ? '' : 's'}`
-              : '—'}
-          </p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">Requires operator inspection</p>
-        </div>
-
-        <div className="px-4 py-3 tabular-nums sm:col-span-3">
-          <p className="text-[11px] font-medium text-[#64748b]">Recent cases</p>
-          <p className="mt-0.5 text-sm font-semibold text-[#0f172a]">
-            {state ? `${jobs.length.toLocaleString()} recorded` : '—'}
-          </p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">
-            {activeRunCount > 0 ? `${activeRunCount} currently active` : 'Bounded Case Inbox history'}
-          </p>
-        </div>
-      </section>
-
-      {/* Contextual Status Notices (Unavailable / Paused / Setup / Error / Notice) */}
-      {unavailable && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-            <p>
-              <strong>Operations Desk service is unavailable.</strong>{' '}
-              {state
-                ? 'Showing the last loaded snapshot. Automatic retries continue in the background.'
-                : 'Check your workspace session or try refreshing.'}
-            </p>
+    <div className="od-desk" aria-label="Operations Desk workbench">
+      <div className="od-shell">
+        {/* Compact Linear-style Operations Desk Header */}
+        <header className="od-header">
+          <div className="od-header-left">
+            <h1 className="od-title">Operations desk</h1>
+            <span className="od-header-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className="od-readiness-trigger"
+              onClick={() => {
+                setNewCaseOpen(false);
+                setSettingsOpen((v) => !v);
+              }}
+              aria-expanded={settingsOpen}
+              aria-controls="ops-desk-agent-settings"
+              title="Inspect readiness checks, automatic decisions, and workspace links"
+            >
+              <span className={`od-dot ${deskStatusDot}`} aria-hidden="true" />
+              <span className={deskStatusTone}>{deskStatusLabel}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            className="dm-button"
-            onClick={() => void reloadAll()}
-            disabled={loading}
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Retry
-          </button>
-        </div>
-      )}
 
-      {error && !unavailable && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b]"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setError('')}
-            aria-label="Dismiss error"
-            className="text-[#991b1b] hover:text-[#7f1d1d]"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
+          <div className="od-header-actions">
+            <button
+              ref={settingsButtonRef}
+              type="button"
+              className={`od-btn ${settingsOpen ? 'od-btn-active' : ''}`}
+              aria-expanded={settingsOpen}
+              aria-controls="ops-desk-agent-settings"
+              onClick={() => {
+                setNewCaseOpen(false);
+                setSettingsOpen((v) => !v);
+              }}
+            >
+              <Settings2 size={14} aria-hidden="true" />
+              <span>Agent settings</span>
+              {state && !ready && !unavailable && (
+                <span className="od-attention-dot" aria-label="Setup attention needed" />
+              )}
+            </button>
 
-      {notice && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-[10px] border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3 text-sm text-[#166534]"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 size={15} className="shrink-0" />
-            {notice}
-          </span>
-          <button
-            type="button"
-            onClick={() => setNotice('')}
-            aria-label="Dismiss notice"
-            className="text-[#166534] hover:text-[#14532d]"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              className="od-btn od-btn-ghost"
+              onClick={() => void reloadAll()}
+              disabled={loading || busy}
+              title="Refresh Operations Desk"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
 
-      {state && !ready && (
-        <div
-          role="status"
-          className="rounded-[10px] border border-[#fde68a] bg-[#fffbeb] px-4 py-4 text-sm text-[#92400e]"
-        >
-          <div className="flex items-start gap-2.5">
-            <KeyRound size={16} className="mt-0.5 shrink-0 text-[#b45309]" />
-            <div className="min-w-0 flex-1 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="font-semibold text-[#78350f]">
-                    {paused
-                      ? 'Runs paused — decision service is off.'
-                      : 'Setup required before starting new cases.'}
-                  </p>
-                  <p className="text-xs leading-relaxed text-[#92400e]">
-                    {paused
-                      ? 'Manual runs also require the decision service enabled. Recorded cases, evidence, reports, and workflow instructions remain readable.'
-                      : 'Manual runs also require the decision service enabled alongside a configured operations model, available runtime, and online worker. No credentials or API keys are entered in this screen.'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {decisionServiceOn === false && (
-                    <button
-                      type="button"
-                      className="dm-button dm-button-primary"
-                      onClick={focusDecisionSettings}
-                    >
-                      Go to decision service settings
-                    </button>
-                  )}
+            <button
+              ref={newCaseButtonRef}
+              type="button"
+              className="od-btn od-btn-primary"
+              aria-expanded={newCaseOpen}
+              aria-controls="ops-desk-new-case"
+              onClick={() => {
+                if (newCaseOpen) {
+                  setNewCaseOpen(false);
+                } else {
+                  openNewCaseDrawer();
+                }
+              }}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>New case</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Contextual Alert / Status Banners */}
+        {unavailable && (
+          <div role="alert" className="od-banner od-banner-danger">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={15} className="shrink-0" aria-hidden="true" />
+              <span>
+                <strong>Operations Desk service is unavailable.</strong>{' '}
+                {state
+                  ? 'Showing the last loaded snapshot. Automatic retries continue.'
+                  : 'Check your workspace session or try refreshing.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="od-btn"
+              onClick={() => void reloadAll()}
+              disabled={loading}
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Retry
+            </button>
+          </div>
+        )}
+
+        {error && !unavailable && (
+          <div role="alert" className="od-banner od-banner-danger">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setError('')}
+              aria-label="Dismiss error"
+              className="od-close-btn"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        {notice && (
+          <div role="status" className="od-banner od-banner-success">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
+              {notice}
+            </span>
+            <button
+              type="button"
+              onClick={() => setNotice('')}
+              aria-label="Dismiss notice"
+              className="od-close-btn"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        {/* On-Demand New Case Runner Drawer */}
+        {newCaseOpen && (
+          <section
+            ref={newCaseRef}
+            id="ops-desk-new-case"
+            className="od-drawer"
+            aria-labelledby="ops-desk-runner-title"
+          >
+            <div className="od-drawer-header">
+              <div>
+                <h2 id="ops-desk-runner-title" className="od-drawer-title">
+                  New case
+                </h2>
+                <p className="od-drawer-subtitle">
+                  Start a read-only predefined workflow or save a draft with no model calls.{' '}
+                  {activeSkill.text}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <ol
+                  className="hidden items-center gap-1.5 text-[12px] text-[#64748b] lg:flex"
+                  aria-label="Workflow template sequence"
+                >
+                  {activeSkill.steps.map((stepLabel, idx) => (
+                    <li key={stepLabel} className="inline-flex items-center gap-1">
+                      <span className="font-semibold tabular-nums text-[#0f172a]">{idx + 1}.</span>
+                      <span>{stepLabel}</span>
+                      {idx < activeSkill.steps.length - 1 && (
+                        <ArrowRight size={11} className="text-[#94a3b8]" aria-hidden="true" />
+                      )}
+                    </li>
+                  ))}
+                </ol>
+                <button
+                  type="button"
+                  className="od-close-btn"
+                  aria-label="Close new case runner"
+                  onClick={() => {
+                    setNewCaseOpen(false);
+                    newCaseButtonRef.current?.focus();
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleRunWorkflow} className="mt-3.5 space-y-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+                <label className="block md:col-span-3">
+                  <span className="block text-[12.5px] font-medium text-[#334155]">Workflow</span>
+                  <select
+                    ref={workflowSelectRef}
+                    className="od-input mt-1 w-full"
+                    value={workflow}
+                    disabled={busy || !state}
+                    onChange={(e) => {
+                      setWorkflow(e.target.value);
+                      setSelectedSkillId('');
+                      setTarget('');
+                      setTargetSearch('');
+                    }}
+                  >
+                    {SKILLS.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block md:col-span-3">
+                  <span className="block text-[12.5px] font-medium text-[#334155]">
+                    Workspace skill <span className="font-normal text-[#64748b]">(optional)</span>
+                  </span>
+                  <select
+                    className="od-input mt-1 w-full"
+                    value={validSelectedSkillId}
+                    disabled={busy || skillsUnavailable || !matchingPublishedSkills.length}
+                    aria-label="Published workspace skill for selected workflow"
+                    onChange={(e) => setSelectedSkillId(e.target.value)}
+                  >
+                    {skillsUnavailable ? (
+                      <option value="">Skills API unavailable</option>
+                    ) : (
+                      <>
+                        <option value="">
+                          {matchingPublishedSkills.length
+                            ? 'None (built-in workflow)'
+                            : 'No published skills for workflow'}
+                        </option>
+                        {matchingPublishedSkills.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name} (rev {item.revision})
+                          </option>
+                        ))}
+                      </>
+                    )}
+                  </select>
+                </label>
+
+                <label className="block md:col-span-3">
+                  <span className="block text-[12.5px] font-medium text-[#334155]">
+                    Workspace target
+                  </span>
+                  <select
+                    ref={targetSelectRef}
+                    className="od-input mt-1 w-full"
+                    value={visibleTarget}
+                    onChange={(e) => setTarget(e.target.value)}
+                    disabled={busy || !state || !filteredTargets.length}
+                  >
+                    {filteredTargets.length ? (
+                      filteredTargets.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.label.replaceAll('_', ' ')}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">
+                        {!state
+                          ? 'Loading targets…'
+                          : targetSearch
+                            ? 'No matching targets'
+                            : workflow === 'sync-investigation'
+                              ? 'No failed delivery jobs'
+                              : 'No eligible targets available'}
+                      </option>
+                    )}
+                  </select>
+                </label>
+
+                <div className="flex flex-wrap items-center gap-2 md:col-span-3 md:justify-end">
                   <button
                     type="button"
-                    className="dm-button"
-                    onClick={() => navigateSettings('AUTOMATION', '#automation')}
+                    className={!ready ? 'od-btn od-btn-primary flex-1 sm:flex-initial' : 'od-btn flex-1 sm:flex-initial'}
+                    disabled={!owner || busy || !visibleTarget}
+                    onClick={() => void handleSaveDraft()}
                   >
-                    Open Automation settings
+                    Save draft
                   </button>
                   <button
-                    type="button"
-                    className="dm-button"
-                    onClick={() => navigateSettings('CONNECTORS', '#connections')}
+                    type="submit"
+                    className={ready ? 'od-btn od-btn-primary flex-1 sm:flex-initial' : 'od-btn flex-1 sm:flex-initial'}
+                    disabled={
+                      !ready ||
+                      !owner ||
+                      busy ||
+                      !visibleTarget ||
+                      (needsResearch && !state?.research_configured)
+                    }
                   >
-                    Open Connections settings
+                    {busy ? (
+                      <RefreshCw size={14} className="animate-spin" />
+                    ) : (
+                      <ArrowRight size={14} />
+                    )}
+                    Start case
                   </button>
                 </div>
               </div>
 
+              {targets.length > 8 && (
+                <div className="grid grid-cols-1 md:grid-cols-12">
+                  <label className="block md:col-span-3 md:col-start-7">
+                    <span className="sr-only">Filter workspace targets</span>
+                    <input
+                      type="search"
+                      className="od-input w-full"
+                      value={targetSearch}
+                      onChange={(e) => setTargetSearch(e.target.value)}
+                      placeholder="Filter workspace targets…"
+                    />
+                  </label>
+                </div>
+              )}
 
-            </div>
-          </div>
-        </div>
-      )}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#64748b]">
+                <div className="space-y-0.5">
+                  {paused && (
+                    <p className="text-[#b45309]">
+                      Runs paused — manual runs require the decision service enabled.{' '}
+                      <button
+                        type="button"
+                        className="font-semibold text-[#4338ca] hover:underline"
+                        onClick={() => openAgentSettings(true)}
+                      >
+                        Open Agent settings
+                      </button>
+                      . Owners can still Save draft with no model calls.
+                    </p>
+                  )}
+                  {state && !ready && !paused && (
+                    <p className="text-[#475569]">
+                      Setup is pending. Owners can Save draft with no model calls, or inspect status
+                      in{' '}
+                      <button
+                        type="button"
+                        className="font-semibold text-[#4338ca] hover:underline"
+                        onClick={() => openAgentSettings(false)}
+                      >
+                        Agent settings
+                      </button>
+                      .
+                    </p>
+                  )}
+                  {!owner && state && (
+                    <p className="text-[#475569]">
+                      Workspace owner permission is required to save drafts, start cases, cancel
+                      active runs, or edit triggers.
+                    </p>
+                  )}
+                  {state && !targets.length && (
+                    <p>
+                      {workflow === 'sync-investigation'
+                        ? 'There are no failed delivery jobs to investigate right now. Choose another workflow to continue.'
+                        : 'This workflow needs eligible workspace records before it can run.'}
+                    </p>
+                  )}
+                  {workflow === 'people-enrichment' && (
+                    <p>
+                      Only demand units with positive coverage are eligible. Public names and job
+                      titles remain candidates for human review.
+                    </p>
+                  )}
+                  {ready && needsResearch && !state?.research_configured && (
+                    <p className="text-[#b45309]">
+                      Connect the public research service in Connections before running this
+                      workflow.
+                    </p>
+                  )}
+                </div>
 
-      {/* Top Primary Action Ledger Bar: New case (Predefined Workflow + Target) */}
-      <section
-        ref={newCaseRef}
-        id="ops-desk-new-case"
-        className="dm-card"
-        aria-labelledby="ops-desk-runner-title"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e2e8f0] pb-4">
-          <div>
-            <h2 id="ops-desk-runner-title" className="text-base font-semibold text-[#0f172a]">
-              New case
-            </h2>
-            <p className="mt-0.5 text-xs text-[#64748b]">
-              A workspace owner can select a predefined workflow below to start a read-only case,
-              with no new arbitrary agents or tools. {activeSkill.text}
-            </p>
-          </div>
-          <ol
-            className="hidden flex-wrap items-center gap-1.5 text-[11px] text-[#64748b] md:flex"
-            aria-label="Workflow template sequence"
+                <button
+                  type="button"
+                  className="shrink-0 whitespace-nowrap font-medium text-[#4338ca] hover:underline"
+                  onClick={() => {
+                    setNewCaseOpen(false);
+                    setTab('instructions');
+                  }}
+                >
+                  Edit instructions for {activeSkill.title.toLowerCase()}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {/* On-Demand Agent Settings Drawer (Readiness, Automatic Decisions, Summary, Links) */}
+        {settingsOpen && (
+          <section
+            id="ops-desk-agent-settings"
+            className="od-drawer space-y-4"
+            aria-labelledby="ops-desk-settings-title"
           >
-            <li className="font-medium text-[#475569]">Template:</li>
-            {activeSkill.steps.map((stepLabel, idx) => (
-              <li key={stepLabel} className="inline-flex items-center gap-1">
-                <span className="font-semibold tabular-nums text-[#0f172a]">{idx + 1}.</span>
-                <span>{stepLabel}</span>
-                {idx < activeSkill.steps.length - 1 && (
-                  <ArrowRight size={11} className="text-[#94a3b8]" />
-                )}
-              </li>
-            ))}
-          </ol>
-        </div>
-
-        <form onSubmit={handleRunWorkflow} className="mt-4 space-y-3">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
-            <label className="block md:col-span-3">
-              <span className="block text-xs font-medium text-[#334155]">Workflow</span>
-              <select
-                ref={workflowSelectRef}
-                className="dm-input mt-1.5 w-full"
-                value={workflow}
-                disabled={busy || !state}
-                onChange={(e) => {
-                  setWorkflow(e.target.value);
-                  setSelectedSkillId('');
-                  setTarget('');
-                  setTargetSearch('');
-                }}
-              >
-                {SKILLS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block md:col-span-3">
-              <span className="block text-xs font-medium text-[#334155]">
-                Workspace skill <span className="font-normal text-[#64748b]">(optional)</span>
-              </span>
-              <select
-                className="dm-input mt-1.5 w-full"
-                value={validSelectedSkillId}
-                disabled={busy || skillsUnavailable || !matchingPublishedSkills.length}
-                aria-label="Published workspace skill for selected workflow"
-                onChange={(e) => setSelectedSkillId(e.target.value)}
-              >
-                {skillsUnavailable ? (
-                  <option value="">Skills API unavailable</option>
-                ) : (
-                  <>
-                    <option value="">
-                      {matchingPublishedSkills.length
-                        ? 'None (built-in workflow)'
-                        : 'No published skills for workflow'}
-                    </option>
-                    {matchingPublishedSkills.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} (rev {item.revision})
-                      </option>
-                    ))}
-                  </>
-                )}
-              </select>
-            </label>
-
-            <label className="block md:col-span-3">
-              <span className="block text-xs font-medium text-[#334155]">Workspace target</span>
-              <select
-                ref={targetSelectRef}
-                className="dm-input mt-1.5 w-full"
-                value={visibleTarget}
-                onChange={(e) => setTarget(e.target.value)}
-                disabled={busy || !state || !filteredTargets.length}
-              >
-                {filteredTargets.length ? (
-                  filteredTargets.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label.replaceAll('_', ' ')}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">
-                    {!state
-                      ? 'Loading targets…'
-                      : targetSearch
-                        ? 'No matching targets'
-                        : workflow === 'sync-investigation'
-                          ? 'No failed delivery jobs'
-                          : 'No eligible targets available'}
-                  </option>
-                )}
-              </select>
-            </label>
-
-            <div className="flex flex-wrap items-center gap-2 md:col-span-3 md:justify-end">
+            <div className="od-drawer-header">
+              <div>
+                <h2 id="ops-desk-settings-title" className="od-drawer-title">
+                  Agent settings & readiness
+                </h2>
+                <p className="od-drawer-subtitle">
+                  {state?.strategy_model_configured && !state.configured && !unavailable
+                    ? 'A separate model supports strategy drafts and warehouse reviews. '
+                    : ''}
+                  Agents read approved sources and prepare proposals. Publishing remains a separate
+                  step.
+                </p>
+              </div>
               <button
                 type="button"
-                className={
-                  !ready
-                    ? 'dm-button dm-button-primary flex-1 justify-center whitespace-nowrap sm:flex-initial'
-                    : 'dm-button flex-1 justify-center whitespace-nowrap sm:flex-initial'
-                }
-                disabled={!owner || busy || !visibleTarget}
-                onClick={() => void handleSaveDraft()}
+                className="od-close-btn"
+                aria-label="Close agent settings"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  settingsButtonRef.current?.focus();
+                }}
               >
-                Save draft
-              </button>
-              <button
-                type="submit"
-                className={
-                  ready
-                    ? 'dm-button dm-button-primary flex-1 justify-center whitespace-nowrap sm:flex-initial'
-                    : 'dm-button flex-1 justify-center whitespace-nowrap sm:flex-initial'
-                }
-                disabled={
-                  !ready ||
-                  !owner ||
-                  busy ||
-                  !visibleTarget ||
-                  (needsResearch && !state?.research_configured)
-                }
-              >
-                {busy ? <RefreshCw size={15} className="animate-spin" /> : <ArrowRight size={15} />}
-                Start case
+                <X size={16} />
               </button>
             </div>
-          </div>
 
-          {targets.length > 8 && (
-            <div className="grid grid-cols-1 md:grid-cols-12">
-              <label className="block md:col-span-3 md:col-start-7">
-                <span className="sr-only">Filter workspace targets</span>
-                <input
-                  type="search"
-                  className="dm-input h-8 w-full text-xs"
-                  value={targetSearch}
-                  onChange={(e) => setTargetSearch(e.target.value)}
-                  placeholder="Filter workspace targets…"
-                />
-              </label>
+            {/* Setup / Paused Explanation when not ready */}
+            {state && !ready && (
+              <div role="status" className="od-card od-card-warning flex items-start gap-2.5">
+                <KeyRound size={16} className="mt-0.5 shrink-0 text-[#b45309]" aria-hidden="true" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-[13.5px] font-semibold text-[#78350f]">
+                    {paused
+                      ? 'Runs paused — decision service is off.'
+                      : 'Setup required before starting new cases.'}
+                  </p>
+                  <p className="text-[13px] leading-relaxed text-[#92400e]">
+                    {paused
+                      ? 'Manual runs also require the decision service enabled. Recorded cases, evidence, reports, and workflow instructions remain readable.'
+                      : 'Manual runs require the decision service enabled alongside a configured operations model, available runtime, and online worker. No credentials or API keys are entered in this screen.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Readiness Diagnostics Grid */}
+            {readinessChecks.length > 0 && (
+              <div className="od-settings-grid" aria-label="Agent readiness checks">
+                {readinessChecks.map((check) => {
+                  const isOk = check.ready && !check.unknown && !unavailable;
+                  return (
+                    <div key={check.id} className="od-settings-cell" title={check.detail}>
+                      <div className="od-settings-cell-label">{check.label}</div>
+                      <div className="od-settings-cell-value">
+                        <span
+                          className={`od-dot ${
+                            unavailable || check.unknown
+                              ? 'od-dot-neutral'
+                              : isOk
+                                ? 'od-dot-ready'
+                                : 'od-dot-warning'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={
+                            unavailable || check.unknown
+                              ? 'od-tone-muted'
+                              : isOk
+                                ? 'od-tone-ready'
+                                : 'od-tone-warning'
+                          }
+                        >
+                          {unavailable ? 'Unknown' : check.status}
+                        </span>
+                      </div>
+                      <div className="od-settings-cell-detail">{check.detail}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Desk Summary Metrics */}
+            <div className="od-settings-grid" aria-label="Operations Desk summary">
+              <div className="od-settings-cell">
+                <div className="od-settings-cell-label">Trigger policy</div>
+                <div className={`od-settings-cell-value ${deskStatusTone}`}>
+                  {!state ? '—' : state.policy?.enabled ? 'Automatic' : 'Manual'}
+                </div>
+                <div className="od-settings-cell-detail">
+                  {unavailable
+                    ? 'Last snapshot shown'
+                    : paused
+                      ? 'Decision service off'
+                      : state?.policy?.enabled
+                        ? `${(state.policy.workflows || []).length} automatic triggers on`
+                        : 'Manual runs only'}
+                </div>
+              </div>
+
+              <div className="od-settings-cell">
+                <div className="od-settings-cell-label">Awaiting review</div>
+                <div
+                  className={`od-settings-cell-value ${
+                    reviewCount > 0 ? 'od-tone-warning' : ''
+                  }`}
+                >
+                  {state
+                    ? `${reviewCount.toLocaleString()} proposal${reviewCount === 1 ? '' : 's'}`
+                    : '—'}
+                </div>
+                <div className="od-settings-cell-detail">Changes never auto-apply</div>
+              </div>
+
+              <div className="od-settings-cell">
+                <div className="od-settings-cell-label">Failed or held</div>
+                <div
+                  className={`od-settings-cell-value ${
+                    attentionCount > 0 ? 'od-tone-danger' : ''
+                  }`}
+                >
+                  {state
+                    ? `${attentionCount.toLocaleString()} case${attentionCount === 1 ? '' : 's'}`
+                    : '—'}
+                </div>
+                <div className="od-settings-cell-detail">Requires operator inspection</div>
+              </div>
+
+              <div className="od-settings-cell">
+                <div className="od-settings-cell-label">Recent cases</div>
+                <div className="od-settings-cell-value">
+                  {state ? `${jobs.length.toLocaleString()} recorded` : '—'}
+                </div>
+                <div className="od-settings-cell-detail">
+                  {activeRunCount > 0
+                    ? `${activeRunCount} currently active`
+                    : 'Bounded Case Inbox history'}
+                </div>
+              </div>
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748b]">
-            <div className="space-y-0.5">
-              {paused && (
-                <p className="text-[#b45309]">
-                  Runs paused — manual runs also require the decision service enabled. Owners can
-                  still Save draft with no model calls.
-                </p>
-              )}
-              {state && !ready && !paused && (
-                <p className="text-[#475569]">
-                  Owners can Save draft while setup is pending; drafts make no model calls.
-                </p>
-              )}
-              {!owner && state && (
-                <p className="text-[#475569]">
-                  Workspace owner permission is required to save drafts, start cases, cancel active
-                  runs, or edit triggers.
-                </p>
-              )}
-              {state && !targets.length && (
-                <p>
-                  {workflow === 'sync-investigation'
-                    ? 'There are no failed delivery jobs to investigate right now. Choose another workflow to continue.'
-                    : 'This workflow needs eligible workspace records before it can run.'}
-                </p>
-              )}
-              {workflow === 'people-enrichment' && (
-                <p>
-                  Only demand units with positive coverage are eligible. Public names and job titles
-                  remain candidates for human review.
-                </p>
-              )}
-              {ready && needsResearch && !state?.research_configured && (
-                <p className="text-[#b45309]">
-                  Connect the public research service in Connections before running this workflow.
-                </p>
-              )}
+            {/* Automatic Decisions Control */}
+            {decisionSettingsSlot && (
+              <div
+                id="decision-service-settings"
+                tabIndex={-1}
+                className="scroll-mt-4 outline-none"
+              >
+                {decisionSettingsSlot}
+              </div>
+            )}
+
+            {/* Workspace Links */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] pt-3">
+              <span className="text-[12.5px] font-medium text-[#64748b]">Related workspace views</span>
+              <nav className="od-settings-links" aria-label="Related Operations views">
+                <button
+                  type="button"
+                  className="od-btn"
+                  onClick={() => navigateSettings('EMAIL_PILOTS', '#email-pilots')}
+                >
+                  Email pilots <ArrowRight size={13} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="od-btn"
+                  onClick={() => navigateSettings('DECISION_OPS', '#decisions')}
+                >
+                  Decision Inbox
+                </button>
+                <button
+                  type="button"
+                  className="od-btn"
+                  onClick={() => navigateSettings('SIGNALS', '#playbooks')}
+                >
+                  Playbooks
+                </button>
+                <button
+                  type="button"
+                  className="od-btn"
+                  onClick={() => navigateSettings('AUTOMATION', '#automation')}
+                >
+                  Automation
+                </button>
+                <button
+                  type="button"
+                  className="od-btn"
+                  onClick={() => navigateSettings('CONNECTORS', '#connections')}
+                >
+                  Connections
+                </button>
+              </nav>
             </div>
+          </section>
+        )}
 
-            <button
-              type="button"
-              className="dm-text-button whitespace-nowrap shrink-0"
-              onClick={() => setTab('instructions')}
-            >
-              Edit instructions for {activeSkill.title.toLowerCase()}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {/* Main Desk Surface with Accessible Tabs */}
-      <section className="dm-card !p-0 overflow-hidden" aria-label="Operations Desk ledger">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0] px-5 py-3">
-          <div
-            className="inline-flex flex-wrap items-center gap-1"
-            role="tablist"
-            aria-label="Operations Desk views"
-          >
+        {/* Primary Underline Tab Bar */}
+        <div className="od-tabs-bar">
+          <div className="od-tabs-list" role="tablist" aria-label="Operations Desk views">
             {tabs.map((item, index) => {
               const active = tab === item.id;
               return (
@@ -1270,35 +1643,19 @@ export function OperationsJobsPanel({
                     setTab(tabs[next].id);
                     document.getElementById(`ops-desk-tab-${tabs[next].id}`)?.focus();
                   }}
-                  className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1d4ed8] ${
-                    active
-                      ? 'bg-[#0f172a] text-white'
-                      : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a]'
-                  }`}
+                  className="od-tab"
                 >
-                  {item.label}
+                  <span>{item.label}</span>
                   {item.count != null && state ? (
-                    <span className={`ml-1.5 ${active ? 'text-[#cbd5e1]' : 'text-[#94a3b8]'}`}>
-                      {item.count.toLocaleString()}
-                    </span>
+                    <span className="od-tab-count">{item.count.toLocaleString()}</span>
                   ) : null}
                 </button>
               );
             })}
           </div>
-
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] hover:text-[#0f172a]"
-            onClick={() => void reloadAll()}
-            disabled={loading || busy}
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
         </div>
 
-        {/* TAB 1: CASE INBOX (Desktop Queue + Evidence Inspector; Mobile Stacked Zero-Overflow) */}
+        {/* TAB 1: WORKING CASE INBOX */}
         <div
           role="tabpanel"
           id="ops-desk-panel-inbox"
@@ -1307,831 +1664,832 @@ export function OperationsJobsPanel({
         >
           {loading && !state ? (
             <div className="space-y-3 p-6" role="status" aria-label="Loading recorded cases">
+              <div className="dm-skeleton h-10 w-full" />
               <div className="dm-skeleton h-12 w-full" />
-              <div className="dm-skeleton h-12 w-full" />
-              <div className="dm-skeleton h-12 w-4/5" />
+              <div className="dm-skeleton h-12 w-5/6" />
             </div>
           ) : (
             <>
-              {/* Visual Case Inbox Status Filter Chips */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5">
+              {/* Compact Status Filters + Workflow + Search Toolbar */}
+              <div className="od-filter-bar">
                 <div
-                  className="flex flex-wrap items-center gap-1.5"
+                  className="od-status-filters"
                   role="group"
                   aria-label="Filter cases by status"
                 >
-                  {(
-                    [
-                      {
-                        id: 'all' as const,
-                        label: 'All',
-                        count: jobs.length,
-                        dot: null,
-                        activeClass: 'border-[#0f172a] bg-[#0f172a] text-white',
-                        countClass: 'bg-white/15 text-white',
-                      },
-                      {
-                        id: 'draft' as const,
-                        label: 'Draft',
-                        count: draftCount,
-                        dot: 'bg-[#64748b]',
-                        activeClass: 'border-[#475569] bg-[#f1f5f9] text-[#0f172a]',
-                        countClass: 'bg-[#e2e8f0] text-[#0f172a]',
-                      },
-                      {
-                        id: 'active' as const,
-                        label: 'Active',
-                        count: activeRunCount,
-                        dot: 'bg-[#2563eb]',
-                        activeClass: 'border-[#93c5fd] bg-[#eff6ff] text-[#1d4ed8]',
-                        countClass: 'bg-[#dbeafe] text-[#1d4ed8]',
-                      },
-                      {
-                        id: 'paused' as const,
-                        label: 'Paused',
-                        count: pausedCaseCount,
-                        dot: 'bg-[#d97706]',
-                        activeClass: 'border-[#fcd34d] bg-[#fffbeb] text-[#92400e]',
-                        countClass: 'bg-[#fde68a] text-[#78350f]',
-                      },
-                      {
-                        id: 'completed' as const,
-                        label: 'Completed',
-                        count: completedCount,
-                        dot: 'bg-[#16a34a]',
-                        activeClass: 'border-[#86efac] bg-[#f0fdf4] text-[#166534]',
-                        countClass: 'bg-[#dcfce7] text-[#166534]',
-                      },
-                      {
-                        id: 'review' as const,
-                        label: 'Awaiting review',
-                        count: reviewCount,
-                        dot: 'bg-[#b45309]',
-                        activeClass: 'border-[#fcd34d] bg-[#fffbeb] text-[#92400e]',
-                        countClass: 'bg-[#fde68a] text-[#78350f]',
-                      },
-                      {
-                        id: 'failed' as const,
-                        label: 'Failed',
-                        count: failedCount,
-                        dot: 'bg-[#dc2626]',
-                        activeClass: 'border-[#fca5a5] bg-[#fef2f2] text-[#991b1b]',
-                        countClass: 'bg-[#fee2e2] text-[#991b1b]',
-                      },
-                    ]
-                  ).map((chip) => {
-                    const active = statusFilter === chip.id;
+                  {statusFilterItems.map((item) => {
+                    const active = statusFilter === item.id;
                     return (
                       <button
-                        key={chip.id}
+                        key={item.id}
                         type="button"
                         aria-pressed={active}
                         onClick={() =>
-                          setStatusFilter(
-                            active && chip.id !== 'all' ? 'all' : chip.id
-                          )
+                          setStatusFilter(active && item.id !== 'all' ? 'all' : item.id)
                         }
-                        className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1d4ed8] ${
-                          active
-                            ? chip.activeClass
-                            : 'border-[#e2e8f0] bg-white text-[#475569] hover:border-[#cbd5e1] hover:text-[#0f172a]'
-                        }`}
+                        className="od-filter-btn"
                       >
-                        {chip.dot && (
-                          <span
-                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${chip.dot}`}
-                            aria-hidden="true"
-                          />
+                        {item.dot && (
+                          <span className={`od-dot ${item.dot}`} aria-hidden="true" />
                         )}
-                        <span>{chip.label}</span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                            active
-                              ? chip.countClass
-                              : 'bg-[#f1f5f9] text-[#64748b]'
-                          }`}
-                        >
-                          {chip.count}
-                        </span>
+                        <span>{item.label}</span>
+                        <span className="od-filter-count">{item.count}</span>
                       </button>
                     );
                   })}
                 </div>
 
-                {statusFilter !== 'all' && (
-                  <button
-                    type="button"
-                    className="text-xs font-semibold text-[#1d4ed8] hover:underline"
-                    onClick={() => setStatusFilter('all')}
-                  >
-                    Reset status
-                  </button>
-                )}
+                <div className="od-search-controls">
+                  <label className="block">
+                    <span className="sr-only">Filter cases by workflow</span>
+                    <select
+                      className="od-input"
+                      value={workflowFilter}
+                      onChange={(e) => setWorkflowFilter(e.target.value)}
+                    >
+                      <option value="all">All workflows</option>
+                      {SKILLS.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="od-search-wrap block">
+                    <span className="sr-only">Search cases</span>
+                    <Search size={14} className="od-search-icon" aria-hidden="true" />
+                    <input
+                      type="search"
+                      className="od-input od-search-input"
+                      placeholder="Search target, workflow, error…"
+                      value={runSearch}
+                      onChange={(e) => setRunSearch(e.target.value)}
+                    />
+                  </label>
+                </div>
               </div>
 
               {!jobs.length ? (
-                <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-                  <ListChecks size={26} className="text-[#94a3b8]" />
-                  <h3 className="text-sm font-semibold text-[#0f172a]">No recorded cases yet</h3>
-                  <p className="max-w-md text-xs leading-relaxed text-[#64748b]">
-                    Select a predefined workflow and workspace target in New case above to save a
-                    draft or start a case. Recorded checks, timestamped evidence, reports, and
-                    proposed changes will appear here.
+                <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+                  <ListChecks size={26} className="text-[#94a3b8]" aria-hidden="true" />
+                  <h2 className="text-[15px] font-semibold text-[#0f172a]">No recorded cases yet</h2>
+                  <p className="max-w-md text-[13.5px] leading-relaxed text-[#64748b]">
+                    Start a predefined workflow or save a draft case to record checks, timestamped
+                    evidence, and proposed changes for review.
                   </p>
+                  <button
+                    type="button"
+                    className="od-btn od-btn-primary mt-1"
+                    onClick={() => openNewCaseDrawer()}
+                  >
+                    <Plus size={15} aria-hidden="true" /> New case
+                  </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,0.92fr)_minmax(0,1.4fr)]">
-                  {/* Left Column: Filterable Case Queue */}
-                  <div className="min-w-0 border-b border-[#e2e8f0] lg:border-b-0 lg:border-r">
-                    <div className="space-y-2.5 border-b border-[#e2e8f0] bg-[#f8fafc] p-4">
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <label className="block">
-                          <span className="sr-only">Filter cases by workflow</span>
-                      <select
-                        className="dm-input h-9 w-full text-xs"
-                        value={workflowFilter}
-                        onChange={(e) => setWorkflowFilter(e.target.value)}
-                      >
-                        <option value="all">All workflows</option>
-                        {SKILLS.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="relative block">
-                      <span className="sr-only">Search cases</span>
-                      <Search
-                        size={13}
-                        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#94a3b8]"
-                      />
-                      <input
-                        type="search"
-                        className="dm-input dm-search-input h-9 w-full text-xs"
-                        placeholder="Target or error…"
-                        value={runSearch}
-                        onChange={(e) => setRunSearch(e.target.value)}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] tabular-nums text-[#64748b]">
-                    <span>
-                      Showing {displayedJobs.length} of {filteredJobs.length} matching cases
-                    </span>
-                    {(statusFilter !== 'all' || workflowFilter !== 'all' || runSearch) && (
-                      <button
-                        type="button"
-                        className="font-semibold text-[#1d4ed8] hover:underline"
-                        onClick={() => {
-                          setStatusFilter('all');
-                          setWorkflowFilter('all');
-                          setRunSearch('');
-                        }}
-                      >
-                        Clear filters
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {displayedJobs.length ? (
-                  <ul className="divide-y divide-[#e2e8f0]" aria-label="Recorded cases">
-                    {displayedJobs.map((job) => {
-                      const isSelected = job.id === inspectedJob?.id;
-                      const proposalPending = hasPendingProposal(job);
-                      const canCancel = owner && ['draft', 'queued', 'running'].includes(job.status);
-
-                      return (
-                        <li
-                          key={job.id}
-                          className={`transition-colors ${
-                            isSelected ? 'bg-[#eff6ff]/70' : 'bg-white hover:bg-[#f8fafc]'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-3 px-4 py-3.5">
-                            <button
-                              type="button"
-                              aria-current={isSelected ? 'true' : undefined}
-                              onClick={() => handleSelectRun(job)}
-                              className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
-                            >
-                              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <span
-                                  className={`truncate text-sm font-semibold ${
-                                    isSelected ? 'text-[#1d4ed8]' : 'text-[#0f172a]'
-                                  }`}
-                                >
-                                  {WORKFLOW_NAMES[job.workflow] || job.workflow.replaceAll('-', ' ')}
-                                </span>
-                                <span
-                                  className={`shrink-0 text-xs font-semibold ${statusTextTone(job.status)}`}
-                                >
-                                  {formatStatusLabel(job.status)}
-                                </span>
-                              </div>
-                              <p className="mt-0.5 break-all text-xs text-[#475569]">
-                                {job.target || 'Target not recorded'}
-                              </p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] tabular-nums text-[#64748b]">
-                                <span>{formatStamp(job.updated_at)}</span>
-                                {job.status === 'draft' && (
-                                  <span>· No model calls</span>
-                                )}
-                                {proposalPending && (
-                                  <span className="font-semibold text-[#b45309]">
-                                    · Proposal awaiting review
-                                  </span>
-                                )}
-                              </div>
-                              {job.last_error && (
-                                <p className="mt-1 break-words text-xs text-[#b91c1c]">
-                                  {job.last_error}
-                                </p>
-                              )}
-                            </button>
-
-                            {canCancel && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  void act(
-                                    () =>
-                                      mutate(
-                                        `/v1/operations/jobs/${encodeURIComponent(job.id)}/cancel`,
-                                        {}
-                                      ),
-                                    job.status === 'draft'
-                                      ? 'Draft case cancelled.'
-                                      : 'Cancellation requested for active run.'
-                                  )
-                                }
-                                className="shrink-0 text-xs font-semibold text-[#b91c1c] hover:underline"
-                              >
-                                Cancel
-                              </button>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <div className="p-8 text-center text-xs text-[#64748b]">
-                    No cases match these filters.
-                  </div>
-                )}
-
-                {filteredJobs.length > 10 && (
-                  <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5">
-                    <button
-                      type="button"
-                      className="dm-text-button text-xs"
-                      onClick={() => setShowAllRuns((v) => !v)}
-                    >
-                      {showAllRuns
-                        ? 'Show latest 10 cases'
-                        : `Show all ${filteredJobs.length.toLocaleString()} matching cases`}
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Right Column: Selected-Case Evidence Inspector */}
-              <div
-                ref={inspectorRef}
-                className="min-w-0 bg-[#f8fafc]/45 p-5 sm:p-6"
-                aria-live="polite"
-                aria-label="Selected case evidence inspector"
-              >
-                {!inspectedJob ? (
-                  <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center text-xs text-[#64748b]">
-                    <p>Select a case from the inbox to inspect checks, evidence, reports, and proposals.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-5">
-                    {/* Case Title & Actions */}
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e2e8f0] pb-4">
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-[#64748b]">Selected case</p>
-                        <h3 className="mt-0.5 text-lg font-semibold tracking-tight text-[#0f172a]">
-                          {WORKFLOW_NAMES[inspectedJob.workflow] ||
-                            inspectedJob.workflow.replaceAll('-', ' ')}
-                        </h3>
-                        <p className="mt-0.5 break-all text-xs text-[#475569] tabular-nums">
-                          Target:{' '}
-                          <strong className="font-medium text-[#0f172a]">
-                            {inspectedJob.target || 'Not recorded'}
-                          </strong>{' '}
-                          · Updated {formatStamp(inspectedJob.updated_at)}
-                          {inspectedJob.trigger &&
-                            ['manual', 'automatic'].includes(inspectedJob.trigger.toLowerCase()) && (
-                              <>
-                                {' '}
-                                · Trigger:{' '}
-                                <strong className="font-medium text-[#0f172a]">
-                                  {inspectedJob.trigger.toLowerCase() === 'automatic'
-                                    ? 'Automatic'
-                                    : 'Manual'}
-                                </strong>
-                              </>
-                            )}
-                          {(inspectedJob.skill_name || inspectedJob.skill_id) && (
-                            <>
-                              {' '}
-                              · Workspace skill:{' '}
-                              <strong className="font-medium text-[#0f172a]">
-                                {inspectedJob.skill_name || inspectedJob.skill_id}
-                              </strong>
-                              {inspectedJob.skill_revision != null
-                                ? ` (rev ${inspectedJob.skill_revision})`
-                                : ''}
-                            </>
-                          )}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                <div className="od-split">
+                  {/* Left Pane: Quiet Scannable Case List */}
+                  <div ref={listTopRef} className="od-list-pane">
+                    <div className="od-list-meta">
+                      <span>
+                        {filteredJobs.length === 0
+                          ? '0 matching cases'
+                          : `Showing ${displayedJobs.length} of ${filteredJobs.length} ${
+                              filteredJobs.length === 1 ? 'case' : 'cases'
+                            }`}
+                      </span>
+                      {hasActiveFilters && (
                         <button
                           type="button"
-                          className="dm-button"
-                          onClick={() => handleOpenCaseVisualization(inspectedJob)}
+                          className="font-semibold text-[#4338ca] hover:underline"
+                          onClick={() => {
+                            setStatusFilter('all');
+                            setWorkflowFilter('all');
+                            setRunSearch('');
+                          }}
                         >
-                          <GitBranch size={14} aria-hidden="true" />
-                          Workflow visualization
+                          Clear filters
                         </button>
-                        {inspectedJob.status === 'draft' && (
-                          <button
-                            type="button"
-                            className="dm-button dm-button-primary"
-                            disabled={
-                              !ready ||
-                              !owner ||
-                              busy ||
-                              (['company-enrichment', 'people-enrichment'].includes(
-                                inspectedJob.workflow
-                              ) &&
-                                !state?.research_configured)
-                            }
-                            onClick={() => void handleStartDraftCase(inspectedJob)}
-                          >
-                            {busy ? (
-                              <RefreshCw size={14} className="animate-spin" />
-                            ) : (
-                              <ArrowRight size={14} />
-                            )}
-                            Start case
-                          </button>
-                        )}
-                        {owner && ['draft', 'queued', 'running'].includes(inspectedJob.status) && (
-                          <button
-                            type="button"
-                            className="dm-button"
-                            disabled={busy}
-                            onClick={() =>
-                              void act(
-                                () =>
-                                  mutate(
-                                    `/v1/operations/jobs/${encodeURIComponent(inspectedJob.id)}/cancel`,
-                                    {}
-                                  ),
-                                inspectedJob.status === 'draft'
-                                  ? 'Draft case cancelled.'
-                                  : 'Cancellation requested for this run.'
-                              )
-                            }
-                          >
-                            {inspectedJob.status === 'draft' ? 'Cancel draft' : 'Cancel run'}
-                          </button>
-                        )}
-                      </div>
+                      )}
                     </div>
 
-                    {inspectedJob.status === 'draft' && (() => {
-                      const draftNeedsResearch = [
-                        'company-enrichment',
-                        'people-enrichment',
-                      ].includes(inspectedJob.workflow);
-                      const blockReasons: string[] = [];
-                      if (!owner) {
-                        blockReasons.push('Workspace owner permission is required to start a case.');
-                      }
-                      if (!state) {
-                        blockReasons.push('Operations Desk readiness status is unavailable.');
-                      } else {
-                        if (paused || decisionServiceOn === false) {
-                          blockReasons.push(
-                            'Runs paused — decision service is off (manual runs also require the decision service enabled).'
-                          );
-                        }
-                        if (!state.configured) {
-                          blockReasons.push('Operations model is unconfigured.');
-                        }
-                        if (!state.installed) {
-                          blockReasons.push('Operations runtime is unavailable.');
-                        }
-                        if (!state.enabled) {
-                          blockReasons.push('Operations worker is off.');
-                        } else if (!state.worker_healthy) {
-                          blockReasons.push('Operations worker is offline.');
-                        }
-                        if (draftNeedsResearch && !state.research_configured) {
-                          blockReasons.push(
-                            'Public research connection is not configured in Connections.'
-                          );
-                        }
-                        if (!ready && blockReasons.length === 0) {
-                          blockReasons.push('Run readiness checks have not passed yet.');
-                        }
-                      }
+                    <div className="od-list-scroll">
+                      {displayedJobs.length ? (
+                        <ul className="od-list" aria-label="Recorded cases">
+                          {displayedJobs.map((job, idx) => {
+                            const isSelected = job.id === inspectedJob?.id;
+                            const proposalPending = hasPendingProposal(job);
+                            const canCancel =
+                              owner && ['draft', 'queued', 'running'].includes(job.status);
+                            const humanTarget = resolveTargetLabel(job);
 
-                      return (
-                        <div
-                          role="status"
-                          className="rounded-lg border border-[#e2e8f0] bg-white p-4 text-xs text-[#334155]"
-                        >
-                          <p className="font-semibold text-[#0f172a]">
-                            Draft case saved — no model calls have been made.
-                          </p>
-                          {blockReasons.length > 0 ? (
-                            <div className="mt-2 space-y-1 text-[#92400e]">
-                              <p className="font-medium text-[#78350f]">
-                                Start case is disabled until run readiness checks pass:
-                              </p>
-                              <ul className="list-disc space-y-0.5 pl-4">
-                                {blockReasons.map((reason) => (
-                                  <li key={reason}>{reason}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          ) : (
-                            <p className="mt-1 text-[#475569]">
-                              Readiness checks pass. Select Start case above to queue read-only
-                              checks and record evidence.
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })()}
-
-                    {detailError && (
-                      <div role="alert" className="dm-notice dm-notice-error text-xs">
-                        {detailError}
-                      </div>
-                    )}
-
-                    {/* Three Distinct Real States: Finished checks | Proposed actions | Confirmed provider results */}
-                    <dl className="grid grid-cols-1 divide-y divide-[#e2e8f0] rounded-lg border border-[#e2e8f0] bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                      <div className="p-3.5">
-                        <dt className="text-[11px] font-medium text-[#64748b]">Finished checks</dt>
-                        <dd
-                          className={`mt-1 text-sm font-semibold ${statusTextTone(inspectedJob.status)}`}
-                        >
-                          {formatStatusLabel(inspectedJob.status)}
-                        </dd>
-                        <p className="mt-0.5 text-[11px] tabular-nums text-[#64748b]">
-                          {inspectedJob.status === 'draft'
-                            ? 'Not started · no model calls'
-                            : detailLoading
-                              ? 'Loading check log…'
-                              : detail
-                                ? `${inspectedSteps.length} check${inspectedSteps.length === 1 ? '' : 's'} recorded`
-                                : 'Step count unavailable'}
-                        </p>
-                      </div>
-
-                      <div className="p-3.5">
-                        <dt className="text-[11px] font-medium text-[#64748b]">Proposed actions</dt>
-                        <dd
-                          className={`mt-1 text-sm font-semibold ${
-                            inspectedHasProposal ? 'text-[#b45309]' : 'text-[#0f172a]'
-                          }`}
-                        >
-                          {inspectedHasProposal
-                            ? 'Awaiting review'
-                            : inspectedReport?.summary
-                              ? 'None proposed'
-                              : 'Not submitted'}
-                        </dd>
-                        <p className="mt-0.5 text-[11px] text-[#64748b]">
-                          {inspectedReport?.facts?.length
-                            ? `${inspectedReport.facts.length} candidate fact${inspectedReport.facts.length === 1 ? '' : 's'}`
-                            : inspectedHasProposal
-                              ? 'Review required before changes'
-                              : 'No configuration or record change'}
-                        </p>
-                      </div>
-
-                      <div className="p-3.5">
-                        <dt className="text-[11px] font-medium text-[#64748b]">
-                          Confirmed provider results
-                        </dt>
-                        <dd
-                          className={`mt-1 text-sm font-semibold ${
-                            inspectedReceipt?.status === 'confirmed'
-                              ? 'text-[#15803d]'
-                              : 'text-[#475569]'
-                          }`}
-                        >
-                          {inspectedReceipt?.status
-                            ? formatStatusLabel(inspectedReceipt.status)
-                            : 'No provider write'}
-                        </dd>
-                        <p className="mt-0.5 text-[11px] text-[#64748b]">
-                          {inspectedReceipt?.summary ||
-                            'Desk runs are read-only; delivery receipts appear in Playbooks.'}
-                        </p>
-                      </div>
-                    </dl>
-
-                    {/* Error banner if run failed */}
-                    {inspectedJob.last_error && (
-                      <div
-                        role="alert"
-                        className="rounded-lg border border-[#fecaca] bg-[#fef2f2] p-3.5 text-xs text-[#991b1b]"
-                      >
-                        <p className="font-semibold">Run stopped with an error</p>
-                        <p className="mt-1 break-words leading-relaxed">{inspectedJob.last_error}</p>
-                      </div>
-                    )}
-
-                    {/* Clearly Titled Section: Proposed Change Awaiting Review */}
-                    {inspectedHasProposal && (
-                      <section
-                        className="rounded-lg border border-[#fcd34d] bg-[#fffbeb] p-4"
-                        aria-labelledby="ops-desk-proposal-heading"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h4
-                            id="ops-desk-proposal-heading"
-                            className="text-sm font-semibold text-[#78350f]"
-                          >
-                            Proposed change awaiting review
-                          </h4>
-                          <span className="text-xs font-semibold text-[#b45309]">
-                            Not applied automatically
-                          </span>
-                        </div>
-
-                        {inspectedReport?.proposal && (
-                          <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-[#1e293b]">
-                            {inspectedReport.proposal}
-                          </p>
-                        )}
-
-                        {inspectedReport?.facts && inspectedReport.facts.length > 0 && (
-                          <div className="mt-3 space-y-2.5 border-t border-[#fde68a] pt-3">
-                            <p className="text-xs font-semibold text-[#78350f]">
-                              Extracted candidates requiring review ({inspectedReport.facts.length})
-                            </p>
-                            <div className="space-y-2">
-                              {inspectedReport.facts.map((fact, index) => (
-                                <article
-                                  key={`${fact.field}-${index}`}
-                                  className="rounded-md border border-[#fde68a] bg-white p-3 text-xs"
-                                >
-                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                    <span className="font-semibold capitalize text-[#0f172a]">
-                                      {fact.field.replaceAll('_', ' ')}
-                                    </span>
-                                    <span className="text-[11px] tabular-nums text-[#64748b]">
-                                      Evidence #{fact.evidence_sequence}
-                                    </span>
-                                  </div>
-                                  <p className="mt-1 font-medium text-[#0f172a]">{fact.value}</p>
-                                  {fact.quote && (
-                                    <blockquote className="mt-1.5 border-l-2 border-[#cbd5e1] pl-2.5 text-[#475569]">
-                                      {fact.quote}
-                                    </blockquote>
-                                  )}
-                                  {fact.source_url && (
-                                    <a
-                                      href={fact.source_url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="mt-2 inline-flex items-center gap-1 font-semibold text-[#1d4ed8] hover:underline"
-                                    >
-                                      Inspect cited source <ArrowRight size={12} />
-                                    </a>
-                                  )}
-                                </article>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#fde68a] pt-3 text-xs">
-                          <span className="text-[#78350f]">
-                            Review and apply any policy or destination change in the governed
-                            workspace view.
-                          </span>
-                          {onNavigateTab && (
-                            <button
-                              type="button"
-                              className="font-semibold text-[#1d4ed8] hover:underline"
-                              onClick={() => onNavigateTab(nextHandoff.tab)}
-                            >
-                              {nextHandoff.label} →
-                            </button>
-                          )}
-                        </div>
-                      </section>
-                    )}
-
-                    {/* Validated Report Summary */}
-                    <section className="rounded-lg border border-[#e2e8f0] bg-white p-4">
-                      <h4 className="text-sm font-semibold text-[#0f172a]">Findings summary</h4>
-                      <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-relaxed text-[#334155]">
-                        {inspectedReport?.summary ||
-                          (inspectedJob.status === 'draft'
-                            ? 'Draft case saved with no model calls. Start this case once readiness checks pass to run read-only checks and record evidence.'
-                            : ['queued', 'running'].includes(inspectedJob.status)
-                              ? 'Checks are still running. A validated summary will appear once checks finish.'
-                              : 'No validated summary was recorded for this run.')}
-                      </p>
-                      {inspectedReport?.outcome && (
-                        <p className="mt-2 border-t border-[#f1f5f9] pt-2 text-xs text-[#64748b]">
-                          Recorded outcome:{' '}
-                          <strong className="font-semibold text-[#0f172a]">
-                            {inspectedReport.outcome.replaceAll('_', ' ')}
-                          </strong>
-                        </p>
-                      )}
-                    </section>
-
-                    {/* Timestamped Checks & Run Evidence Ledger */}
-                    <section className="rounded-lg border border-[#e2e8f0] bg-white p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h4 className="text-sm font-semibold text-[#0f172a]">
-                          Run evidence · Recorded checks
-                        </h4>
-                        <span className="text-xs tabular-nums text-[#64748b]">
-                          {detailLoading
-                            ? 'Loading…'
-                            : `${inspectedSteps.length} step${inspectedSteps.length === 1 ? '' : 's'}`}
-                        </span>
-                      </div>
-
-                      {detailLoading ? (
-                        <div className="mt-3 space-y-2" role="status">
-                          <div className="dm-skeleton h-9 w-full" />
-                          <div className="dm-skeleton h-9 w-full" />
-                        </div>
-                      ) : inspectedSteps.length > 0 ? (
-                        <ol className="mt-3 divide-y divide-[#f1f5f9]">
-                          {inspectedSteps.map((step) => {
-                            const stepStamp =
-                              step.completed_at ||
-                              step.updated_at ||
-                              step.created_at ||
-                              step.timestamp ||
-                              null;
                             return (
-                              <li key={step.sequence} className="py-3 first:pt-1 last:pb-0">
-                                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                                  <div className="flex items-center gap-2">
-                                    <CheckCircle2
-                                      size={14}
-                                      className={`shrink-0 ${statusTextTone(step.status)}`}
-                                    />
-                                    <span className="font-semibold text-[#0f172a]">
-                                      {step.sequence}. {STEP_NAMES[step.tool] || 'Operations check'}
-                                    </span>
-                                    {step.actor && (
-                                      <span className="text-[11px] font-medium text-[#64748b]">
-                                        · {formatActorLabel(step.actor)}
+                              <li
+                                key={job.id}
+                                className="od-list-item"
+                                data-selected={isSelected ? 'true' : 'false'}
+                              >
+                                <div className="od-list-item-inner">
+                                  <button
+                                    id={`ops-case-row-${job.id}`}
+                                    type="button"
+                                    aria-current={isSelected ? 'true' : undefined}
+                                    onClick={() => handleSelectRun(job)}
+                                    onKeyDown={(e) => handleListKeyDown(e, idx)}
+                                    className="od-list-btn"
+                                  >
+                                    <div className="od-list-row-top">
+                                      <span className="od-list-workflow">
+                                        {WORKFLOW_NAMES[job.workflow] ||
+                                          job.workflow.replaceAll('-', ' ')}
                                       </span>
+                                      <span
+                                        className={`od-list-status ${statusTextTone(job.status)}`}
+                                      >
+                                        <span
+                                          className={`od-dot ${statusDotClass(job.status)}`}
+                                          aria-hidden="true"
+                                        />
+                                        {formatStatusLabel(job.status)}
+                                      </span>
+                                    </div>
+
+                                    <p className="od-list-target" title={humanTarget}>
+                                      {humanTarget}
+                                    </p>
+
+                                    <div className="od-list-sub">
+                                      <span>{formatStamp(job.updated_at)}</span>
+                                      {job.status === 'draft' && <span>· No model calls</span>}
+                                      {proposalPending && (
+                                        <span className="font-medium text-[#b45309]">
+                                          · Proposal to review
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {job.last_error && (
+                                      <p className="od-list-error">{job.last_error}</p>
                                     )}
-                                  </div>
-                                  <div className="flex items-center gap-2.5 tabular-nums">
-                                    <span className={`font-semibold ${statusTextTone(step.status)}`}>
-                                      {formatStatusLabel(step.status)}
-                                    </span>
-                                    <span className="text-[#64748b]">
-                                      {stepStamp ? formatStamp(stepStamp) : 'Time not recorded'}
-                                    </span>
-                                  </div>
+                                  </button>
+
+                                  {canCancel && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void act(
+                                          () =>
+                                            mutate(
+                                              `/v1/operations/jobs/${encodeURIComponent(job.id)}/cancel`,
+                                              {}
+                                            ),
+                                          job.status === 'draft'
+                                            ? 'Draft case cancelled.'
+                                            : 'Cancellation requested for active run.'
+                                        )
+                                      }
+                                      className="od-btn od-btn-danger-text shrink-0"
+                                    >
+                                      Cancel
+                                    </button>
+                                  )}
                                 </div>
-                                <details className="mt-2 text-xs">
-                                  <summary className="cursor-pointer font-medium text-[#1d4ed8] hover:underline">
-                                    Inspect recorded check output
-                                  </summary>
-                                  <pre className="mt-2 max-h-64 overflow-x-auto rounded-md border border-[#e2e8f0] bg-[#f8fafc] p-3 font-mono text-[11px] leading-relaxed text-[#334155]">
-                                    {JSON.stringify(step.result, null, 2)}
-                                  </pre>
-                                </details>
                               </li>
                             );
                           })}
-                        </ol>
-                      ) : (
-                        <p className="mt-2 text-xs text-[#64748b]">
-                          No individual check steps have been recorded for this run yet.
-                        </p>
-                      )}
-                    </section>
-
-                    {/* Recorded Subagents (only when present in recorded API results) */}
-                    {inspectedSubagents.length > 0 && (
-                      <section className="rounded-lg border border-[#e2e8f0] bg-white p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="text-sm font-semibold text-[#0f172a]">
-                            Recorded subagents
-                          </h4>
-                          <span className="text-xs tabular-nums text-[#64748b]">
-                            {inspectedSubagents.length} recorded
-                          </span>
-                        </div>
-                        <ul className="mt-3 divide-y divide-[#f1f5f9] text-xs">
-                          {inspectedSubagents.map((sub, idx) => (
-                            <li
-                              key={sub.id || `${sub.name || 'subagent'}-${idx}`}
-                              className="py-2.5 first:pt-0 last:pb-0"
-                            >
-                              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <span className="font-semibold text-[#0f172a]">
-                                  {sub.name || sub.role || `Subagent ${idx + 1}`}
-                                </span>
-                                <div className="flex items-center gap-2 tabular-nums">
-                                  {sub.status && (
-                                    <span className={`font-semibold ${statusTextTone(sub.status)}`}>
-                                      {formatStatusLabel(sub.status)}
-                                    </span>
-                                  )}
-                                  {sub.completed_at && (
-                                    <span className="text-[#64748b]">
-                                      {formatStamp(sub.completed_at)}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              {sub.summary && (
-                                <p className="mt-1 leading-relaxed text-[#475569]">{sub.summary}</p>
-                              )}
-                            </li>
-                          ))}
                         </ul>
-                      </section>
-                    )}
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2 px-5 py-12 text-center">
+                          <p className="text-[13.5px] font-medium text-[#334155]">
+                            No cases match these filters
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b]">
+                            Adjust the status filter, workflow filter, or search query.
+                          </p>
+                          {hasActiveFilters && (
+                            <button
+                              type="button"
+                              className="od-btn mt-1"
+                              onClick={() => {
+                                setStatusFilter('all');
+                                setWorkflowFilter('all');
+                                setRunSearch('');
+                              }}
+                            >
+                              Reset filters
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
 
-                    {/* Collapsed Technical Details (only when backed by API fields) */}
-                    {hasTechnicalDetails && (
-                      <details className="rounded-lg border border-[#e2e8f0] bg-white px-4 py-3 text-xs">
-                        <summary className="cursor-pointer font-semibold text-[#334155]">
-                          Technical details
-                        </summary>
-                        <dl className="mt-3 grid grid-cols-1 gap-2.5 border-t border-[#f1f5f9] pt-3 sm:grid-cols-2 tabular-nums">
-                          <div>
-                            <dt className="text-[#64748b]">Run ID</dt>
-                            <dd className="mt-0.5 break-all font-mono text-[#0f172a]">
-                              {inspectedJob.id}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[#64748b]">Workflow key</dt>
-                            <dd className="mt-0.5 font-mono text-[#0f172a]">
-                              {inspectedJob.workflow}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[#64748b]">Last recorded update</dt>
-                            <dd className="mt-0.5 text-[#0f172a]">
-                              {formatStamp(inspectedJob.updated_at)}
-                            </dd>
-                          </div>
-                          {inspectedReport?.evidence_sequences &&
-                            inspectedReport.evidence_sequences.length > 0 && (
-                              <div>
-                                <dt className="text-[#64748b]">Evidence sequences cited</dt>
-                                <dd className="mt-0.5 font-mono text-[#0f172a]">
-                                  {inspectedReport.evidence_sequences.join(', ')}
-                                </dd>
-                              </div>
-                            )}
-                          {inspectedUsage?.model_calls != null && (
-                            <div>
-                              <dt className="text-[#64748b]">Evaluation calls</dt>
-                              <dd className="mt-0.5 text-[#0f172a]">
-                                {inspectedUsage.model_calls.toLocaleString()}
-                              </dd>
-                            </div>
-                          )}
-                          {inspectedUsage?.total_tokens != null && (
-                            <div>
-                              <dt className="text-[#64748b]">Total tokens</dt>
-                              <dd className="mt-0.5 text-[#0f172a]">
-                                {inspectedUsage.total_tokens.toLocaleString()}
-                              </dd>
-                            </div>
-                          )}
-                        </dl>
-                      </details>
+                    {filteredJobs.length > INITIAL_VISIBLE_RUNS && (
+                      <div className="border-t border-[#e2e8f0] bg-[#fafbfd] px-3.5 py-2">
+                        <button
+                          type="button"
+                          className="text-[12.5px] font-medium text-[#4338ca] hover:underline"
+                          onClick={() => setShowAllRuns((v) => !v)}
+                        >
+                          {showAllRuns
+                            ? `Show latest ${INITIAL_VISIBLE_RUNS} cases`
+                            : `Show all ${filteredJobs.length.toLocaleString()} matching cases`}
+                        </button>
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
-            </div>
+
+                  {/* Right Pane: Wider Case Report (Outcome/Error First -> Next Step -> Evidence -> Collapsed IDs) */}
+                  <div
+                    ref={inspectorRef}
+                    className="od-detail-pane"
+                    aria-live="polite"
+                    aria-label="Selected case report"
+                  >
+                    {!inspectedJob ? (
+                      <div className="flex h-full min-h-[300px] flex-col items-center justify-center gap-2 text-center">
+                        <p className="text-[14px] font-medium text-[#334155]">
+                          {filteredJobs.length === 0
+                            ? 'No matching case selected'
+                            : 'Select a case to inspect'}
+                        </p>
+                        <p className="max-w-sm text-[13px] text-[#64748b]">
+                          {filteredJobs.length === 0
+                            ? 'Clear the active filters to return to your recorded cases.'
+                            : 'Choose any case from the list to view its outcome, next step, and recorded checks.'}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="od-detail-stack">
+                        {/* Case Header */}
+                        <div className="od-detail-header">
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              className="od-btn od-btn-ghost od-mobile-back mb-2 -ml-2"
+                              onClick={() =>
+                                listTopRef.current?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'start',
+                                })
+                              }
+                            >
+                              <ArrowLeft size={14} aria-hidden="true" /> Back to cases
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <h2 className="od-detail-title">
+                                {WORKFLOW_NAMES[inspectedJob.workflow] ||
+                                  inspectedJob.workflow.replaceAll('-', ' ')}
+                              </h2>
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${statusTextTone(
+                                  inspectedJob.status
+                                )}`}
+                              >
+                                <span
+                                  className={`od-dot ${statusDotClass(inspectedJob.status)}`}
+                                  aria-hidden="true"
+                                />
+                                {formatStatusLabel(inspectedJob.status)}
+                              </span>
+                            </div>
+
+                            <div className="od-detail-meta">
+                              <span>
+                                Target <strong>{inspectedTargetLabel}</strong>
+                              </span>
+                              <span>·</span>
+                              <span>Updated {formatStamp(inspectedJob.updated_at)}</span>
+                              {inspectedJob.trigger &&
+                                ['manual', 'automatic'].includes(
+                                  inspectedJob.trigger.toLowerCase()
+                                ) && (
+                                  <>
+                                    <span>·</span>
+                                    <span>
+                                      {inspectedJob.trigger.toLowerCase() === 'automatic'
+                                        ? 'Automatic trigger'
+                                        : 'Manual run'}
+                                    </span>
+                                  </>
+                                )}
+                              {(inspectedJob.skill_name || inspectedJob.skill_id) && (
+                                <>
+                                  <span>·</span>
+                                  <span>
+                                    Skill{' '}
+                                    <strong>
+                                      {inspectedJob.skill_name || inspectedJob.skill_id}
+                                    </strong>
+                                    {inspectedJob.skill_revision != null
+                                      ? ` (rev ${inspectedJob.skill_revision})`
+                                      : ''}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {inspectedJob.status === 'draft' && (
+                              <button
+                                type="button"
+                                className="od-btn od-btn-primary"
+                                disabled={
+                                  !ready ||
+                                  !owner ||
+                                  busy ||
+                                  (['company-enrichment', 'people-enrichment'].includes(
+                                    inspectedJob.workflow
+                                  ) &&
+                                    !state?.research_configured)
+                                }
+                                onClick={() => void handleStartDraftCase(inspectedJob)}
+                              >
+                                {busy ? (
+                                  <RefreshCw size={14} className="animate-spin" />
+                                ) : (
+                                  <ArrowRight size={14} />
+                                )}
+                                Start case
+                              </button>
+                            )}
+                            {owner &&
+                              ['draft', 'queued', 'running'].includes(inspectedJob.status) && (
+                                <button
+                                  type="button"
+                                  className="od-btn"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void act(
+                                      () =>
+                                        mutate(
+                                          `/v1/operations/jobs/${encodeURIComponent(inspectedJob.id)}/cancel`,
+                                          {}
+                                        ),
+                                      inspectedJob.status === 'draft'
+                                        ? 'Draft case cancelled.'
+                                        : 'Cancellation requested for this run.'
+                                    )
+                                  }
+                                >
+                                  {inspectedJob.status === 'draft' ? 'Cancel draft' : 'Cancel run'}
+                                </button>
+                              )}
+                            <button
+                              type="button"
+                              className="od-btn"
+                              onClick={() => handleOpenCaseVisualization(inspectedJob)}
+                            >
+                              <GitBranch size={14} aria-hidden="true" />
+                              Workflow view
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 1. OUTCOME OR ERROR FIRST */}
+                        {inspectedJob.last_error && (
+                          <section role="alert" className="od-card od-card-danger">
+                            <div className="flex items-start gap-2.5">
+                              <AlertTriangle
+                                size={16}
+                                className="mt-0.5 shrink-0 text-[#b91c1c]"
+                                aria-hidden="true"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <h3 className="text-[14px] font-semibold text-[#991b1b]">
+                                  Run stopped with an error
+                                </h3>
+                                <p className="mt-1 break-words text-[13.5px] leading-relaxed text-[#7f1d1d]">
+                                  {inspectedJob.last_error}
+                                </p>
+                              </div>
+                            </div>
+                          </section>
+                        )}
+
+                        {inspectedJob.status === 'draft' ? (
+                          <section role="status" className="od-card od-card-subtle">
+                            <h3 className="od-section-heading">
+                              Draft saved — no model calls made
+                            </h3>
+                            {draftBlockReasons.length > 0 ? (
+                              <div className="mt-2 space-y-1.5 text-[13px] text-[#92400e]">
+                                <p className="font-medium text-[#78350f]">
+                                  Start case is unavailable until run readiness checks pass:
+                                </p>
+                                <ul className="list-disc space-y-0.5 pl-4">
+                                  {draftBlockReasons.map((reason) => (
+                                    <li key={reason}>{reason}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : (
+                              <p className="od-prose">
+                                Readiness checks pass. Start this case to run read-only checks and
+                                record evidence.
+                              </p>
+                            )}
+                          </section>
+                        ) : (
+                          (!inspectedJob.last_error ||
+                            Boolean(inspectedReport?.summary || inspectedReport?.outcome)) && (
+                            <section className="od-card" aria-labelledby="od-outcome-heading">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <h3 id="od-outcome-heading" className="od-section-heading">
+                                  {inspectedReport?.outcome ? 'Outcome & findings' : 'Findings summary'}
+                                </h3>
+                                {inspectedReport?.outcome && (
+                                  <span className="text-[13px] font-semibold text-[#0f172a]">
+                                    {formatOutcomeLabel(inspectedReport.outcome)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="od-prose">
+                                {inspectedReport?.summary ||
+                                  (['queued', 'running'].includes(inspectedJob.status)
+                                    ? 'Checks are running in the background. A validated summary will appear once checks finish.'
+                                    : 'No validated summary was recorded for this run.')}
+                              </p>
+                            </section>
+                          )
+                        )}
+
+                        {detailError && (
+                          <div role="alert" className="od-card od-card-danger text-[13px] text-[#991b1b]">
+                            {detailError}
+                          </div>
+                        )}
+
+                        {/* 2. PROPOSED CHANGE AWAITING REVIEW / NEXT STEP */}
+                        {inspectedHasProposal ? (
+                          <section
+                            className="od-card od-card-warning"
+                            aria-labelledby="ops-desk-proposal-heading"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h3
+                                id="ops-desk-proposal-heading"
+                                className="text-[14px] font-semibold text-[#78350f]"
+                              >
+                                Next step · Proposed change awaiting review
+                              </h3>
+                              <span className="text-[12.5px] font-semibold text-[#b45309]">
+                                Not applied automatically
+                              </span>
+                            </div>
+
+                            {inspectedReport?.proposal && (
+                              <p className="mt-2 whitespace-pre-line break-words text-[13.5px] leading-relaxed text-[#1e293b]">
+                                {inspectedReport.proposal}
+                              </p>
+                            )}
+
+                            {inspectedReport?.facts && inspectedReport.facts.length > 0 && (
+                              <div className="mt-3 space-y-2 border-t border-[#fde68a] pt-3">
+                                <p className="text-[12.5px] font-semibold text-[#78350f]">
+                                  Extracted candidates requiring review (
+                                  {inspectedReport.facts.length})
+                                </p>
+                                <div className="space-y-2">
+                                  {inspectedReport.facts.map((fact, index) => (
+                                    <article
+                                      key={`${fact.field}-${index}`}
+                                      className="rounded-md border border-[#fde68a] bg-white p-3 text-[13px]"
+                                    >
+                                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                        <span className="font-semibold capitalize text-[#0f172a]">
+                                          {fact.field.replaceAll('_', ' ')}
+                                        </span>
+                                        <span className="text-[12px] tabular-nums text-[#64748b]">
+                                          Evidence #{fact.evidence_sequence}
+                                        </span>
+                                      </div>
+                                      <p className="mt-1 font-medium text-[#0f172a]">{fact.value}</p>
+                                      {fact.quote && (
+                                        <blockquote className="mt-1.5 border-l-2 border-[#cbd5e1] pl-2.5 text-[12.5px] text-[#475569]">
+                                          {fact.quote}
+                                        </blockquote>
+                                      )}
+                                      {fact.source_url && (
+                                        <a
+                                          href={fact.source_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="mt-2 inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#4338ca] hover:underline"
+                                        >
+                                          Inspect cited source <ArrowRight size={12} />
+                                        </a>
+                                      )}
+                                    </article>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#fde68a] pt-3 text-[13px]">
+                              <span className="text-[#78350f]">
+                                Review and apply any policy or destination change in the governed
+                                workspace view.
+                              </span>
+                              <button
+                                type="button"
+                                className="od-btn od-btn-primary"
+                                onClick={() =>
+                                  navigateSettings(nextHandoff.tab, nextHandoff.hash)
+                                }
+                              >
+                                {nextHandoff.label} <ArrowRight size={13} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </section>
+                        ) : (
+                          <section className="od-next-step" aria-label="Next step">
+                            <div className="min-w-0 flex-1">
+                              <p className="od-section-label">Next step</p>
+                              <p className="mt-0.5 text-[13px] text-[#334155]">
+                                {inspectedJob.status === 'draft'
+                                  ? draftBlockReasons.length > 0
+                                    ? 'Resolve readiness checks in Agent settings before starting this draft.'
+                                    : 'Start this draft case to collect read-only evidence.'
+                                  : inspectedJob.status === 'failed'
+                                    ? 'Review the error details below, then re-run this workflow or inspect the target workspace view.'
+                                    : ['queued', 'running'].includes(inspectedJob.status)
+                                      ? 'Run is active. Evidence and outcome refresh automatically every few seconds.'
+                                      : 'Desk runs are read-only. Continue in the governed workspace view if changes are needed.'}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {inspectedJob.status === 'draft' && draftBlockReasons.length > 0 && (
+                                <button
+                                  type="button"
+                                  className="od-btn"
+                                  onClick={() => openAgentSettings(decisionServiceOn === false)}
+                                >
+                                  {decisionServiceOn === false
+                                    ? 'Go to decision settings'
+                                    : 'Open Agent settings'}
+                                </button>
+                              )}
+                              {inspectedJob.status === 'failed' && (
+                                <button
+                                  type="button"
+                                  className="od-btn"
+                                  onClick={() => openNewCaseDrawer(inspectedJob.workflow)}
+                                >
+                                  Run again
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="od-btn"
+                                onClick={() =>
+                                  navigateSettings(nextHandoff.tab, nextHandoff.hash)
+                                }
+                              >
+                                {nextHandoff.label} <ArrowRight size={13} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </section>
+                        )}
+
+                        {/* 3. EVIDENCE & CHECKS */}
+                        <section className="space-y-3" aria-labelledby="od-evidence-heading">
+                          <dl className="od-evidence-summary">
+                            <div className="od-evidence-cell">
+                              <dt>Finished checks</dt>
+                              <dd className={statusTextTone(inspectedJob.status)}>
+                                {formatStatusLabel(inspectedJob.status)}
+                              </dd>
+                              <p className="tabular-nums">
+                                {inspectedJob.status === 'draft'
+                                  ? 'Not started · no model calls'
+                                  : detailLoading
+                                    ? 'Loading check log…'
+                                    : matchedDetail
+                                      ? `${inspectedSteps.length} check${inspectedSteps.length === 1 ? '' : 's'} recorded`
+                                      : 'Step count unavailable'}
+                              </p>
+                            </div>
+
+                            <div className="od-evidence-cell">
+                              <dt>Proposed actions</dt>
+                              <dd
+                                className={
+                                  inspectedHasProposal ? 'text-[#b45309]' : 'text-[#0f172a]'
+                                }
+                              >
+                                {inspectedHasProposal
+                                  ? 'Awaiting review'
+                                  : inspectedReport?.summary
+                                    ? 'None proposed'
+                                    : 'Not submitted'}
+                              </dd>
+                              <p>
+                                {inspectedReport?.facts?.length
+                                  ? `${inspectedReport.facts.length} candidate fact${inspectedReport.facts.length === 1 ? '' : 's'}`
+                                  : inspectedHasProposal
+                                    ? 'Review required before changes'
+                                    : 'No configuration or record change'}
+                              </p>
+                            </div>
+
+                            <div className="od-evidence-cell">
+                              <dt>Confirmed provider results</dt>
+                              <dd
+                                className={
+                                  inspectedReceipt?.status === 'confirmed'
+                                    ? 'text-[#15803d]'
+                                    : 'text-[#475569]'
+                                }
+                              >
+                                {inspectedReceipt?.status
+                                  ? formatStatusLabel(inspectedReceipt.status)
+                                  : 'No provider write'}
+                              </dd>
+                              <p>
+                                {inspectedReceipt?.summary ||
+                                  'Desk runs are read-only; delivery receipts appear in Playbooks.'}
+                              </p>
+                            </div>
+                          </dl>
+
+                          <div className="od-card">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 id="od-evidence-heading" className="od-section-heading">
+                                Evidence & checks
+                              </h3>
+                              <span className="text-[12.5px] tabular-nums text-[#64748b]">
+                                {detailLoading
+                                  ? 'Loading…'
+                                  : `${inspectedSteps.length} check${inspectedSteps.length === 1 ? '' : 's'}`}
+                              </span>
+                            </div>
+
+                            {detailLoading ? (
+                              <div className="mt-3 space-y-2" role="status">
+                                <div className="dm-skeleton h-9 w-full" />
+                                <div className="dm-skeleton h-9 w-full" />
+                              </div>
+                            ) : inspectedSteps.length > 0 ? (
+                              <ol className="mt-3 divide-y divide-[#edf1f5]">
+                                {inspectedSteps.map((step) => {
+                                  const stepStamp =
+                                    step.completed_at ||
+                                    step.updated_at ||
+                                    step.created_at ||
+                                    step.timestamp ||
+                                    null;
+                                  return (
+                                    <li key={step.sequence} className="py-3 first:pt-1 last:pb-0">
+                                      <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+                                        <div className="flex items-center gap-2">
+                                          <CheckCircle2
+                                            size={14}
+                                            className={`shrink-0 ${statusTextTone(step.status)}`}
+                                            aria-hidden="true"
+                                          />
+                                          <span className="font-semibold text-[#0f172a]">
+                                            {step.sequence}.{' '}
+                                            {STEP_NAMES[step.tool] || 'Operations check'}
+                                          </span>
+                                          {step.actor && (
+                                            <span className="text-[12px] text-[#64748b]">
+                                              · {formatActorLabel(step.actor)}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="flex items-center gap-2.5 text-[12.5px] tabular-nums">
+                                          <span
+                                            className={`font-semibold ${statusTextTone(step.status)}`}
+                                          >
+                                            {formatStatusLabel(step.status)}
+                                          </span>
+                                          <span className="text-[#64748b]">
+                                            {stepStamp ? formatStamp(stepStamp) : 'Time not recorded'}
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <details className="mt-2 text-[12.5px]">
+                                        <summary className="cursor-pointer font-medium text-[#4338ca] hover:underline">
+                                          Inspect recorded check output
+                                        </summary>
+                                        <pre className="mt-2 max-h-64 overflow-x-auto rounded-md border border-[#e2e8f0] bg-[#f8fafc] p-3 font-mono text-[12px] leading-relaxed text-[#334155]">
+                                          {JSON.stringify(step.result, null, 2)}
+                                        </pre>
+                                      </details>
+                                    </li>
+                                  );
+                                })}
+                              </ol>
+                            ) : (
+                              <p className="mt-2 text-[13px] text-[#64748b]">
+                                No individual check steps have been recorded for this run yet.
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Recorded Subagents (only when present in API response) */}
+                          {inspectedSubagents.length > 0 && (
+                            <div className="od-card">
+                              <div className="flex items-center justify-between gap-2">
+                                <h4 className="od-section-heading">Recorded subagents</h4>
+                                <span className="text-[12.5px] tabular-nums text-[#64748b]">
+                                  {inspectedSubagents.length} recorded
+                                </span>
+                              </div>
+                              <ul className="mt-3 divide-y divide-[#edf1f5] text-[13px]">
+                                {inspectedSubagents.map((sub, idx) => (
+                                  <li
+                                    key={sub.id || `${sub.name || 'subagent'}-${idx}`}
+                                    className="py-2.5 first:pt-0 last:pb-0"
+                                  >
+                                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                      <span className="font-semibold text-[#0f172a]">
+                                        {sub.name || sub.role || `Subagent ${idx + 1}`}
+                                      </span>
+                                      <div className="flex items-center gap-2 text-[12.5px] tabular-nums">
+                                        {sub.status && (
+                                          <span
+                                            className={`font-semibold ${statusTextTone(sub.status)}`}
+                                          >
+                                            {formatStatusLabel(sub.status)}
+                                          </span>
+                                        )}
+                                        {sub.completed_at && (
+                                          <span className="text-[#64748b]">
+                                            {formatStamp(sub.completed_at)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    {sub.summary && (
+                                      <p className="mt-1 leading-relaxed text-[#475569]">
+                                        {sub.summary}
+                                      </p>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </section>
+
+                        {/* 4. COLLAPSED TECHNICAL DETAILS */}
+                        {hasTechnicalDetails && (
+                          <details className="od-details">
+                            <summary>
+                              <span>Technical details</span>
+                              <ChevronDown size={14} className="text-[#64748b]" aria-hidden="true" />
+                            </summary>
+                            <dl className="od-details-grid">
+                              <div>
+                                <dt>Run ID</dt>
+                                <dd className="font-mono">{inspectedJob.id}</dd>
+                              </div>
+                              <div>
+                                <dt>Workflow key</dt>
+                                <dd className="font-mono">{inspectedJob.workflow}</dd>
+                              </div>
+                              <div>
+                                <dt>Target identifier</dt>
+                                <dd className="font-mono">
+                                  {inspectedJob.target || 'Not recorded'}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>Last recorded update</dt>
+                                <dd>{formatStamp(inspectedJob.updated_at)}</dd>
+                              </div>
+                              {inspectedReport?.evidence_sequences &&
+                                inspectedReport.evidence_sequences.length > 0 && (
+                                  <div>
+                                    <dt>Evidence sequences cited</dt>
+                                    <dd className="font-mono">
+                                      {inspectedReport.evidence_sequences.join(', ')}
+                                    </dd>
+                                  </div>
+                                )}
+                              {inspectedUsage?.model_calls != null && (
+                                <div>
+                                  <dt>Evaluation calls</dt>
+                                  <dd>{inspectedUsage.model_calls.toLocaleString()}</dd>
+                                </div>
+                              )}
+                              {inspectedUsage?.total_tokens != null && (
+                                <div>
+                                  <dt>Total tokens</dt>
+                                  <dd>{inspectedUsage.total_tokens.toLocaleString()}</dd>
+                                </div>
+                              )}
+                            </dl>
+                          </details>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
             </>
           )}
@@ -2199,17 +2557,21 @@ export function OperationsJobsPanel({
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-[#0f172a]">Automatic triggers</h3>
-              <p className="mt-0.5 text-xs text-[#64748b]">
+              <h2 className="text-[15px] font-semibold text-[#0f172a]">Automatic triggers</h2>
+              <p className="mt-0.5 text-[13px] text-[#64748b]">
                 Authorize event categories to start read-only checks automatically. Each target is
                 reviewed at most once per day.
               </p>
             </div>
             <span
-              className={`text-xs font-semibold ${
+              className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${
                 state?.policy?.enabled ? 'text-[#15803d]' : 'text-[#64748b]'
               }`}
             >
+              <span
+                className={`od-dot ${state?.policy?.enabled ? 'od-dot-ready' : 'od-dot-neutral'}`}
+                aria-hidden="true"
+              />
               {state?.policy?.enabled ? 'Enabled' : 'Off'}
             </span>
           </div>
@@ -2218,11 +2580,11 @@ export function OperationsJobsPanel({
             {(state?.automatic_workflows || []).map((id) => (
               <label
                 key={id}
-                className="flex cursor-pointer items-start gap-3 px-4 py-3.5 text-sm hover:bg-[#f8fafc]"
+                className="flex cursor-pointer items-start gap-3 px-4 py-3.5 text-[13.5px] hover:bg-[#f8fafc]"
               >
                 <input
                   type="checkbox"
-                  className="mt-1 h-4 w-4 accent-[#1d4ed8]"
+                  className="mt-1 h-4 w-4 accent-[#4f46e5]"
                   checked={selectedTriggers.includes(id)}
                   disabled={!owner || busy}
                   onChange={(event) => {
@@ -2238,26 +2600,26 @@ export function OperationsJobsPanel({
                   <strong className="block font-semibold text-[#0f172a]">
                     {SKILLS.find((item) => item.id === id)?.title || id}
                   </strong>
-                  <span className="mt-0.5 block text-xs text-[#64748b]">
+                  <span className="mt-0.5 block text-[13px] text-[#64748b]">
                     {id === 'connector-review'
                       ? 'Review failed PostgreSQL loads or an offline sync worker at most once a day.'
                       : id === 'sync-investigation'
-                      ? 'Starts when a delivery job fails.'
-                      : id === 'customer-onboarding'
-                        ? 'Starts when a historical import finishes or fails.'
-                        : 'Starts when a current decision identifies missing company fit evidence.'}
+                        ? 'Starts when a delivery job fails.'
+                        : id === 'customer-onboarding'
+                          ? 'Starts when a historical import finishes or fails.'
+                          : 'Starts when a current decision identifies missing company fit evidence.'}
                   </span>
                 </span>
               </label>
             ))}
             {state && !(state.automatic_workflows || []).length && (
-              <p className="p-4 text-xs text-[#64748b]">
+              <p className="p-4 text-[13px] text-[#64748b]">
                 No automatic trigger categories are returned by the service.
               </p>
             )}
           </div>
 
-          <p className="text-xs text-[#64748b]">
+          <p className="text-[13px] text-[#64748b]">
             Scoring analysis and professional-role research remain explicit owner-initiated runs.
             Findings always require review before records or destinations change.
           </p>
@@ -2265,7 +2627,7 @@ export function OperationsJobsPanel({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              className="dm-button dm-button-primary"
+              className="od-btn od-btn-primary"
               disabled={!ready || !owner || busy || !selectedTriggers.length}
               onClick={() =>
                 void act(async () => {
@@ -2282,7 +2644,7 @@ export function OperationsJobsPanel({
             </button>
             <button
               type="button"
-              className="dm-button"
+              className="od-btn"
               disabled={!owner || busy || !state?.policy?.enabled}
               onClick={() =>
                 void act(async () => {
@@ -2300,18 +2662,26 @@ export function OperationsJobsPanel({
           </div>
 
           {!owner && state && (
-            <p className="text-xs text-[#64748b]">
+            <p className="text-[13px] text-[#64748b]">
               Workspace owner permission is required to save or disable automatic triggers.
             </p>
           )}
           {!ready && state && (
-            <p className="text-xs text-[#b45309]">
-              Enable Automatic decisions and verify worker health before activating triggers.
+            <p className="text-[13px] text-[#b45309]">
+              Enable Automatic decisions and verify worker health in{' '}
+              <button
+                type="button"
+                className="font-semibold text-[#4338ca] hover:underline"
+                onClick={() => openAgentSettings(decisionServiceOn === false)}
+              >
+                Agent settings
+              </button>{' '}
+              before activating triggers.
             </p>
           )}
         </div>
 
-        {/* TAB 3: INSTRUCTIONS */}
+        {/* TAB 4: INSTRUCTIONS */}
         <div
           role="tabpanel"
           id="ops-desk-panel-instructions"
@@ -2321,15 +2691,15 @@ export function OperationsJobsPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-[#0f172a]">Workflow instructions</h3>
-              <p className="mt-0.5 text-xs text-[#64748b]">
+              <h2 className="text-[15px] font-semibold text-[#0f172a]">Workflow instructions</h2>
+              <p className="mt-0.5 text-[13px] text-[#64748b]">
                 Choose a workflow to inspect or update its role guidance and review format.
               </p>
             </div>
             <label className="w-full sm:w-72">
               <span className="sr-only">Choose workflow instructions</span>
               <select
-                className="dm-input w-full text-xs"
+                className="od-input w-full"
                 value={workflow}
                 onChange={(e) => setWorkflow(e.target.value)}
               >
@@ -2362,23 +2732,24 @@ export function OperationsJobsPanel({
                 }}
               />
             ) : (
-              <p className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-4 text-xs text-[#64748b]">
+              <p className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-4 text-[13px] text-[#64748b]">
                 No editable instruction profile is returned for this workflow.
               </p>
             )
           ) : (
-            <p className="text-xs text-[#64748b]">Loading workflow instructions…</p>
+            <p className="text-[13px] text-[#64748b]">Loading workflow instructions…</p>
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-5 py-3 text-xs text-[#64748b]">
+        {/* Quiet Policy Footer */}
+        <footer className="od-footer">
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck size={14} className="text-[#475569]" />
+              <ShieldCheck size={14} className="text-[#475569]" aria-hidden="true" />
               Changes require human review
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Clock3 size={14} className="text-[#475569]" />
+              <Clock3 size={14} className="text-[#475569]" aria-hidden="true" />
               2-minute run limit · up to 12 checks
             </span>
           </div>
@@ -2388,7 +2759,7 @@ export function OperationsJobsPanel({
               : 'Public research not configured'}
           </span>
         </footer>
-      </section>
+      </div>
     </div>
   );
 }
