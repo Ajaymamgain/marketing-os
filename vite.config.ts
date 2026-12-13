@@ -23,15 +23,15 @@ export default defineConfig(() => {
       port: 5173,
       proxy: {
         '/v1': {
-          target: 'http://127.0.0.1:8000',
+          target: process.env.DUAL_MOTION_URL || 'http://127.0.0.1:8000',
           changeOrigin: true,
         },
         '/healthz': {
-          target: 'http://127.0.0.1:8000',
+          target: process.env.DUAL_MOTION_URL || 'http://127.0.0.1:8000',
           changeOrigin: true,
         },
         '/readyz': {
-          target: 'http://127.0.0.1:8000',
+          target: process.env.DUAL_MOTION_URL || 'http://127.0.0.1:8000',
           changeOrigin: true,
         },
       },

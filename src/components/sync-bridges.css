@@ -1,0 +1,26 @@
+.bridge {margin:20px 0 28px;border:1px solid var(--dm-border);border-radius:14px;background:white;box-shadow:var(--surface-shadow);overflow:hidden;font-size:13px}
+.bridge :is(header,footer,h2,strong,.bridge-results) {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bridge :is(header,footer,.bridge-results) {padding:15px 20px}
+.bridge header button,.bridge footer button,.bridge-results button {margin-left:auto}
+.bridge-state {background:#edf1f7;color:#435069;font-weight:550;font-size:12px;border-radius:6px;padding:5px 9px}
+.bridge-state[data-ok=true] {background:#e0f6ed;color:#006748}
+.bridge-flow {display:grid;grid-template-columns:minmax(0,1.25fr) auto minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:20px;background:#f6f9fe;padding:20px;border-block:1px solid #e3eaf5;color:#52647d}
+.bridge-flow select {display:block;margin-top:5px;background:white;border:1px solid #cbd7e7;border-radius:8px;color:#16305b;font-weight:600;width:100%;padding:10px}
+.bridge-flow strong {color:#142c54;margin:4px 0;font-size:15px}
+.bridge code {font-size:12px;overflow-wrap:anywhere}
+.bridge summary {cursor:pointer;color:#164bb8;font-weight:550;padding:10px 0}
+.bridge details div {display:flex;flex-wrap:wrap;gap:4px}
+.bridge details code {padding:2px 6px;background:#e6edf9;border-radius:4px}
+.bridge .bridge-results {gap:14px 36px}
+.bridge-results span {font-size:12px;color:#52627a}
+.bridge-results strong {font-size:15px;font-weight:600;margin-top:4px}
+.bridge footer {border-top:1px solid var(--dm-border);color:#465a76}
+.bridge > p {padding:10px 20px 16px;font-size:13px}
+.bridge > p[role=alert] {color:#a02f16}
+.bridge > p[role=status] {background:#edf5ff;color:#214987;padding-top:15px}
+@media(max-width:900px){
+  .bridge-flow {grid-template-columns:minmax(0,1fr);gap:6px}
+  .bridge-flow>svg {transform:rotate(90deg)}
+  .bridge footer span {flex:1 1 170px}
+  .bridge footer button,.bridge-results button {margin-left:0}
+}

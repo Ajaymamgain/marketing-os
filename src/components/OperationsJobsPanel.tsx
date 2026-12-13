@@ -846,7 +846,7 @@ export function OperationsJobsPanel({
             </div>)}
         </div>
         <p>{state?.strategy_model_configured && !state.configured && !unavailable
-          ? 'A separate model is configured for strategy drafts only. '
+          ? 'A separate model supports strategy drafts and warehouse reviews. '
           : ''}Agents read approved sources and prepare proposals. Publishing remains a separate step.</p>
       </section>
       {/* Compact 12-Column Flat Ledger Strip (answers what can run and what needs attention) */}
@@ -2239,7 +2239,9 @@ export function OperationsJobsPanel({
                     {SKILLS.find((item) => item.id === id)?.title || id}
                   </strong>
                   <span className="mt-0.5 block text-xs text-[#64748b]">
-                    {id === 'sync-investigation'
+                    {id === 'connector-review'
+                      ? 'Review failed PostgreSQL loads or an offline sync worker at most once a day.'
+                      : id === 'sync-investigation'
                       ? 'Starts when a delivery job fails.'
                       : id === 'customer-onboarding'
                         ? 'Starts when a historical import finishes or fails.'

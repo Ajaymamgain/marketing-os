@@ -1761,3 +1761,16 @@ export async function discoverAdAccounts(provider: 'google-ads' | 'linkedin-ads'
   )) throw new Error('The account list could not be verified. Reload accounts.');
   return { accounts: data.accounts, incomplete_managers: data.incomplete_managers || [] };
 }
+
+export type BridgeRoute = {
+  source: string; name: string; enabled: boolean; verified: number; pending: number;
+  last_verified: string | null; failure: string | null; fields: string[];
+};
+export type BridgeStatus = {sample?: boolean; online: boolean; can_review: boolean; routes: BridgeRoute[]};
+export const getBridges = (): Promise<BridgeStatus> => productGet('/v1/bridges');
+export const changeBridge = (source: string, enabled: boolean) =>
+  connectorPost('/v1/bridges', {source, enabled});
+export const reviewBridges = () => connectorPost('/v1/operations/jobs', {
+  workflow: 'connector-review', target: 'warehouse', request_key: crypto.randomUUID()
+});
+export const bridgeReport = (id: string) => productGet('/v1/operations/jobs/' + encodeURIComponent(id));

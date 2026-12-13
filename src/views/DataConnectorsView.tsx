@@ -1,3 +1,4 @@
+import { SyncBridges } from '../components/SyncBridges';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronRight, Clock3, ExternalLink, Loader2, Plug, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
@@ -364,6 +365,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     {message && <div className="connections-message" role="status"><CheckCircle2 size={16}/><span>{message}</span><button aria-label="Dismiss message" onClick={() => setMessage('')}><X size={15}/></button></div>}
     {error && !modal && !googleAdsModalOpen && !linkedinAdsModalOpen && <div className="connections-message is-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError('')}><X size={15}/></button></div>}
     {!owner && !loading && <p className="connections-footnote" role="status"><ShieldCheck size={16}/>Workspace owner permission is required to add connections, save credentials, or approve read tools.</p>}
+    {owner && !demo && <SyncBridges />}
     <section aria-labelledby="data-providers-title">
       <div className="connections-section-heading"><div><h2 id="data-providers-title">Data providers</h2><p>Google Ads and LinkedIn Ads are read-only.</p></div>{owner && <button className="connection-button is-primary" onClick={() => { setError(''); setModal('add'); }} disabled={busy}><Plus size={15}/>Add MCP connector</button>}</div>
       <div className="connections-filters"><label className="connections-search"><Search size={16}/><input type="search" aria-label="Search data providers" placeholder="Search data providers" value={query} onChange={e => setQuery(e.target.value)}/></label><div className="connections-categories" role="group" aria-label="Provider categories">{categories.map(item => <button key={item} aria-pressed={category===item} onClick={() => setCategory(item)}>{item}</button>)}</div></div>
