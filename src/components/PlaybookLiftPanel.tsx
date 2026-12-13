@@ -505,7 +505,7 @@ export const PlaybookLiftPanel: React.FC = () => {
         ? `Live pilot (${savedStudies.length})`
         : `Live & imported (${savedStudies.length})`;
 
-  const pilotSetupHref = buildWorkspaceHref({ hash: 'operations-desk' });
+  const pilotSetupHref = buildWorkspaceHref({ hash: 'email-pilots' });
 
   const handleOpenPilotSetup = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (
@@ -606,7 +606,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                   href={pilotSetupHref}
                   onClick={handleOpenPilotSetup}
                   className="pl-btn"
-                  aria-label="Open Marketo email pilot setup in Operations Desk"
+                  aria-label="Open Marketo email pilot setup in Playbooks"
                 >
                   Pilot setup
                   <ArrowUpRight size={14} aria-hidden="true" />

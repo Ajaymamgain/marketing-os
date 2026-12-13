@@ -63,6 +63,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
     placement: 'primary',
     tabs: [
       { id: 'SIGNALS', label: 'Strategies' },
+      { id: 'EMAIL_PILOTS', label: 'Email pilots' },
       { id: 'CONVERSIONS', label: 'Ad delivery' },
     ],
   },
@@ -105,6 +106,7 @@ export const FOOTER_SECTIONS = WORKSPACE_SECTIONS.filter(
 
 export const INDEPENDENT_TABS: ReadonlySet<ActiveNavTab> =
   new Set<ActiveNavTab>([
+    'EMAIL_PILOTS',
     'LIFT',
     'CONNECTORS',
     'SEGMENTS',
@@ -115,6 +117,7 @@ export const INDEPENDENT_TABS: ReadonlySet<ActiveNavTab> =
   ]);
 
 export const TAB_TO_HASH: Record<ActiveNavTab, string> = {
+  EMAIL_PILOTS: 'email-pilots',
   LIFT: 'lift',
   LANDING: 'landing',
   OVERVIEW: 'overview',
@@ -142,6 +145,8 @@ export const HASH_TO_TAB: Record<string, ActiveNavTab> = {
   '': 'LANDING',
   inbox: 'DECISION_OPS',
   reports: 'OVERVIEW',
+  'email-pilots': 'EMAIL_PILOTS',
+  'email-diagnostics': 'EMAIL_PILOTS',
   lift: 'LIFT',
   cases: 'OPERATIONS_DESK',
   landing: 'LANDING',

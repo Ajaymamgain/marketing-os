@@ -42,6 +42,7 @@ import {
 } from './services/api';
 
 import { CommandMenu } from './components/CommandMenu';
+const EmailPilots = lazy(() => import('./components/MarketoEmailPilotsPanel').then(m => ({default:m.MarketoEmailPilotsPanel})));
 const LiftReport = lazy(() => import('./components/PlaybookLiftPanel').then(m => ({default:m.PlaybookLiftPanel})));
 const DemandOverviewView = lazy(() =>
   import('./views/DemandOverviewView').then((m) => ({ default: m.DemandOverviewView }))
@@ -406,6 +407,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                     </div>
                   )}
 
+                  {activeTab === 'EMAIL_PILOTS' && <div className="mx-auto max-w-[1440px]"><EmailPilots /></div>}
                   {activeTab === 'LIFT' && <LiftReport />}
                   {activeTab === 'OVERVIEW' && (
                     <DemandOverviewView

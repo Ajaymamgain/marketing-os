@@ -541,8 +541,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
             )}
           </div>
           <p className="max-w-3xl text-xs leading-relaxed text-[#475569]">
-            Manage randomized account-level Marketo nurture pilots, track enrollment and email
-            delivery, and observe CRM qualified opportunities across control and treatment arms.
+            Compare an extra nurture email with your usual campaign. Only treatment accounts receive the extra email in a live pilot.
           </p>
         </div>
 
@@ -1035,18 +1034,21 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                           >
                             {pilot.mode === 'live' ? 'Live pilot' : 'Dry-run rehearsal'}
                           </span>
+                          {pilot.mode === 'live' && <>
                           <span aria-hidden="true" className="text-xs text-[#94a3b8]">
                             ·
                           </span>
                           <span className={`text-xs font-semibold ${statusInfo.toneClass}`}>
                             {statusInfo.label}
                           </span>
+                          </>}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#64748b] tabular-nums">
                           <span>
                             Assigned {formatDateTime(pilot.assigned_at, 'Not assigned')}
                           </span>
+                          {pilot.mode === 'live' && <>
                           <span aria-hidden="true">·</span>
                           <span>
                             Last sync {formatDateTime(pilot.last_sync, 'Not synced yet')}
@@ -1055,6 +1057,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                           <span>
                             Observed through {formatDateOnly(pilot.observed_through, 'Pending')}
                           </span>
+                          </>}
                           {(pilot.marketo_list_id ||
                             pilot.marketo_campaign_id ||
                             pilot.marketo_email_id) && (
@@ -1171,85 +1174,30 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Compact 3-step count ledger (Assigned -> Marketo delivery -> Qualified CRM) */}
-                    <div className="grid grid-cols-1 divide-y divide-[#e2e8f0] rounded-lg border border-[#e2e8f0] bg-[#f8fafc] md:grid-cols-3 md:divide-x md:divide-y-0">
-                      <div className="px-3.5 py-2.5 tabular-nums">
-                        <p className="text-[11px] font-semibold text-[#475569]">
-                          01. Assigned cohort
-                        </p>
-                        <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Control</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.control)}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Treatment</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.treatment)}
-                            </dd>
-                          </div>
+                    <div className="email-evidence">
+                      <section>
+                        <h4>Assigned accounts</h4>
+                        <dl>
+                          <div><dt>Control</dt><dd>{formatCount(pilot.counts.control)}</dd></div>
+                          <div><dt>Treatment</dt><dd>{formatCount(pilot.counts.treatment)}</dd></div>
                         </dl>
-                      </div>
-
-                      <div className="px-3.5 py-2.5 tabular-nums">
-                        <p className="text-[11px] font-semibold text-[#475569]">
-                          02. Marketo delivery
-                        </p>
-                        <dl className="mt-1.5 grid grid-cols-4 gap-x-2 gap-y-1 text-xs">
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Enrolled</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.enrolled)}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Sent</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.sent)}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Delivered</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.delivered)}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Bounced</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.bounced)}
-                            </dd>
-                          </div>
-                        </dl>
-                      </div>
-
-                      <div className="px-3.5 py-2.5 tabular-nums">
-                        <p className="text-[11px] font-semibold text-[#475569]">
-                          03. Qualified CRM by group
-                        </p>
-                        <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Control</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.qualified_control)}{' '}
-                              <span className="font-normal text-[#64748b]">
-                                ({formatCount(pilot.counts.opt_out_control)} opt-out)
-                              </span>
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-[#64748b]">Treatment</dt>
-                            <dd className="font-semibold text-[#0f172a]">
-                              {formatCount(pilot.counts.qualified_treatment)}{' '}
-                              <span className="font-normal text-[#64748b]">
-                                ({formatCount(pilot.counts.opt_out_treatment)} opt-out)
-                              </span>
-                            </dd>
-                          </div>
-                        </dl>
-                      </div>
+                      </section>
+                      <section>
+                        <h4>Marketo delivery</h4>
+                        {pilot.mode !== 'live' ? <p>Assignment only. This rehearsal sends no email.</p> :
+                          !pilot.last_sync && !pilot.counts.enrolled && !pilot.counts.sent && !pilot.counts.bounced && !pilot.counts.delivered ?
+                          <p>{isLiveDraft ? 'Awaiting launch.' : 'Awaiting delivery evidence from Marketo.'}</p> :
+                          <dl>{(['enrolled','sent','delivered','bounced'] as const).map(k=>
+                            <div key={k}><dt>{k}</dt><dd>{formatCount(pilot.counts[k])}</dd></div>)}</dl>}
+                      </section>
+                      <section>
+                        <h4>CRM qualification</h4>
+                        {pilot.mode !== 'live' ? <p>Rehearsals are excluded from lift estimates.</p> :
+                          !pilot.observed_through ? <p>Waiting for CRM and email activity to sync.</p> :
+                          <dl>{(['control','treatment'] as const).map(arm=>
+                            <div key={arm}><dt>{arm}</dt><dd>{formatCount(pilot.counts[`qualified_${arm}` as const])}</dd>
+                            <small>{formatCount(pilot.counts[`opt_out_${arm}` as const])} opted out</small></div>)}</dl>}
+                      </section>
                     </div>
                   </article>
                 );

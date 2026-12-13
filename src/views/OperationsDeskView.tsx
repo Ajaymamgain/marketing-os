@@ -2,14 +2,15 @@ import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
-import { MarketoEmailPilotsPanel } from '../components/MarketoEmailPilotsPanel';
 import { OperationsJobsPanel } from '../components/OperationsJobsPanel';
 
 interface OperationsDeskViewProps {
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
-export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({ onNavigateTab }) => {
+export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({
+  onNavigateTab,
+}) => {
   const navigate = (tab: ActiveNavTab) => {
     onNavigateTab?.(tab);
   };
@@ -20,15 +21,18 @@ export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({ onNaviga
         <div>
           <h1>Operations Desk</h1>
           <p>
-            Review cases, manage agent workflows and inspect proposed changes before delivery.
+            Review cases, manage agent workflows and inspect proposed changes
+            before delivery.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="dm-button" onClick={() => {
-            const panel = document.getElementById('email-pilots');
-            panel?.focus({preventScroll: true});
-            panel?.scrollIntoView({block: 'start'});
-          }}>Email pilots ↓</button>
+          <button
+            type="button"
+            className="dm-button"
+            onClick={() => navigate('EMAIL_PILOTS')}
+          >
+            Email pilots <ArrowRight size={14} />
+          </button>
           {onNavigateTab ? (
             <>
               <button
@@ -69,12 +73,15 @@ export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({ onNaviga
         </div>
       </header>
 
-      <div id="decision-service-settings" tabIndex={-1} className="scroll-mt-4 outline-none">
+      <div
+        id="decision-service-settings"
+        tabIndex={-1}
+        className="scroll-mt-4 outline-none"
+      >
         <ApiDecisionsControl />
       </div>
 
       <OperationsJobsPanel light onNavigateTab={onNavigateTab} />
-      <div id="email-pilots" tabIndex={-1}><MarketoEmailPilotsPanel /></div>
     </div>
   );
 };

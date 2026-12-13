@@ -930,7 +930,7 @@ export interface SegmentSources {
   marketo:{mcp_verified:boolean;native_adapter_configured:boolean;last_activity_sync:{completed_at?:string;fetched_records?:number;ingested_records?:number}|null;catalog:{status:string;stored_assets:number;last_attempt_at?:string;last_success_at?:string;errors?:Record<string,string>}};
 }
 export const fetchSegmentSources=()=>segmentGet<SegmentSources>('/v1/segments/sources');
-export interface ApiDecisionControl {enabled:boolean;revision:number;can_edit?:boolean;updated_at?:string;note:string}
+export interface ApiDecisionControl {enabled:boolean;credits_blocked?:boolean;revision:number;can_edit?:boolean;updated_at?:string;note:string}
 export const fetchApiDecisionControl=()=>segmentGet<ApiDecisionControl>('/v1/automation/api-decisions');
 export const saveApiDecisionControl=(enabled:boolean,revision:number)=>connectorPost('/v1/automation/api-decisions',{enabled,revision}) as Promise<ApiDecisionControl>;
 export interface McpToolDefinition {name:string;description:string;inputSchema:Record<string,unknown>;read_candidate:boolean;approved:boolean}
