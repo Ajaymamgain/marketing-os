@@ -1,3 +1,4 @@
+import {sampleScore} from '../scoring/sampleScore';
 /**
  * Believable read-only sample workspace fixtures (?demo=1 only).
  * Uses exclusively reserved .example domains. Zero real customer data,
@@ -80,7 +81,10 @@ interface SampleUnitSpec {
 
 const FORMULA = 'fit * 0.35 + intent * 0.40 + coverage * 0.25';
 
-export const SAMPLE_UNITS: SampleUnitSpec[] = [
+type SampleInputs = Omit<SampleUnitSpec, 'composite'|'scoreHistory'> & {
+  scoreHistory: Omit<SampleUnitSpec['scoreHistory'][number],'composite_score'>[];
+};
+const sampleInputs: SampleInputs[] = [
   {
     key: 'atlas-cloud.example::cloud_observability',
     domain: 'atlas-cloud.example',
@@ -97,7 +101,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 91,
     intent: 84,
     coverage: 100,
-    composite: 89.9,
     grade: 'A1',
     priorityBand: 'P1_IMMEDIATE_SALES',
     routingState: 'SALES_LANE',
@@ -198,7 +201,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 91,
         intent_score: 52,
         coverage_score: 33,
-        composite_score: 60.9,
         decision_applied: false,
       },
       {
@@ -207,7 +209,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 91,
         intent_score: 68,
         coverage_score: 67,
-        composite_score: 75.8,
         decision_applied: true,
       },
       {
@@ -216,7 +217,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 91,
         intent_score: 78,
         coverage_score: 100,
-        composite_score: 88.1,
         decision_applied: true,
       },
       {
@@ -225,7 +225,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 91,
         intent_score: 84,
         coverage_score: 100,
-        composite_score: 89.9,
         decision_applied: true,
       },
     ],
@@ -265,7 +264,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 88,
     intent: 62,
     coverage: 67,
-    composite: 72.4,
     grade: 'B1',
     priorityBand: 'P3_MARKETING_PLAY',
     routingState: 'MARKETING_LANE',
@@ -310,6 +308,19 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         evidence: 'Explored billing export connector documentation.',
         lastEngaged: '2026-12-05T11:30:00Z',
       },
+      {
+        name: 'Avery Shaw',
+        title: 'Finance Analyst',
+        email: 'avery.shaw@atlas-cloud.example',
+        role: 'user',
+        seniority: 'Manager',
+        active: false,
+        consent: 'opted_out',
+        provenance: 'human',
+        confidence: 1,
+        evidence: 'Unsubscribed from marketing email.',
+        lastEngaged: '2026-11-27T11:30:00Z',
+      },
     ],
     recentSignals: [
       {
@@ -328,7 +339,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 88,
         intent_score: 48,
         coverage_score: 33,
-        composite_score: 58.3,
         decision_applied: true,
       },
       {
@@ -337,7 +347,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 88,
         intent_score: 62,
         coverage_score: 67,
-        composite_score: 72.4,
         decision_applied: true,
       },
     ],
@@ -360,7 +369,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 86,
     intent: 71,
     coverage: 0,
-    composite: 58.5,
     grade: 'B2',
     priorityBand: 'MONITOR',
     routingState: 'HOLD',
@@ -429,7 +437,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 86,
         intent_score: 59,
         coverage_score: 0,
-        composite_score: 53.7,
         decision_applied: true,
       },
       {
@@ -438,7 +445,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 86,
         intent_score: 71,
         coverage_score: 0,
-        composite_score: 58.5,
         decision_applied: true,
       },
     ],
@@ -470,7 +476,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 84,
     intent: 79,
     coverage: 100,
-    composite: 86.0,
     grade: 'A1',
     priorityBand: 'P2_SALES_READY',
     routingState: 'SALES_LANE',
@@ -546,7 +551,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 84,
         intent_score: 64,
         coverage_score: 67,
-        composite_score: 71.8,
         decision_applied: true,
       },
       {
@@ -555,7 +559,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 84,
         intent_score: 79,
         coverage_score: 100,
-        composite_score: 86.0,
         decision_applied: true,
       },
     ],
@@ -587,7 +590,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 82,
     intent: 68,
     coverage: 67,
-    composite: 72.7,
     grade: 'B1',
     priorityBand: 'P3_MARKETING_PLAY',
     routingState: 'MARKETING_LANE',
@@ -650,7 +652,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 82,
         intent_score: 54,
         coverage_score: 67,
-        composite_score: 67.1,
         decision_applied: true,
       },
       {
@@ -659,7 +660,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 82,
         intent_score: 68,
         coverage_score: 67,
-        composite_score: 72.7,
         decision_applied: true,
       },
     ],
@@ -682,7 +682,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 90,
     intent: 58,
     coverage: 33,
-    composite: 63.0,
     grade: 'B2',
     priorityBand: 'MONITOR',
     routingState: 'HOLD',
@@ -750,7 +749,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 90,
         intent_score: 58,
         coverage_score: 33,
-        composite_score: 63.0,
         decision_applied: true,
       },
     ],
@@ -782,7 +780,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 89,
     intent: 88,
     coverage: 100,
-    composite: 91.4,
     grade: 'A1',
     priorityBand: 'P1_IMMEDIATE_SALES',
     routingState: 'SALES_LANE',
@@ -858,7 +855,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 89,
         intent_score: 79,
         coverage_score: 100,
-        composite_score: 87.8,
         decision_applied: true,
       },
       {
@@ -867,7 +863,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 89,
         intent_score: 88,
         coverage_score: 100,
-        composite_score: 91.4,
         decision_applied: true,
       },
     ],
@@ -890,7 +885,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 78,
     intent: 81,
     coverage: 67,
-    composite: 76.5,
     grade: 'A2',
     priorityBand: 'P2_SALES_READY',
     routingState: 'SALES_LANE',
@@ -953,7 +947,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 78,
         intent_score: 81,
         coverage_score: 67,
-        composite_score: 76.5,
         decision_applied: true,
       },
     ],
@@ -976,7 +969,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 74,
     intent: 34,
     coverage: 33,
-    composite: 47.8,
     grade: 'C1',
     priorityBand: 'MONITOR',
     routingState: 'MARKETING_LANE',
@@ -1023,7 +1015,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 74,
         intent_score: 34,
         coverage_score: 33,
-        composite_score: 47.8,
         decision_applied: true,
       },
     ],
@@ -1046,7 +1037,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 79,
     intent: 64,
     coverage: 67,
-    composite: 70.0,
     grade: 'B1',
     priorityBand: 'P3_MARKETING_PLAY',
     routingState: 'MARKETING_LANE',
@@ -1097,7 +1087,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 79,
         intent_score: 64,
         coverage_score: 67,
-        composite_score: 70.0,
         decision_applied: true,
       },
     ],
@@ -1120,7 +1109,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 83,
     intent: 52,
     coverage: 0,
-    composite: 49.9,
     grade: 'C1',
     priorityBand: 'MONITOR',
     routingState: 'HOLD',
@@ -1148,7 +1136,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 83,
         intent_score: 52,
         coverage_score: 0,
-        composite_score: 49.9,
         decision_applied: true,
       },
     ],
@@ -1171,7 +1158,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 87,
     intent: 76,
     coverage: 100,
-    composite: 85.9,
     grade: 'A1',
     priorityBand: 'P2_SALES_READY',
     routingState: 'SALES_LANE',
@@ -1247,7 +1233,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 87,
         intent_score: 63,
         coverage_score: 67,
-        composite_score: 72.4,
         decision_applied: true,
       },
       {
@@ -1256,7 +1241,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 87,
         intent_score: 76,
         coverage_score: 100,
-        composite_score: 85.9,
         decision_applied: true,
       },
     ],
@@ -1279,7 +1263,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     fit: 61,
     intent: 22,
     coverage: 0,
-    composite: 30.2,
     grade: 'D1',
     priorityBand: 'MONITOR',
     routingState: 'HOLD',
@@ -1310,7 +1293,6 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
         fit_score: 61,
         intent_score: 22,
         coverage_score: 0,
-        composite_score: 30.2,
         decision_applied: true,
       },
     ],
@@ -1318,6 +1300,21 @@ export const SAMPLE_UNITS: SampleUnitSpec[] = [
     sampleStatus: 'held',
   },
 ];
+
+export const SAMPLE_UNITS: SampleUnitSpec[] = sampleInputs.map(unit => ({
+  ...unit,
+  composite: sampleScore(unit.fit,unit.intent,unit.coverage),
+  scoreHistory:unit.scoreHistory.map(snapshot=>({
+    ...snapshot,
+    composite_score: sampleScore(snapshot.fit_score,snapshot.intent_score,snapshot.coverage_score)
+  }))
+}));
+
+function unitScore(key:string) {
+  const unit=SAMPLE_UNITS.find(u=>u.key===key);
+  if(!unit) throw new Error('Missing sample unit '+key);
+  return unit.composite;
+}
 
 function buildJevDecision(spec: SampleUnitSpec) {
   return {
@@ -1612,28 +1609,28 @@ export function buildDemoCustomPlaybooks() {
           account_domain: 'atlas-cloud.example',
           need_key: 'cloud_observability',
           noul_score: 0.84,
-          composite_score: 89.9,
+          composite_score: unitScore('atlas-cloud.example::cloud_observability'),
         },
         {
           demand_unit_key: 'solstice-grid.example::grid_forecasting',
           account_domain: 'solstice-grid.example',
           need_key: 'grid_forecasting',
           noul_score: 0.91,
-          composite_score: 91.4,
+          composite_score: unitScore('solstice-grid.example::grid_forecasting'),
         },
         {
           demand_unit_key: 'northwind-freight.example::fleet_telemetry',
           account_domain: 'northwind-freight.example',
           need_key: 'fleet_telemetry',
           noul_score: 0.79,
-          composite_score: 86.0,
+          composite_score: unitScore('northwind-freight.example::fleet_telemetry'),
         },
         {
           demand_unit_key: 'redwood-security.example::identity_posture',
           account_domain: 'redwood-security.example',
           need_key: 'identity_posture',
           noul_score: 0.78,
-          composite_score: 85.9,
+          composite_score: unitScore('redwood-security.example::identity_posture'),
         },
       ],
     },
@@ -1658,40 +1655,54 @@ export function buildDemoCustomPlaybooks() {
           account_domain: 'atlas-cloud.example',
           need_key: 'finops_governance',
           noul_score: 0.61,
-          composite_score: 72.4,
+          composite_score: unitScore('atlas-cloud.example::finops_governance'),
         },
         {
           demand_unit_key: 'veridian-bio.example::clinical_data_mesh',
           account_domain: 'veridian-bio.example',
           need_key: 'clinical_data_mesh',
           noul_score: 0.64,
-          composite_score: 72.7,
+          composite_score: unitScore('veridian-bio.example::clinical_data_mesh'),
         },
         {
           demand_unit_key: 'kestrel-logistics.example::route_optimization',
           account_domain: 'kestrel-logistics.example',
           need_key: 'route_optimization',
           noul_score: 0.59,
-          composite_score: 70.0,
+          composite_score: unitScore('kestrel-logistics.example::route_optimization'),
         },
       ],
     },
   ];
 }
 
+export const nurturePlay = 'marketo_educational_nurture';
+export const demoNurtureKey = 'atlas-cloud.example::finops_governance';
+export function nurtureExclusion(unit: SampleUnitSpec) {
+  if (unit.blockers.length) return unit.blockers[0].message;
+  if (unit.coverage === 0 || unit.routingState === 'HOLD') return 'Coverage or consent needs review';
+  if (unit.routingState !== 'MARKETING_LANE') return 'Reserved for sales follow-up';
+  if (unit.recommendedPlay !== nurturePlay) return 'A different play is recommended';
+  if (!unit.members.some(m=>m.active && m.consent==='allowed')) return 'No active contacts with consent';
+  return '';
+}
+
+function sampleList(spec:SampleUnitSpec, code:string) {
+  if(spec.routingState==='HOLD')return null;
+  const play=code==='*'?spec.recommendedPlay:code;
+  if(play===nurturePlay)return 4102;
+  if(play==='executive_technical_briefing')return 4108;
+  return null;
+}
+
 export function buildDemoAudiencePlaybookConfig(demandUnitKey: string, playCode: string) {
   const spec = SAMPLE_UNITS.find((u) => u.key === demandUnitKey);
   if (!spec) return null;
-  const hasMapping =
-    playCode === 'marketo_educational_nurture' ||
-    playCode === 'executive_technical_briefing' ||
-    (playCode === '*' && spec.routingState !== 'HOLD');
-
   return {
     demand_unit_key: spec.key,
     need_key: spec.needKey,
     play_code: playCode || '*',
-    marketo_list_id: hasMapping ? 4102 : null,
+    marketo_list_id: sampleList(spec,playCode),
     enabled: false,
     updated_at: spec.lastScoredAt,
   };
@@ -1705,14 +1716,17 @@ export function buildDemoAudiencePlaybookPreview(
   const spec = SAMPLE_UNITS.find((u) => u.key === demandUnitKey);
   if (!spec) return null;
 
-  const eligibleContacts = spec.members.filter((m) => m.active && m.consent === 'allowed').length;
+  const mismatch=playCode!=='*' && spec.recommendedPlay!==playCode;
+  const hold=mismatch || spec.routingState==='HOLD' || !!spec.blockers.length || spec.coverage===0;
+  const eligibleContacts = hold?0:spec.members.filter((m) => m.active && m.consent === 'allowed').length;
   const excludedConsent = spec.members.filter((m) => m.consent !== 'allowed').length;
-  const effectiveListId = listId ? Number(listId) : spec.routingState === 'HOLD' ? null : 4102;
+  const effectiveListId = listId ? Number(listId) : sampleList(spec,playCode);
 
   const blockers: string[] = [
     'Sample workspace runs in read-only dry run; external Marketo writes are disabled.',
     ...spec.blockers.map((b) => b.message),
   ];
+  if(mismatch)blockers.push('The selected play differs from this unit’s recommendation.');
   if (!effectiveListId) {
     blockers.push('No dedicated Marketo static list is mapped for this play.');
   }
@@ -1724,7 +1738,7 @@ export function buildDemoAudiencePlaybookPreview(
     stage: spec.stage,
     routing_state: spec.routingState,
     mode: 'dry_run',
-    action: spec.routingState === 'HOLD' ? 'remove' : 'add',
+    action: hold ? 'remove' : 'add',
     reason: spec.whySummary,
     can_apply: false,
     delivery_connection_ready: false,
@@ -1733,7 +1747,7 @@ export function buildDemoAudiencePlaybookPreview(
     candidate_contacts: spec.members.length,
     eligible_contacts: eligibleContacts,
     excluded_for_consent: excludedConsent,
-    excluded_for_segment: 0,
+    excluded_for_segment: spec.members.length-excludedConsent-eligibleContacts,
     blockers,
     evidence: [
       ...spec.positiveSignals,
@@ -1782,7 +1796,7 @@ export function buildDemoAudiencePlaybookPreview(
         executed: false,
       },
       next_action: {
-        action: spec.routingState === 'HOLD' ? 'hold' : 'add',
+        action: hold ? 'hold' : 'add',
         destination_kind: effectiveListId ? 'static_list' : 'none',
         destination_id: effectiveListId ? String(effectiveListId) : null,
         destination_name: effectiveListId ? `DM Sample Static List #${effectiveListId}` : 'Unmapped destination',
@@ -1801,7 +1815,7 @@ export function buildDemoAudiencePlaybookPreview(
         play_code: p.id,
         need_key: spec.needKey,
         enabled: false,
-        marketo_list_id: p.enabled_mappings > 0 ? 4102 : null,
+        marketo_list_id: sampleList(spec,p.id),
         updated_at: spec.lastScoredAt,
       },
     })),
@@ -1809,7 +1823,7 @@ export function buildDemoAudiencePlaybookPreview(
       {
         id: 'marketo_mcp',
         name: 'Adobe Marketo MCP static list',
-        action: spec.routingState === 'HOLD' ? 'hold' : 'dry_run_add',
+        action: hold ? 'hold' : 'dry_run_add',
         status: 'blocked',
         detail: 'Read-only sample mode — live provider connection and write approvals are disabled.',
         suggested_audience: `${eligibleContacts} eligible consented contacts`,
@@ -1829,10 +1843,9 @@ export function buildDemoAudiencePlaybookPreview(
       sample_account: true,
       last_scored_at: spec.lastScoredAt,
       signal_count: spec.recentSignals.length,
-      sources: [
-        { name: 'Web Telemetry (sample)', count: Math.max(1, spec.recentSignals.length) },
-        { name: 'Marketo Activities (sample)', count: Math.max(1, spec.members.length * 2) },
-      ],
+      sources: Array.from(new Set(spec.recentSignals.map(s=>s.source)),name=>({
+        name,count:spec.recentSignals.filter(s=>s.source===name).length
+      })),
       recent_signals: spec.recentSignals.map((s) => ({
         type: s.type,
         source: s.source,

@@ -1,3 +1,4 @@
+import {sampleWeights,sampleScore} from '../scoring/sampleScore';
 import { useState, useEffect } from 'react';
 import {
   ArrowRight,
@@ -108,7 +109,7 @@ export function LandingPageView({ onNavigateTab: go }: LandingPageViewProps) {
     [open, menu] = useState(false);
   const [index, choose] = useState(0),
     [covered, verify] = useState(true),
-    [weights, setWeights] = useState([35, 40, 25]);
+    [weights, setWeights] = useState(sampleWeights);
   const [tool, select] = useState<keyof typeof mcpExamples>('cursor'),
     [copyStatus, copy] = useState('');
   const account = examples[index],
@@ -119,7 +120,7 @@ export function LandingPageView({ onNavigateTab: go }: LandingPageViewProps) {
     ];
   const total = weights.reduce((a, b) => a + b, 0);
   const score = total
-    ? values.reduce((n, v, i) => n + v * weights[i], 0) / total
+    ? sampleScore(values[0],values[1],values[2],weights)
     : null;
   const routes = () =>
     links.map(([label, id]) => (
@@ -292,7 +293,7 @@ export function LandingPageView({ onNavigateTab: go }: LandingPageViewProps) {
             </div>
             {isDemoModeAllowed() && (
               <a href="/?demo=1#decisions">
-                Explore the read-only workspace <ArrowUpRight size={16} />
+                Explore the decision inbox <ArrowUpRight size={16} />
               </a>
             )}
           </div>
@@ -335,7 +336,7 @@ export function LandingPageView({ onNavigateTab: go }: LandingPageViewProps) {
               <span>Weights normalized to 100%</span>
               <button
                 onClick={() => {
-                  setWeights([35, 40, 25]);
+                  setWeights(sampleWeights);
                   verify(!!account.coverage);
                 }}
               >

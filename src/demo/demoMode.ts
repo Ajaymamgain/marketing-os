@@ -33,6 +33,12 @@ export function setDemoModeInUrl(enabled: boolean): void {
   try {
     const url = new URL(window.location.href);
     url.searchParams.set('demo', enabled ? '1' : '0');
+    if (!enabled) {
+      // Discard sample selection and in-memory results before fetching workspace data.
+      for (const param of ['account', 'unit', 'intelligence_view']) url.searchParams.delete(param);
+      window.location.replace(url.href);
+      return;
+    }
     window.history.replaceState(window.history.state, '', url);
     window.dispatchEvent(new CustomEvent(DEMO_MODE_EVENT, { detail: { enabled } }));
   } catch {

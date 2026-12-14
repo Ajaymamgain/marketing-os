@@ -15,13 +15,45 @@ import {
   DecisionRecommendation,
 } from '../services/api';
 import { useAccountContext } from '../context/AccountContext';
-import { buildWorkspaceHref } from '../demo/demoMode';
+import { demoNurtureKey } from '../demo/demoFixtures';
+import { buildWorkspaceHref, isDemoMode } from '../demo/demoMode';
 
 interface Props {
   signals: TelemetrySignal[];
   accounts: AccountDemandUnit[];
   onSelectAccount: (account: AccountDemandUnit) => void;
   onNavigateTab?: (tab: ActiveNavTab) => void;
+}
+
+function actionFor(item: DecisionRecommendation, account?: AccountDemandUnit) {
+  const lane = account?.scoreAudit?.routingState;
+  if (item.blockers.length || !item.coverage_score || lane === 'HOLD') {
+    const missing = !item.coverage_score;
+    return {
+      label: missing ? 'Verify buying group' : 'Review hold',
+      target: missing ? 'coverage' : 'preview',
+      tone: 'hold',
+    };
+  }
+  if (item.overdue_tasks)
+    return { label: 'Resolve overdue work', target: 'tasks', tone: 'hold' };
+  if (lane === 'SALES_LANE')
+    return {
+      label: account?.scoreAudit?.recommendedPlay?.includes('expansion')
+        ? 'Review expansion'
+        : 'Review sales handoff',
+      target: 'preview',
+      tone: 'sales',
+    };
+  if (lane === 'MARKETING_LANE')
+    return {
+      label: /nurture/i.test(account?.scoreAudit?.recommendedPlay || '')
+        ? 'Preview nurture'
+        : 'Review marketing play',
+      target: 'preview',
+      tone: 'marketing',
+    };
+  return { label: 'Review decision', target: 'preview', tone: 'hold' };
 }
 
 type DecisionFilter = 'all' | 'blocked' | 'overdue' | 'ready';
@@ -89,13 +121,17 @@ export const DecisionOperationsView: React.FC<Props> = ({
     [items, accountById],
   );
 
+  const held = (item: DecisionRecommendation) =>
+    !!item.blockers.length ||
+    !item.coverage_score ||
+    accountById.get(item.demand_unit_key)?.scoreAudit?.routingState === 'HOLD';
   const blockedCount = useMemo(
-    () => matchingAccounts.filter((item) => item.blockers.length > 0).length,
+    () => matchingAccounts.filter(held).length,
     [matchingAccounts],
   );
 
   const overdueCount = matchingAccounts.filter(
-    (item) => !item.blockers.length && item.overdue_tasks > 0,
+    (item) => !held(item) && item.overdue_tasks > 0,
   ).length;
   const readyCount = matchingAccounts.length - blockedCount - overdueCount;
 
@@ -103,16 +139,10 @@ export const DecisionOperationsView: React.FC<Props> = ({
     const q = query.trim().toLowerCase();
     return matchingAccounts
       .filter((item) => {
-        if (filter === 'blocked' && item.blockers.length === 0) return false;
-        if (
-          filter === 'overdue' &&
-          (item.blockers.length || !item.overdue_tasks)
-        )
+        if (filter === 'blocked' && !held(item)) return false;
+        if (filter === 'overdue' && (held(item) || !item.overdue_tasks))
           return false;
-        if (
-          filter === 'ready' &&
-          (item.blockers.length > 0 || item.overdue_tasks > 0)
-        )
+        if (filter === 'ready' && (held(item) || item.overdue_tasks > 0))
           return false;
         if (!q) return true;
         const account = accountById.get(item.demand_unit_key);
@@ -121,6 +151,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
           item.account_domain,
           item.need_key.replaceAll('_', ' '),
           item.recommended_action,
+          actionFor(item, account).label,
           ...item.blockers.map((b) => b.message),
         ].some((v) => v?.toLowerCase().includes(q));
       })
@@ -142,6 +173,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
       });
   }, [matchingAccounts, filter, query, sort, accountById]);
 
+  const demo = isDemoMode();
   const hasFilters = filter !== 'all' || query.trim().length > 0;
 
   return (
@@ -182,6 +214,35 @@ export const DecisionOperationsView: React.FC<Props> = ({
         </div>
       </div>
 
+      <a
+        className="guide-entry"
+        href={buildWorkspaceHref({
+          hash: 'playbooks',
+          params: {
+            playbook_view: 'guide',
+            ...(demo
+              ? { account: 'atlas-cloud.example', unit: demoNurtureKey }
+              : { account: focusedDomain, unit: focusedUnitId }),
+          },
+        })}
+      >
+        <img src="/assets/provider-logos/marketo.png" alt="" />
+        <span>
+          <strong>
+            {demo
+              ? 'Walk through a Marketo campaign'
+              : 'Set up Marketo nurture'}
+          </strong>
+          <small>
+            {demo
+              ? 'Follow Atlas Cloud from first signal to delivery and CRM outcomes using sample data.'
+              : 'Connect a source, review scoring and verify your first audience.'}
+          </small>
+        </span>
+        <b>
+          {demo ? 'Start demo' : 'Open guide'} <ArrowRight size={15} />
+        </b>
+      </a>
       <div className="space-y-3">
         <div
           role="group"
@@ -322,7 +383,18 @@ export const DecisionOperationsView: React.FC<Props> = ({
           </div>
           {visible.slice(0, limit).map((item) => {
             const account = accountById.get(item.demand_unit_key);
-            const hasHold = item.blockers.length > 0 || item.overdue_tasks > 0;
+            const action = actionFor(item, account);
+            const hasHold = action.tone === 'hold';
+            const actionHref = buildWorkspaceHref({
+              hash: action.target === 'preview' ? 'playbooks' : action.target,
+              params: {
+                account: item.account_domain,
+                unit: item.demand_unit_key,
+                ...(action.target === 'preview'
+                  ? { playbook_view: 'preview' }
+                  : {}),
+              },
+            });
             return (
               <details key={item.demand_unit_key} className="queue-row">
                 <summary>
@@ -337,7 +409,14 @@ export const DecisionOperationsView: React.FC<Props> = ({
                     </strong>
                     <small>{item.need_key.replaceAll('_', ' ')}</small>
                   </span>
-                  <span className="q-action">{item.recommended_action}</span>
+                  <a
+                    href={actionHref}
+                    className="q-action quick-action"
+                    data-tone={action.tone}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {action.label} <ArrowRight size={14} />
+                  </a>
                   <span className="q-score">
                     <span className="sr-only">Score </span>
                     {item.composite_score.toFixed(1)}
@@ -348,11 +427,11 @@ export const DecisionOperationsView: React.FC<Props> = ({
                     ) : (
                       <CircleCheck size={15} />
                     )}
-                    {item.blockers.length
-                      ? 'Hold'
-                      : hasHold
+                    {!hasHold
+                      ? 'Review'
+                      : item.overdue_tasks && !item.blockers.length
                         ? 'Overdue'
-                        : 'Review'}
+                        : 'Hold'}
                   </span>
                   <ChevronDown size={15} className="q-chevron" />
                 </summary>

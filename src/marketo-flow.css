@@ -1,0 +1,446 @@
+.hex-app .guide-entry,
+.hex-app .eligibility-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-radius: 12px;
+  border: 1px solid #dbdfe4;
+  padding: 14px 18px;
+  background: white;
+  color: #25272d;
+  font-size: 14px;
+  text-decoration: none;
+}
+.guide-entry img,
+.mg-top img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+.guide-entry span {
+  flex: 1 1 180px;
+}
+.guide-entry small,
+.eligibility-line span {
+  display: block;
+  color: #585f6a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.guide-entry b,
+.mg-link,
+.mg-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #a63e13;
+  font-size: 13px;
+  font-weight: 600;
+}
+.guide-entry:hover {
+  border-color: #e47b4f;
+  box-shadow: 0 3px 9px #1c1c2510;
+}
+.hex-app .dm-queue .quick-action {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 8px 10px;
+  font-weight: 560;
+  font-size: 13px;
+  border: 1px solid #e4dfd8;
+  border-radius: 8px;
+  color: #615342;
+  background: #fbf8f3;
+}
+.hex-app .dm-queue .quick-action[data-tone='sales'] {
+  color: #39419a;
+  background: #f4f5ff;
+  border-color: #dcdffa;
+}
+.hex-app .dm-queue .quick-action[data-tone='marketing'] {
+  color: #106452;
+  background: #edf9f4;
+  border-color: #cbeadf;
+}
+.hex-app .dm-queue .quick-action:hover {
+  border-color: currentColor;
+}
+.hex-app .quick-action svg {
+  flex: none;
+}
+.hex-app .eligibility-line span:last-child {
+  margin-left: auto;
+  font-weight: 540;
+}
+.hex-app .mg-card {
+  container-type: inline-size;
+  background: white;
+  border: 1px solid #dddfe2;
+  border-radius: 15px;
+  box-shadow: 0 2px 6px #261f1a04;
+  color: #202128;
+  overflow: hidden;
+}
+.mg-top,
+.mg-card footer,
+.mg-card nav,
+.mg-card nav button,
+.mg-check,
+.mg-row,
+.mg-total,
+.mg-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mg-card .mg-top {
+  padding: 15px 22px;
+  background: #222329;
+  color: #fff;
+  flex-wrap: wrap;
+}
+.mg-top strong {
+  font-size: 16px;
+  font-weight: 590;
+  letter-spacing: -0.02em;
+}
+.mg-top img {
+  background: white;
+  border-radius: 8px;
+  padding: 4px;
+}
+.mg-top span {
+  color: #ffbd98;
+  font-size: 13px;
+  font-weight: 500;
+}
+.mg-top span,
+.mg-top button {
+  margin-left: auto;
+}
+.mg-card nav {
+  gap: 0;
+  background: #fafafa;
+  border-bottom: 1px solid #e7e7e9;
+}
+.hex-app .mg-card nav button {
+  flex: 1 1 20%;
+  min-width: 0;
+  justify-content: center;
+  gap: 8px;
+  min-height: 58px;
+  padding: 9px 4px;
+  font-size: 13px;
+  font-weight: 560;
+  color: #5d6370;
+  border-bottom: 2px solid transparent;
+}
+.mg-card nav b,
+.mg-check > b {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 580;
+  border: 1px solid #dcdfe3;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  background: white;
+  color: #505869;
+}
+.hex-app .mg-card nav [aria-current='step'] {
+  border-color: #ee6d33;
+  color: #a93e0c;
+  background: #fff8f2;
+}
+.mg-card [aria-current='step'] b {
+  background: #ae400f;
+  border-color: #ae400f;
+  color: white;
+}
+.hex-app .mg-card nav button:hover:not(:disabled) {
+  background: #f4f1ed;
+}
+.mg-main {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: clamp(22px, 4cqw, 64px);
+  align-items: start;
+  padding: clamp(20px, 3.4cqw, 48px);
+}
+.mg-intro small {
+  color: #9b3c15;
+  font-size: 12px;
+  font-weight: 600;
+}
+.hex-app .mg-intro h2 {
+  font-size: clamp(25px, 3cqw, 38px);
+  font-weight: 610;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  margin: 10px 0 14px;
+}
+.hex-app .mg-card p {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #5a606c;
+  margin: 0;
+}
+.mg-content {
+  padding: 4px 18px;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  background: #fbfbfc;
+  overflow-wrap: anywhere;
+}
+.mg-content > p,
+.mg-content > .mg-link {
+  padding-block: 14px;
+}
+.mg-check,
+.mg-row,
+.mg-total,
+.mg-bar {
+  justify-content: space-between;
+  padding: 14px 0;
+  font-size: 14px;
+}
+.mg-check + .mg-check,
+.mg-row + .mg-row,
+.mg-metrics + .mg-row,
+.mg-total + .mg-bar,
+.mg-bar + .mg-bar {
+  border-top: 1px solid #e6e7e9;
+}
+.hex-app .mg-row p,
+.hex-app .mg-check p,
+.hex-app .mg-content p {
+  font-size: 13px;
+}
+.mg-row > span,
+.mg-total > span {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+  font-size: 12px;
+  color: #525969;
+  font-weight: 580;
+}
+.mg-row > span[data-kind='good'],
+.mg-content > p.mg-receipt {
+  color: #11674b;
+}
+.mg-row > span[data-kind='warm'],
+.mg-total > span {
+  color: #ab4018;
+}
+.mg-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 0;
+}
+.mg-metrics strong,
+.mg-total strong {
+  display: block;
+  font-size: 25px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.mg-total small,
+.mg-metrics small {
+  color: #636975;
+  font-size: 12px;
+}
+.mg-bar span {
+  width: 80px;
+  font-size: 13px;
+}
+.mg-bar b {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 570;
+}
+.mg-bar div {
+  flex: 1;
+  height: 7px;
+  background: #e7e7e9;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.mg-bar i {
+  display: block;
+  height: 100%;
+  background: #d95b27;
+  border-radius: 8px;
+}
+.mg-card footer {
+  padding: 16px 22px;
+  border-top: 1px solid #e7e7e9;
+  flex-wrap: wrap;
+}
+.mg-card footer button:last-child {
+  margin-left: auto;
+}
+.mg-checks {
+  padding: 22px;
+}
+.mg-check div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mg-checks .mg-link {
+  margin-top: 12px;
+}
+@container (max-width:740px) {
+  .mg-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .hex-app .mg-card nav button {
+    flex-direction: column;
+    font-size: 11px;
+    gap: 5px;
+  }
+  .mg-top span {
+    margin-left: 0;
+  }
+  .mg-top,
+  .mg-card footer {
+    gap: 8px;
+  }
+  .mg-check {
+    flex-wrap: wrap;
+  }
+  .mg-check div {
+    flex-basis: 60%;
+  }
+  .mg-check button {
+    margin-left: auto;
+  }
+}
+@container (max-width:440px) {
+  .mg-main,
+  .mg-checks,
+  .mg-card footer,
+  .mg-card .mg-top {
+    padding: 13px;
+  }
+  .mg-content {
+    padding: 2px 12px;
+  }
+  .hex-app .mg-card nav button {
+    font-size: 10px;
+    letter-spacing: -0.03em;
+    padding-inline: 1px;
+  }
+  .mg-row {
+    gap: 6px;
+  }
+  .mg-row > span {
+    max-width: 40%;
+  }
+  .mg-card footer .dm-button {
+    font-size: 12px;
+    padding-inline: 9px;
+    white-space: normal;
+  }
+  .mg-card footer button:last-child {
+    flex-grow: 1;
+  }
+  .mg-bar span {
+    width: 65px;
+  }
+}
+.pb-shortlist {
+  margin: 18px 0;
+  max-height: 395px;
+  overflow: auto;
+}
+.pb-shortlist p,
+.pb-shortlist small {
+  color: #5b606d;
+  font-size: 13px;
+  margin: 6px 0 12px;
+}
+.pb-shortlist button {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid #e4e6e9;
+  font-size: 13px;
+  padding: 13px 4px;
+  overflow-wrap: anywhere;
+}
+.pb-shortlist button:hover {
+  background: #fcf6ef;
+}
+.pb-shortlist button span {
+  color: #5b606d;
+  text-transform: capitalize;
+}
+.pb-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 650px) {
+  .pb-shortlist button {
+    grid-template-columns: 1fr auto auto;
+  }
+  .pb-shortlist button span {
+    grid-row: 2;
+  }
+  .pb-shortlist button b {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .hex-app .guide-entry b {
+    margin-left: 42px;
+  }
+}
+.mg-card nav {
+  scroll-margin-top: 70px;
+}
+@media (max-width: 640px) {
+  .hex-app main .pb-workspace-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+  }
+  .hex-app main .pb-workspace-nav > button {
+    padding: 6px 1px;
+    white-space: normal;
+    flex-direction: column;
+    font-size: 12px;
+    line-height: 1.15;
+    min-height: 48px;
+    gap: 4px;
+  }
+  .hex-app main .pb-workspace-nav > button:last-child svg {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .hex-app main .pb-workspace-nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .hex-app main .pb-workspace-nav > button {
+    flex: 1 0 30%;
+    flex-direction: row;
+  }
+}

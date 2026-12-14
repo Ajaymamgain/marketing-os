@@ -1,3 +1,5 @@
+import {MarketoGuide} from './MarketoGuide';
+import {demoNurtureKey} from '../demo/demoFixtures';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   ArrowRight,
@@ -36,6 +38,7 @@ import {
   PlaybookRun,
   applyAudiencePlaybook,
   fetchAudiencePlaybookConfig,
+  fetchPlaybookRuns,
   fetchMarketoPlaybookAssets,
   fetchMarketoStaticLists,
   previewAudiencePlaybook,
@@ -54,7 +57,7 @@ interface Props {
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
-type PlaybookSurface = 'library' | 'preview' | 'setup' | 'lift';
+type PlaybookSurface = 'guide' | 'library' | 'preview' | 'setup' | 'lift';
 type LibraryScope = 'all' | 'managed' | 'custom';
 
 type ManagedPlaybook = {
@@ -72,14 +75,15 @@ type StrategySelection =
 
 const surfaces: Array<{ id: PlaybookSurface; label: string }> = [
   { id: 'library', label: 'Library' },
-  { id: 'preview', label: 'Account preview' },
-  { id: 'setup', label: 'Marketo setup' },
+  { id: 'preview', label: 'Eligibility' },
+  { id: 'setup', label: 'Delivery' },
   { id: 'lift', label: 'Lift' },
+  { id: 'guide', label: 'Marketo guide' },
 ];
 
 const readPlaybookSurface = (): PlaybookSurface => {
   const param = new URLSearchParams(window.location.search).get('playbook_view');
-  if (param === 'lift' || param === 'preview' || param === 'setup') return param;
+  if (param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
   return 'library';
 };
 
@@ -100,10 +104,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     () => resolveSelection(accounts, loading),
     [resolveSelection, accounts, loading]
   );
-  const selectedAccount = selection.account;
+  const selectedAccount = selection.status==='default' ? null : selection.account;
   const selectedKey = selectedAccount?.id || '';
 
-  const [accountQuery, setAccountQuery] = useState('');
+
   const [listId, setListId] = useState('');
   const [playCode, setPlayCode] = useState('*');
   const [lists, setLists] = useState<Array<{ id: number; name: string }>>([]);
@@ -112,6 +116,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [role, setRole] = useState('member');
   const [busy, setBusy] = useState<'lists' | 'apply' | 'config' | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [configRevision, setConfigRevision] = useState(0);
   const [configLoading, setConfigLoading] = useState(false);
   const [surface, setSurface] = useState<PlaybookSurface>(readPlaybookSurface);
   const surfaceNav = useRef<HTMLElement>(null);
@@ -134,7 +139,18 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [assetQuery, setAssetQuery] = useState('');
   const [assetError, setAssetError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [latestRun, setLatestRun] = useState<PlaybookRun | null>(null);
+  const [recordedRun, setLatestRun] = useState<PlaybookRun | null>(null);
+  const latestRun=recordedRun?.demand_unit_key===selectedKey && String(recordedRun.marketo_list_id)===listId ? recordedRun:null;
+  const [runError,setRunError]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    setLatestRun(null);setRunError(false);
+    if(!selectedKey||!listId||surface==='library'||surface==='lift')return;
+    fetchPlaybookRuns(selectedKey).then(({runs})=>{
+      if(active)setLatestRun(runs.find(r=>r.demand_unit_key===selectedKey&&String(r.marketo_list_id)===listId)??null);
+    }).catch(()=>{if(active)setRunError(true)});
+    return ()=>{active=false};
+  },[selectedKey,listId,surface,refreshVersion]);
 
   const [customLoadError, setCustomLoadError] = useState<string | null>(null);
   const [customPlaybooks, setCustomPlaybooks] = useState<CustomPlaybook[]>([]);
@@ -160,7 +176,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [customError, setCustomError] = useState<string | null>(null);
 
   useEffect(() => {
-    surfaceNav.current?.scrollIntoView({ block: 'nearest' });
+    surfaceNav.current?.closest('main')?.scrollTo({top:0});
   }, [surface]);
 
   useEffect(() => {
@@ -231,10 +247,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   }, []);
 
   useEffect(() => {
-    loadLists();
-  }, []);
+    if(surface==='setup')loadLists();
+  }, [surface]);
 
   useEffect(() => {
+    setResult(null);
+    setError(null);
     if (!selectedKey) {
       setConfig(null);
       setPlan(null);
@@ -266,7 +284,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedKey, playCode]);
+  }, [selectedKey, playCode, configRevision]);
 
   useEffect(() => {
     if (!selectedKey || configLoading || !config) {
@@ -301,6 +319,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   }, [selectedKey, listId, playCode, refreshVersion, configLoading, config]);
 
   useEffect(() => {
+    if(surface!=='setup')return;
     let cancelled = false;
     fetchMarketoPlaybookAssets()
       .then((next) => {
@@ -314,7 +333,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [surface]);
 
   const loadCustomPlaybooks = async () => {
     try {
@@ -458,7 +477,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const mappingSaved = validListId && String(config?.marketo_list_id ?? '') === currentListId;
 
   const apply = async () => {
-    if (!canEdit || !plan?.can_apply || !mappingSaved || previewLoading || busy) return;
+    if (!canEdit || demoMode || !plan?.can_apply || plan.mode!=='local' || plan.demand_unit_key!==selectedKey ||
+        String(plan.marketo_list_id)!==currentListId || !mappingSaved || previewLoading || busy) return;
+    if (!window.confirm(`Update Marketo list #${currentListId} for ${plan.account_domain} · ${plan.need_key}? This will reconcile membership and may trigger active Marketo campaigns.`)) return;
     setBusy('apply');
     setError(null);
     setResult(null);
@@ -476,7 +497,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   };
 
   const saveMapping = async (enabled: boolean) => {
-    if (!canEdit || !selectedKey || !validListId || busy || configLoading) return;
+    if (!canEdit || demoMode || !selectedKey || !validListId || busy || configLoading) return;
+    if(enabled && !window.confirm(`Enable automatic updates for list #${currentListId} across this need and play? Updates may trigger active Marketo campaigns.`))return;
     setBusy('config');
     setError(null);
     setResult(null);
@@ -534,18 +556,6 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         })
       : 'Not recorded';
 
-  const filteredAccounts = accountQuery.trim()
-    ? accounts.filter((account) =>
-        [account.accountName, account.domain, account.solutionTarget].some((v) =>
-          v?.toLowerCase().includes(accountQuery.trim().toLowerCase())
-        )
-      )
-    : accounts;
-  const selectorAccounts =
-    selectedKey && !filteredAccounts.some((a) => a.id === selectedKey)
-      ? [...accounts.filter((a) => a.id === selectedKey), ...filteredAccounts]
-      : filteredAccounts;
-
   // Unified Library workbench list (managed + custom)
   const libraryTerm = libraryQuery.trim().toLowerCase();
   const managedRows = useMemo<StrategySelection[]>(
@@ -592,11 +602,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     );
   }, [visibleStrategies, selectedStrategyKey]);
 
-  const eligibleUnitsForManaged = useMemo(() => {
-    return accounts.filter(
-      (acc) => acc.committee.coverageScore > 0 && acc.scoreAudit?.routingState !== 'HOLD'
-    );
-  }, [accounts]);
+  const eligibleUnitsForManaged = accounts.filter(a => a.committee.coverageScore > 0 &&
+    a.scoreAudit?.routingState !== 'HOLD' && a.scoreAudit?.recommendedPlay===selectedStrategy?.item.id);
 
   function previewPlaybook(code: string) {
     if (playCode !== code) {
@@ -605,6 +612,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       setListId('');
       setPlan(null);
     }
+    if(!focusedDomain && eligibleUnitsForManaged.length) focusAccount(eligibleUnitsForManaged[0]);
     setSurface('preview');
   }
 
@@ -617,7 +625,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             Choose a strategy, check who qualifies and set up delivery.
           </p>
         </div>
-        {(canEdit || demoMode) && (
+        {surface!=='guide' && (canEdit || demoMode) && (
           <div className="pb-header-actions">
             <button
               type="button"
@@ -645,24 +653,34 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             type="button"
             key={item.id}
             aria-current={surface === item.id ? 'page' : undefined}
-            onClick={() => setSurface(item.id)}
+            onClick={() => {
+              if(item.id==='guide' && demoMode){
+                const unit=accounts.find(a=>a.id===demoNurtureKey);
+                if(unit)focusAccount(unit);
+                setPlayCode('*');
+              }
+              setSurface(item.id);
+            }}
           >
-            {React.createElement({library:Layers,preview:ShieldCheck,setup:Send,lift:Activity}[item.id],{size:15,'aria-hidden':true})} {item.label}
+            {React.createElement({library:Layers,preview:ShieldCheck,setup:Send,lift:Activity,guide:CheckCircle2}[item.id],{size:15,'aria-hidden':true})} {item.label}
           </button>
         ))}
       </nav>
-      {!canEdit && (
+      {!canEdit && !demoMode && surface==='setup' && (
         <p className="pb-access-note">
           Only workspace owners can change rules or approve delivery tools.
         </p>
       )}
 
+      {surface==='guide' && <MarketoGuide demo={demoMode} accounts={accounts} selected={selectedAccount}
+          plan={plan?.demand_unit_key===selectedKey?plan:null} run={latestRun} error={error} runError={runError}
+          open={setSurface} navigate={onNavigateTab} recheck={()=>setConfigRevision(v=>v+1)} />}
       {(surface === 'preview' || surface === 'setup') && error && (
         <div role="alert" className="dm-notice dm-notice-warning">
           {error}
         </div>
       )}
-      {surface !== 'lift' && result && (
+      {surface === 'setup' && result && (
         <div role="status" className="dm-notice">
           {result}
         </div>
@@ -879,7 +897,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         <dd>{pb.enabled_mappings}</dd>
                       </div>
                       <div>
-                        <dt>Eligible demand units</dt>
+                        <dt>Matching recommendations</dt>
                         <dd>
                           {eligibleUnitsForManaged.length} of {accounts.length}
                         </dd>
@@ -892,73 +910,23 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </div>
                     </dl>
 
-                    {!mapped && (
-                      <div className="dm-notice dm-notice-warning" role="status">
-                        <strong>Consequence of missing mapping:</strong> Eligible contacts can be
-                        inspected in Account preview, but no Marketo static-list updates can be
-                        reconciled until a dedicated static list is saved in Marketo setup.
-                      </div>
-                    )}
-
-                    <ol className="pb-workflow-steps" aria-label="Playbook operating sequence">
-                      <li className="pb-workflow-step">
-                        <span className="pb-workflow-step-num">01 · Choose audience</span>
-                        <h3>Select demand unit</h3>
-                        <p>
-                          {selectedAccount
-                            ? `Currently focused on ${selectedAccount.accountName} (${selectedAccount.solutionTarget}).`
-                            : focusedDomain
-                              ? `Account context set to ${focusedDomain}.`
-                              : `${accounts.length} demand units available for eligibility preview.`}
-                        </p>
-                        <button
-                          type="button"
-                          className="pb-link pb-workflow-step-link"
-                          onClick={() => previewPlaybook(pb.id)}
-                        >
-                          Open Account preview <ArrowRight size={14} aria-hidden="true" />
-                        </button>
-                      </li>
-                      <li className="pb-workflow-step">
-                        <span className="pb-workflow-step-num">02 · Check eligibility</span>
-                        <h3>Verify decision &amp; consent</h3>
-                        <p>
-                          Requires a current Decision evaluation, verified buying-group coverage
-                          above zero, and marketing consent before inclusion.
-                        </p>
-                        <button
-                          type="button"
-                          className="pb-link pb-workflow-step-link"
-                          onClick={() => setSurface('lift')}
-                        >
-                          Review Playbook Lift <ArrowRight size={14} aria-hidden="true" />
-                        </button>
-                      </li>
-                      <li className="pb-workflow-step">
-                        <span className="pb-workflow-step-num">03 · Review delivery</span>
-                        <h3>Marketo static-list mapping</h3>
-                        <p>
-                          {mapped
-                            ? `${pb.enabled_mappings} dedicated static-list ${pb.enabled_mappings === 1 ? 'mapping is' : 'mappings are'} configured. Verify Adobe MCP skill approval and readbacks.`
-                            : 'No Marketo static list is assigned yet. Assign a dedicated list in Step 2 of Marketo setup.'}
-                        </p>
-                        <button
-                          type="button"
-                          className="pb-link pb-workflow-step-link"
-                          onClick={() => {
-                            if (playCode !== pb.id) {
-                              setPlayCode(pb.id);
-                              setConfig(null);
-                              setListId('');
-                              setPlan(null);
-                            }
-                            setSurface('setup');
-                          }}
-                        >
-                          Open Marketo setup <ArrowRight size={14} aria-hidden="true" />
-                        </button>
-                      </li>
-                    </ol>
+                    <div className="pb-shortlist">
+                      <h3>Audience preview</h3>
+                      <p>Choose a buying need to check contact consent and list eligibility.</p>
+                      {eligibleUnitsForManaged.slice(0,5).map(a=><button type="button" key={a.id}
+                        onClick={()=>{focusAccount(a);setPlayCode(pb.id);setSurface('preview')}}>
+                        <strong>{a.accountName}</strong><span>{a.solutionTarget}</span><b>{a.compositeScore.toFixed(1)}</b><ArrowRight size={14}/>
+                      </button>)}
+                      {!eligibleUnitsForManaged.length && <p>No matching recommendations with buying group coverage.</p>}
+                      {eligibleUnitsForManaged.length>5 && <small>Showing the first 5 matches. Select any account above to check it.</small>}
+                    </div>
+                    <div className="pb-shortcuts">
+                      <button type="button" className="dm-button" onClick={()=>{
+                        if(!focusedDomain&&eligibleUnitsForManaged[0])focusAccount(eligibleUnitsForManaged[0]);
+                        setPlayCode(pb.id);setSurface('setup')
+                      }}>Review delivery <ArrowRight size={14}/></button>
+                      <button type="button" className="dm-button" onClick={()=>setSurface('lift')}>Measure lift</button>
+                    </div>
                   </>
                 );
               })()
@@ -1051,7 +1019,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           className="pb-link pb-workflow-step-link"
                           onClick={() => setSurface('preview')}
                         >
-                          Open Account preview <ArrowRight size={14} aria-hidden="true" />
+                          Check eligibility <ArrowRight size={14} aria-hidden="true" />
                         </button>
                       </li>
                       <li className="pb-workflow-step">
@@ -1111,60 +1079,16 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       {surface === 'preview' && (
         <>
           <div className="pb-preview-header">
-            <div>
-              <h2>Account preview</h2>
-              <p>{selectedPlayName}</p>
+            <div><h2>{selectedAccount?.accountName || 'Choose an account'}</h2>
+            <p>{selectedAccount?.solutionTarget} {playCode!=='*'&&' · '+selectedPlayName}</p></div>
+            <div className="flex flex-wrap gap-2">
+              <button className="dm-button" disabled={busy!==null||previewLoading||configLoading}
+                onClick={()=>setRefreshVersion(v=>v+1)}><RefreshCw size={15}/>Refresh</button>
+              <button type="button" className="dm-button dm-button-primary" onClick={() => setSurface('setup')}>
+                Review delivery <ArrowRight size={15} />
+              </button>
             </div>
-            <button type="button" className="dm-button" onClick={() => setSurface('setup')}>
-              Marketo setup <ArrowRight size={15} aria-hidden="true" />
-            </button>
           </div>
-
-          <section className="dm-panel dm-selector">
-            <label className="max-w-[260px]">
-              Search demand units
-              <input
-                type="search"
-                className="pb-list-input"
-                placeholder={`Search ${accounts.length} demand units…`}
-                value={accountQuery}
-                onChange={(event) => setAccountQuery(event.target.value)}
-              />
-            </label>
-            <label>
-              Account and need ({filteredAccounts.length} of {accounts.length})
-              <select
-                value={selectedKey}
-                onChange={(event) => {
-                  const next = accounts.find((item) => item.id === event.target.value);
-                  if (next) {
-                    focusAccount(next);
-                  } else {
-                    clearAccountContext();
-                  }
-                  setPlan(null);
-                  setConfig(null);
-                  setListId('');
-                  setResult(null);
-                  setLatestRun(null);
-                }}
-              >
-                <option value="">Select a demand unit</option>
-                {selectorAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.accountName} · {account.solutionTarget}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="dm-button dm-button-secondary"
-              disabled={busy !== null || previewLoading || configLoading}
-              onClick={() => setRefreshVersion((value) => value + 1)}
-            >
-              <RefreshCw size={16} className={previewLoading ? 'animate-spin' : ''} /> Refresh
-            </button>
-          </section>
 
           {selection.status === 'loading' ? (
             <div className="dm-panel dm-loading" role="status">
@@ -1178,7 +1102,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             />
           ) : !selectedKey && !loading ? (
             <section className="dm-panel pb-empty">
-              <p>No demand unit selected.</p>
+              <p>Choose an account above to see its recommended play and eligible contacts.</p>
               <button type="button" className="dm-button" onClick={() => setSurface('library')}>
                 Return to library
               </button>
@@ -1189,8 +1113,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             </div>
           ) : null}
 
-          {plan && (
+          {plan && plan.demand_unit_key===selectedKey && (
             <>
+              <div className="eligibility-line">
+                <strong>{plan.action==='add'?plan.eligible_contacts+' of '+plan.candidate_contacts+' contacts eligible':'No additions · review exclusions'}</strong>
+                <span>{plan.excluded_for_consent} excluded by consent · {plan.excluded_for_segment} outside segment</span>
+                <span>{runError?'History unavailable':delivery}</span>
+              </div>
               <div className="dm-playbook-grid">
                 <section className="dm-panel dm-decision">
                   <div className="dm-section-heading">
@@ -1221,16 +1150,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </div>
                     ))}
                   </div>
-                  <div className="dm-audience-decision">
-                    <Sparkles size={16} />
-                    <div>
-                      <strong>Audience decision</strong>
-                      <p>
-                        {plan.recommendation.next_action?.reason ||
-                          'No audience destination has been evaluated yet.'}
-                      </p>
-                    </div>
-                  </div>
+                  {plan.recommendation.next_action?.reason && plan.recommendation.next_action.reason!==step?.detail &&
+                    <p>{plan.recommendation.next_action.reason}</p>}
                   <p className="dm-footnote">
                     Decision recorded {date(plan.recommendation.decided_at)} ·{' '}
                     {friendly(plan.routing_state)} · {plan.stage}
@@ -1446,7 +1367,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
           const step1Status = plan
             ? marketoWriteVerified
-              ? 'Verified Adobe MCP'
+              ? plan.delivery_transport==='mcp'?'Verified Adobe MCP':'Verified Marketo adapter'
               : plan.delivery_connection_ready
                 ? 'Dry run · connection ready'
                 : 'Connection or approval needed'
@@ -1462,7 +1383,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
           const step3Status = latestRun
             ? `${latestRun.applied_count} confirmed · ${date(latestRun.completed_at)}`
-            : 'No provider readbacks yet';
+            : runError?'History unavailable':'No provider readbacks yet';
 
           const primaryStep2Action: 'save' | 'enable' | 'apply' = !mappingSaved
             ? 'save'
@@ -1474,7 +1395,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             <>
               <div className="pb-preview-header pb-setup-top">
                 <div>
-                  <h2>Marketo setup</h2>
+                  <h2>Marketo delivery</h2>
                   <p>
                     {plan
                       ? `${selectedPlayName} · ${delivery}`
@@ -1944,7 +1865,6 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 <PlaybookRunHistory
                   demandUnitKey={selectedKey}
                   refreshKey={refreshVersion}
-                  onLatestRun={setLatestRun}
                 />
               </div>
 
