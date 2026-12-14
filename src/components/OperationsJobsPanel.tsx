@@ -298,6 +298,7 @@ export function OperationsJobsPanel({
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [owner, setOwner] = useState(false);
+  const [boardWorkflow, setBoardWorkflow] = useState<string>(SKILLS[0].id);
   const [workflow, setWorkflow] = useState('sync-investigation');
   const [selectedSkillId, setSelectedSkillId] = useState('');
   const [target, setTarget] = useState('');
@@ -316,7 +317,15 @@ export function OperationsJobsPanel({
   const [skillsUnavailable, setSkillsUnavailable] = useState(false);
   const [skillsError, setSkillsError] = useState('');
 
-  const [tab, setTab] = useState<DeskTab>('inbox');
+  const [tab, setTab] = useState<DeskTab>(() =>
+    new URLSearchParams(location.search).get('desk') === 'board' ? 'board' : 'inbox'
+  );
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (tab === 'board') url.searchParams.set('desk', 'board');
+    else url.searchParams.delete('desk');
+    if (url.href !== window.location.href) window.history.replaceState(history.state, '', url);
+  }, [tab]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [workflowFilter, setWorkflowFilter] = useState<string>('all');
   const [runSearch, setRunSearch] = useState('');
@@ -1166,7 +1175,7 @@ export function OperationsJobsPanel({
                 if (newCaseOpen) {
                   setNewCaseOpen(false);
                 } else {
-                  openNewCaseDrawer();
+                  openNewCaseDrawer(tab === 'board' ? boardWorkflow : undefined);
                 }
               }}
             >
@@ -2570,6 +2579,8 @@ export function OperationsJobsPanel({
           hidden={tab !== 'board'}
         >
           <OperationsAgentBoard
+            selectedWorkflowId={boardWorkflow}
+            setSelectedWorkflowId={setBoardWorkflow}
             workflows={SKILLS}
             workflowNames={WORKFLOW_NAMES}
             stateLoaded={Boolean(state)}

@@ -1798,3 +1798,10 @@ export const intakeStatus = (signal:AbortSignal) => productGet('/v1/intake/conne
 export type WorkspaceAnswer = {caseFilter?:'review'|'failed'|'all';reply:string; lines?:string[]; action?:string; tab?:string; account?:string};
 export const askWorkspace = (message:string, previous:string, account:string) =>
   connectorPost('/v1/operations/command', {message,previous,account,page:location.hash.slice(1,65)}) as Promise<WorkspaceAnswer>;
+
+export function fetchCompetitorAds(params: Record<string,string>): Promise<CreativeOverview & {can_edit:boolean}> {
+  return productGet('/v1/ad-intelligence/competitors?' + new URLSearchParams(params));
+}
+export function updateCompetitor(action:'watch'|'unwatch', domain:string, name:string):Promise<{domain:string;watching:boolean}> {
+  return connectorPost('/v1/ad-intelligence/competitors', {action,domain,name});
+}

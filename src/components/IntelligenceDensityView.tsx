@@ -5,7 +5,7 @@ import { assessAccount } from '../scoring/intelligence-assessment';
 
 type DensityColumnMode = 'completeness' | 'news';
 type FitBandKey = 'strong' | 'moderate' | 'limited' | 'low' | 'unknown';
-type DetailTab = 'overview' | 'enrichment' | 'lookalikes' | 'news' | 'ads';
+type DetailTab = 'overview' | 'enrichment' | 'lookalikes' | 'news';
 
 interface Props {
   companies: IntelligenceCompany[];

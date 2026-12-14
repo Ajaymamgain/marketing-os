@@ -1,6 +1,9 @@
+import './agent-studio.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Workflow,
+  type LucideIcon,
   ArrowRight,
   CheckCircle2,
   Copy,
@@ -84,6 +87,7 @@ export type WorkflowDefinition = {
   title: string;
   text: string;
   steps: readonly string[];
+  icon?: LucideIcon;
 };
 
 export const TOOL_FRIENDLY_LABELS: Record<string, string> = {
@@ -119,6 +123,8 @@ export function extractRecordedSubagents(job?: OperationsBoardJob | null): Recor
 }
 
 interface OperationsAgentBoardProps {
+  selectedWorkflowId: string;
+  setSelectedWorkflowId: (id:string)=>void;
   workflows: readonly WorkflowDefinition[];
   workflowNames: Record<string, string>;
   stateLoaded: boolean;
@@ -173,6 +179,8 @@ type EditorMode = 'closed' | 'create' | 'edit' | 'view';
 
 export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
   workflows,
+  selectedWorkflowId,
+  setSelectedWorkflowId,
   workflowNames,
   stateLoaded,
   ready,
@@ -209,7 +217,6 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
   statusTextTone,
   hasPendingProposal,
 }) => {
-  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>(workflows[0]?.id || 'sync-investigation');
   const [skillWorkflowFilter, setSkillWorkflowFilter] = useState<string>('all');
   const [skillStatusFilter, setSkillStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
 
@@ -260,15 +267,6 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
     return map;
   }, [skills]);
 
-  const reportRef = useRef<HTMLDivElement>(null);
-  const inspectWorkflow = (id: string) => {
-    setSelectedWorkflowId(id);
-    requestAnimationFrame(() => {
-      reportRef.current?.focus({ preventScroll: true });
-      reportRef.current?.scrollIntoView({ block: 'start' });
-    });
-  };
-
   const inspectedWorkflow =
     workflows.find((w) => w.id === selectedWorkflowId) || workflows[0];
   const inspectedWorkflowJobs = jobsByWorkflow[inspectedWorkflow.id] || [];
@@ -294,7 +292,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
     if (workflows.some((wf) => wf.id === externalWorkflowId)) {
       setSelectedWorkflowId(externalWorkflowId);
     }
-  }, [externalVizFocusTick, externalWorkflowId, workflows]);
+  }, [externalVizFocusTick, externalWorkflowId, workflows, setSelectedWorkflowId]);
 
   useEffect(() => {
     if (editorMode === 'closed') return;
@@ -524,7 +522,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
       return { label: 'Research setup required', tone: 'text-[#b45309]' };
     }
     if (eligibleCount === 0) {
-      return { label: 'Ready · 0 eligible targets', tone: 'text-[#475569]' };
+      return { label: 'No eligible targets', tone: 'text-[#475569]' };
     }
     return { label: 'Ready', tone: 'text-[#15803d]' };
   };
@@ -533,7 +531,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
     const autoEligible = automaticWorkflows.includes(wfId);
     if (!autoEligible) return 'Manual only';
     if (policyEnabled && policyWorkflows.includes(wfId)) return 'Automatic + manual';
-    return 'Manual · auto trigger off';
+    return 'Manual';
   };
 
   const handlePlaybooksLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -547,177 +545,58 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
 
   return (
     <div className="divide-y divide-[#e2e8f0]">
-      {/* SECTION 1: BUILT-IN WORKFLOW BOARD (12-column ledger on desktop, stacked list on mobile) */}
-      <section className="p-5 sm:p-6" aria-labelledby="ops-agent-board-heading">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h3 id="ops-agent-board-heading" className="text-base font-semibold text-[#0f172a]">
-                Agent Board
-              </h3>
-              <span className="text-xs font-medium tabular-nums text-[#64748b]">
-                {workflows.length} built-in workflows
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs text-[#64748b]">
-              Inspect each read-only workflow, its tools and its latest case.
-            </p>
+      <section className="agent-studio" aria-labelledby="ops-agent-board-heading">
+        <h3 id="ops-agent-board-heading" className="sr-only">Agent board</h3>
+        <div className="as-layout">
+          <div className="as-list">
+            <h4>Workflows · {workflows.length}</h4>
+            <select className="as-picker dm-input" aria-label="Choose workflow" value={selectedWorkflowId}
+              onChange={e=>setSelectedWorkflowId(e.target.value)}>
+              {workflows.map(wf=><option key={wf.id} value={wf.id}>{wf.title} ({jobsByWorkflow[wf.id]?.length ?? 0})</option>)}
+            </select>
+            <ul aria-label="Built-in operations workflows">
+              {workflows.map(wf => {
+                const recent = jobsByWorkflow[wf.id] || [];
+                const pending = recent.filter(hasPendingProposal).length;
+                const Icon = wf.icon ?? Workflow;
+                const readiness = getWorkflowReadiness(wf.id);
+                return <li key={wf.id}>
+                  <button type="button" aria-pressed={inspectedWorkflow.id===wf.id}
+                    onClick={()=>setSelectedWorkflowId(wf.id)}>
+                    <Icon size={16} aria-hidden="true"/>
+                    <strong>{wf.title}</strong>
+                    <small className={pending ? 'text-amber-800' : readiness.tone}>
+                      {pending ? pending+' awaiting review' : readiness.label}
+                    </small>
+                    <span title="Recent cases">{recent.length}</span>
+                  </button>
+                </li>
+              })}
+            </ul>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              className="dm-button dm-button-primary whitespace-nowrap shrink-0"
-              disabled={!canEditSkills || skillsUnavailable}
-              onClick={() => openCreateSkill(selectedWorkflowId)}
-            >
-              <Plus size={14} /> Create skill
-            </button>
-          </div>
-        </div>
-
-        <ul
-          className="workflow-cards"
-          aria-label="Built-in operations workflows"
-        >
-          {workflows.map((wf) => {
-            const wfJobs = jobsByWorkflow[wf.id] || [];
-            const latestJob = wfJobs[0] || null;
-            const pendingCount = wfJobs.filter((j) => hasPendingProposal(j)).length;
-            const targetCount = stateLoaded ? (targets[wf.id]?.length ?? 0) : null;
-            const publishedCount = (publishedSkillsByWorkflow[wf.id] || []).length;
-            const readiness = getWorkflowReadiness(wf.id);
-            const triggerLabel = getWorkflowTriggerLabel(wf.id);
-            const isSelected = inspectedWorkflow.id === wf.id;
-
-            return (
-              <li key={wf.id} data-selected={isSelected}>
-                <div className="workflow-body">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <button
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => inspectWorkflow(wf.id)}
-                        className={`text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] ${
-                          isSelected ? 'text-[#1d4ed8]' : 'text-[#0f172a] hover:text-[#1d4ed8]'
-                        }`}
-                      >
-                        {wf.title}
-                      </button>
-                      <span className="text-[11px] tabular-nums text-[#64748b]">
-                        {targetCount == null
-                          ? '—'
-                          : `${targetCount} target${targetCount === 1 ? '' : 's'}`}
-                        {publishedCount > 0 && (
-                          <>
-                            {' '}
-                            · {publishedCount} published skill{publishedCount === 1 ? '' : 's'}
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#475569]">{wf.text}</p>
-                  </div>
-
-                  <div className="mt-auto min-w-0 text-xs">
-                    <p className={`font-semibold ${readiness.tone}`}>{readiness.label}</p>
-                    <p className="mt-0.5 text-[#64748b]">{triggerLabel}</p>
-                  </div>
-
-                  <div className="min-w-0 text-xs">
-                    {latestJob ? (
-                      <>
-                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className={`font-semibold ${statusTextTone(latestJob.status)}`}>
-                            {formatStatusLabel(latestJob.status)}
-                          </span>
-                          <span className="tabular-nums text-[#64748b]">
-                            {formatStamp(latestJob.updated_at)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[#475569]" title={latestJob.target}>
-                          {latestJob.target || 'Target not recorded'}
-                        </p>
-                        <p className="mt-0.5 text-[11px] tabular-nums text-[#64748b]">
-                          {wfJobs.length} in recent history
-                          {pendingCount > 0 && (
-                            <span className="font-semibold text-[#b45309]">
-                              {' '}
-                              · {pendingCount} awaiting review
-                            </span>
-                          )}
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="font-medium text-[#475569]">No recent cases</p>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-2 text-xs">
-                    <button
-                      type="button"
-                      className="whitespace-nowrap font-semibold text-[#1d4ed8] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
-                      onClick={() => onSelectWorkflowForNewCase(wf.id)}
-                    >
-                      Use in new case
-                    </button>
-                    <button
-                      type="button"
-                      className="whitespace-nowrap font-medium text-[#475569] hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
-                      onClick={() => inspectWorkflow(wf.id)}
-                      aria-label={`Inspect ${wf.title}`}
-                    >
-                      Inspect
-                    </button>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        {/* COMPACT WORKFLOW INSPECTION AREA (Header -> Workflow Visualization -> Template & Tool Scope | Run Evidence) */}
-        <div
-          className="mt-4 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white"
-          ref={reportRef}
-          tabIndex={-1}
-          role="region"
-          style={{ scrollMarginTop: 80 }}
-          aria-label={`Inspection details for ${inspectedWorkflow.title}`}
-        >
-          {/* Selected Workflow Header */}
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc]/80 px-4 py-3.5 sm:px-5">
-            <div>
-              <p className="text-[11px] font-medium text-[#64748b]">
-                Selected built-in workflow
-              </p>
-              <h4 className="mt-0.5 text-sm font-semibold text-[#0f172a]">
-                {inspectedWorkflow.title}
-              </h4>
+          <div className="as-content" role="region" aria-label={`Inspection details for ${inspectedWorkflow.title}`}>
+            <div className="as-heading">
+              <div>
+                <h4>{inspectedWorkflow.title}</h4>
+                <p>{inspectedWorkflow.text}</p>
+              </div>
+              <div className="as-actions">
+                <button className="dm-button" onClick={()=>onOpenInstructions(inspectedWorkflow.id)}>Instructions</button>
+                <button className="dm-button" disabled={!canEditSkills || skillsUnavailable} onClick={()=>openCreateSkill(selectedWorkflowId)}>
+                  <Plus size={14}/>Create skill
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <button
-                type="button"
-                className="font-semibold text-[#1d4ed8] hover:underline"
-                onClick={() => onSelectWorkflowForNewCase(inspectedWorkflow.id)}
-              >
-                Preselect in New case
-              </button>
-              <button
-                type="button"
-                className="font-medium text-[#475569] hover:text-[#0f172a]"
-                onClick={() => onOpenInstructions(inspectedWorkflow.id)}
-              >
-                Edit instructions
-              </button>
+            <div className="as-state">
+              <strong className={getWorkflowReadiness(inspectedWorkflow.id).tone}>{getWorkflowReadiness(inspectedWorkflow.id).label}</strong>
+              <span>{getWorkflowTriggerLabel(inspectedWorkflow.id)}</span>
+              <span>{stateLoaded ? targets[inspectedWorkflow.id]?.length ?? 0 : '—'} {targets[inspectedWorkflow.id]?.length === 1 ? 'target' : 'targets'}</span>
+              <span>{publishedSkillsByWorkflow[inspectedWorkflow.id]?.length ?? 0} published {publishedSkillsByWorkflow[inspectedWorkflow.id]?.length === 1 ? 'skill' : 'skills'}</span>
             </div>
-          </div>
-
           {/* Workflow Visualization (Workflow plan template + Recorded run receipts) */}
           <div className="border-b border-[#e2e8f0]">
             <OperationsWorkflowVisualization
+              key={inspectedWorkflow.id}
               workflow={inspectedWorkflow}
               workflowJobs={inspectedWorkflowJobs}
               workflowTools={inspectedToolScope}
@@ -741,36 +620,11 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
           </div>
 
           <div className="grid grid-cols-1 divide-y divide-[#e2e8f0] bg-[#f8fafc]/60 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* Left 7 cols: Template sequence + Read-only tool scope */}
-            <div className="space-y-4 p-4 sm:p-5 lg:col-span-7">
-            {/* Template sequence explicitly labeled as a template */}
+            <div className="p-4 lg:col-span-7">
             <div>
-              <p className="text-xs font-semibold text-[#334155]">
-                Template sequence{' '}
-                <span className="font-normal text-[#64748b]">
-                  (example check order · not run evidence)
-                </span>
-              </p>
-              <ol className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-[#334155]">
-                {inspectedWorkflow.steps.map((stepName, index) => (
-                  <li key={stepName} className="inline-flex items-center gap-1.5">
-                    <span className="font-semibold tabular-nums text-[#0f172a]">
-                      {index + 1}.
-                    </span>
-                    <span>{stepName}</span>
-                    {index < inspectedWorkflow.steps.length - 1 && (
-                      <ArrowRight size={11} className="text-[#94a3b8]" aria-hidden="true" />
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            {/* Read-only workflow tool scope from GET /v1/operations/status */}
-            <div className="border-t border-[#e2e8f0] pt-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-xs font-semibold text-[#334155]">
-                  Inherited workflow tool scope{' '}
+                  Available tools{' '}
                   <span className="font-normal text-[#64748b]">(read-only)</span>
                 </p>
                 {Array.isArray(inspectedToolScope) && (
@@ -815,8 +669,8 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
           <div className="space-y-3 p-4 sm:p-5 lg:col-span-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-xs font-semibold text-[#334155]">
-                Run evidence{' '}
-                <span className="font-normal text-[#64748b]">(recorded in Case Inbox)</span>
+                Latest case{' '}
+                <span className="font-normal text-[#64748b]">(inbox)</span>
               </p>
               {wfCountLabel(inspectedWorkflowJobs.length)}
             </div>
@@ -916,6 +770,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
               </div>
             )}
             </div>
+          </div>
           </div>
         </div>
       </section>

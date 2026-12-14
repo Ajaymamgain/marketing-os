@@ -22,7 +22,6 @@ import {
   IntelligencePortfolio,
 } from '../services/api';
 import './company-intelligence.css';
-import { AdIntelligencePanel } from './AdIntelligencePanel';
 import { AccountIntelligenceSummary } from './AccountIntelligenceSummary';
 import { assessAccount } from '../scoring/intelligence-assessment';
 import { IntelligencePortfolioMap } from '../components/IntelligencePortfolioMap';
@@ -36,7 +35,7 @@ import {
 } from '../context/AccountContext';
 import { AccountDemandUnit, TelemetrySignal } from '../types';
 
-type Mode = 'overview' | 'enrichment' | 'lookalikes' | 'news' | 'ads';
+type Mode = 'overview' | 'enrichment' | 'lookalikes' | 'news';
 type PortfolioView = 'list' | 'map' | 'density';
 
 interface CompanyIntelligenceViewProps {
@@ -133,11 +132,7 @@ export function CompanyIntelligenceView({
   const [data, setData] = useState<IntelligencePortfolio | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<Mode>(() =>
-    new URLSearchParams(window.location.search).get('intelligence_view') === 'ads'
-      ? 'ads'
-      : 'overview'
-  );
+  const [mode, setMode] = useState<Mode>('overview');
   const [portfolioView, setPortfolioView] = useState<PortfolioView>(() => {
     const param = new URLSearchParams(window.location.search).get('layout');
     return param === 'map' || param === 'density' ? param : 'list';
@@ -178,12 +173,7 @@ export function CompanyIntelligenceView({
   useEffect(() => {
     const url = new URL(window.location.href);
     let mutated = false;
-    if (mode === 'ads') {
-      if (url.searchParams.get('intelligence_view') !== 'ads') {
-        url.searchParams.set('intelligence_view', 'ads');
-        mutated = true;
-      }
-    } else if (url.searchParams.has('intelligence_view')) {
+    if (url.searchParams.has('intelligence_view')) {
       url.searchParams.delete('intelligence_view');
       mutated = true;
     }
@@ -621,7 +611,6 @@ export function CompanyIntelligenceView({
     ['enrichment', 'Profile & scores'],
     ['lookalikes', 'Lookalikes'],
     ['news', 'News'],
-    ['ads', 'Ad creatives'],
   ] as const;
 
   const renderNewsRegion = () => (
@@ -816,8 +805,7 @@ export function CompanyIntelligenceView({
           <div>
             <h1>Intelligence</h1>
             <p>
-              Account research, provisional ICP scores, market developments and
-              creative evidence.
+              Explore company profiles, fit scores, lookalikes and recent news.
             </p>
           </div>
           <div className="ci-actions">
@@ -1369,7 +1357,6 @@ export function CompanyIntelligenceView({
                         <Eye size={15} aria-hidden="true" />
                         Quick view
                       </button>
-                      {mode !== 'ads' && (
                         <button
                           type="button"
                           className="ci-button ci-primary"
@@ -1379,7 +1366,6 @@ export function CompanyIntelligenceView({
                           <ArrowDownToLine size={15} aria-hidden="true" />
                           {exportLabel}
                         </button>
-                      )}
                     </div>
                   </div>
 
@@ -1488,7 +1474,6 @@ export function CompanyIntelligenceView({
                       <option value="news">
                         News ({company.news_count})
                       </option>
-                      <option value="ads">Ad creatives</option>
                     </select>
                   </label>
                 </header>
@@ -1501,12 +1486,6 @@ export function CompanyIntelligenceView({
                 >
                   {mode === 'news' ? (
                     renderNewsRegion()
-                  ) : mode === 'ads' ? (
-                    <AdIntelligencePanel
-                      key={selected}
-                      domain={selected}
-                      name={company.name}
-                    />
                   ) : detailLoading ? (
                     <div className="ci-state" role="status">
                       Loading account intelligence…

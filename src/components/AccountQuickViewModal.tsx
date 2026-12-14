@@ -16,7 +16,7 @@ import {
 import { AccountDemandUnit, TelemetrySignal } from '../types';
 import { assessAccount } from '../scoring/intelligence-assessment';
 
-type DetailTab = 'overview' | 'enrichment' | 'lookalikes' | 'news' | 'ads';
+type DetailTab = 'overview' | 'enrichment' | 'lookalikes' | 'news';
 
 interface Props {
   company: IntelligenceCompany;
@@ -512,16 +512,6 @@ export function AccountQuickViewModal({
               }}
             >
               News ({company.news_count})
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenFullView(company.domain, 'ads');
-              }}
-            >
-              Ad creatives
             </button>
           </div>
           <div className="ci-qv-footer-actions">

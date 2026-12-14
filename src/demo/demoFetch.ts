@@ -1,3 +1,4 @@
+import {sampleGallery} from './competitorFixtures';
 import { sampleCases, sampleCaseDetail } from './caseFixtures';
 import { isDemoMode } from './demoMode';
 import {
@@ -354,22 +355,13 @@ function handleDemoRequest(url: URL, method: string): Response {
     const detail = buildDemoIntelligenceDetail(domain);
     return detail ? jsonResponse(detail) : jsonResponse({ error: 'Account research not found' }, 404);
   }
+  if (path === '/v1/ad-intelligence/competitors') return jsonResponse(sampleGallery(url.searchParams));
   if (path === '/v1/ad-intelligence') {
     const domain = url.searchParams.get('domain') || '';
     return jsonResponse({
       domain,
-      ads: [],
-      total: 0,
-      matching_records: 0,
-      counts: { linkedin: 0, meta: 0 },
-      summary: {
-        collected: 0,
-        previews: 0,
-        formats: [],
-        timeline: [],
-        first_reported: null,
-        latest_reported: null,
-      },
+      ...sampleGallery(url.searchParams),
+      counts: { linkedin: 1, meta: 1 },
       creative_research: { configured: false, manual_only: true, batch_limit: 6 },
       changes: [],
       collections: [],
@@ -377,7 +369,7 @@ function handleDemoRequest(url: URL, method: string): Response {
         linkedin: { token_saved: false, live_api_verified: false, last_verified_at: null, error: null, direct_refresh: false },
         meta: { token_saved: false, live_api_verified: false, last_verified_at: null, error: null, direct_refresh: false },
       },
-      coverage: { linkedin: 'Not collected in sample workspace', meta: 'Not collected in sample workspace' },
+      coverage: { linkedin: 'Illustrative ads only', meta: 'Illustrative ads only' },
       can_edit: false,
       next_offset: null,
     });

@@ -78,6 +78,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
       { id: 'OVERVIEW', label: 'Overview' },
       { id: 'FUNNEL', label: 'Demand funnel' },
       { id: 'LIFT', label: 'Playbook lift' },
+      { id: 'COMPETITOR_ADS', label: 'Competitor ads' },
     ],
   },
   {
@@ -114,6 +115,7 @@ export const INDEPENDENT_TABS: ReadonlySet<ActiveNavTab> =
     'OPERATIONS_DESK',
     'INTELLIGENCE',
     'CONVERSIONS',
+    'COMPETITOR_ADS',
   ]);
 
 export const TAB_TO_HASH: Record<ActiveNavTab, string> = {
@@ -136,6 +138,7 @@ export const TAB_TO_HASH: Record<ActiveNavTab, string> = {
   CONNECTORS: 'connections',
   SEGMENTS: 'segments',
   INTELLIGENCE: 'intelligence',
+  COMPETITOR_ADS: 'competitor-ads',
   TASKS: 'tasks',
   TERMINAL: 'access',
   AUTOMATION: 'automation',
@@ -185,6 +188,7 @@ export const HASH_TO_TAB: Record<string, ActiveNavTab> = {
   connections: 'CONNECTORS',
   settings: 'CONNECTORS',
   intelligence: 'INTELLIGENCE',
+  'competitor-ads': 'COMPETITOR_ADS',
   enrichment: 'INTELLIGENCE',
   tasks: 'TASKS',
   terminal: 'TERMINAL',

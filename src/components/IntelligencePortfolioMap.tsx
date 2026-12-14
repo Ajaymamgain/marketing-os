@@ -16,7 +16,7 @@ import { IntelligenceCompany } from '../services/api';
 import { assessAccount } from '../scoring/intelligence-assessment';
 
 type MapAxisPreset = 'fit_composite' | 'fit_coverage' | 'rank_composite';
-type DetailTab = 'overview' | 'enrichment' | 'lookalikes' | 'news' | 'ads';
+type DetailTab = 'overview' | 'enrichment' | 'lookalikes' | 'news';
 
 interface Props {
   companies: IntelligenceCompany[];
@@ -536,13 +536,6 @@ export function IntelligencePortfolioMap({
                   onClick={() => onInspectAccount(selectedPoint.domain, 'news')}
                 >
                   News ({selectedPoint.newsCount})
-                </button>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => onInspectAccount(selectedPoint.domain, 'ads')}
-                >
-                  Ad creatives
                 </button>
               </div>
             </div>

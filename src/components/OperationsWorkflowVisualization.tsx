@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Database, Search, ScanLine, FileCheck2,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -255,6 +256,22 @@ function summarizeSafeStepResult(step: OperationStepReceipt): string {
   }
   return `${statusSentence} Structured payload details are withheld from this visualization.`;
 }
+
+const stageNotes: Record<string,string> = {
+  'Read context':'Identify the target and check the evidence available in this workspace.',
+  'Inspect evidence':'Compare delivery records with the expected destination and look for failed or missing steps.',
+  'Analyze issues':'Separate configuration gaps from delivery failures and identify a safe repair to propose.',
+  'Report findings':'Summarize the evidence, unresolved questions and recommended next action for review.',
+  'Inspect tools':'Check which approved read tools can return the requested data.',
+  'Review evidence':'Assess what the connector returned and flag any gaps in access or coverage.',
+  'Inspect imports':'Check imported fields and records for missing or inconsistent values.',
+  'Check readiness':'Identify missing input data that could affect scoring.',
+  'Search sources':'Find public sources relevant to the selected research target.',
+  'Extract evidence':'Collect supporting facts and keep the source for each claim.',
+  'Propose facts':'Prepare sourced updates for review before changing workspace records.',
+  'Analyze scores':'Examine how fit, intent and buying group coverage affect the score distribution.',
+  'Preview draft':'Review the potential impact of a scoring change before publication.'
+};
 
 function truncateText(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text;
@@ -541,18 +558,6 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
     setSelectedStepIndex(0);
   };
 
-  // SVG layout math for Workflow plan (neutral single row)
-  const planNodeW = 192;
-  const planNodeH = 68;
-  const planGapX = 42;
-  const planPadX = 24;
-  const planCanvasW = Math.max(
-    760,
-    planPadX * 2 + workflow.steps.length * planNodeW + Math.max(0, workflow.steps.length - 1) * planGapX
-  );
-  const planCanvasH = 128;
-  const planNodeY = (planCanvasH - planNodeH) / 2;
-
   // SVG layout math for Recorded run (actor swimlanes + chronological columns)
   const laneRailW = 148;
   const recNodeW = 200;
@@ -569,6 +574,16 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
       Math.max(0, orderedReceipts.length - 1) * recGapX
   );
   const recCanvasH = Math.max(128, recPadY * 2 + Math.max(1, activeLanes.length) * recLaneH);
+
+  const traceRef = useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const trace = traceRef.current;
+    if (!trace || !isActive || mode !== 'recorded') return;
+    const x = laneRailW + recPadX + clampedIndex * (recNodeW + recGapX);
+    if (x < trace.scrollLeft || x + recNodeW > trace.scrollLeft + trace.clientWidth) {
+      trace.scrollLeft = Math.max(0, x - (trace.clientWidth - recNodeW) / 2);
+    }
+  },[clampedIndex, mode, isActive, selectedCaseId, orderedReceipts.length]);
 
   const activeReceipt = mode === 'recorded' ? orderedReceipts[clampedIndex] || null : null;
   const activePlanStage = mode === 'plan' ? workflow.steps[clampedIndex] || null : null;
@@ -594,21 +609,13 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
               id="ops-workflow-viz-heading"
               className="text-sm font-semibold text-[#0f172a] outline-none"
             >
-              Workflow visualization
+              {mode==='plan'?'Workflow graph':'Run trace'}
             </h4>
-            <span className="text-[11px] font-medium text-[#64748b]">
-              {mode === 'plan'
-                ? 'Template · Reference stage sequence only'
-                : 'Recorded run · Actual tool receipts'}
-            </span>
           </div>
-          <p className="mt-0.5 text-xs text-[#64748b]">
-            {mode === 'plan'
-              ? 'Reference template sequence for this built-in workflow. Stages are uncolored by state and do not represent run evidence.'
-              : 'Chronological tool receipts and recorded actor attribution from the selected case. Navigation inspects saved receipts only.'}
+          <p className="text-xs text-[#64748b]">
+            {mode==='plan'?'Read-only template. Select a step to inspect it.':'Recorded steps from the selected case.'}
           </p>
         </div>
-
         {/* Mode Toggle: Workflow plan | Recorded run */}
         <div
           className="inline-flex shrink-0 items-center rounded-md border border-[#e2e8f0] bg-[#f8fafc] p-0.5"
@@ -626,7 +633,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
                 : 'text-[#475569] hover:text-[#0f172a]'
             }`}
           >
-            Workflow plan
+            Graph
           </button>
           <button
             type="button"
@@ -639,7 +646,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
                 : 'text-[#475569] hover:text-[#0f172a]'
             }`}
           >
-            Recorded run
+            Runs{' '}
             <span className={`ml-1.5 ${mode === 'recorded' ? 'text-[#cbd5e1]' : 'text-[#94a3b8]'}`}>
               {workflowJobs.length}
             </span>
@@ -673,7 +680,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
             onClick={handleTogglePlay}
           >
             {playing ? <Pause size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
-            {playing ? 'Pause' : 'Play'}
+            {playing ? 'Pause' : mode === 'plan' ? 'Walk through' : 'Replay'}
           </button>
           <button
             type="button"
@@ -734,190 +741,38 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
       {/* MODE 1: WORKFLOW PLAN (Template only, uncolored by state) */}
       {mode === 'plan' && (
         <div className="mt-3.5 space-y-3">
-          {/* Desktop Connected Node Canvas */}
-          <div className="hidden overflow-x-auto rounded-lg border border-[#e2e8f0] bg-[#f8fafc] md:block">
-            <svg
-              viewBox={`0 0 ${planCanvasW} ${planCanvasH}`}
-              width="100%"
-              style={{ minWidth: `${planCanvasW}px`, height: `${planCanvasH}px`, display: 'block' }}
-              role="group"
-              aria-label={`${workflow.title} reference template sequence`}
-            >
-              <defs>
-                <pattern
-                  id={`ops-plan-grid-${workflow.id}`}
-                  width="18"
-                  height="18"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <circle cx="1" cy="1" r="1" fill="#dbe4ee" />
-                </pattern>
-              </defs>
-              <rect
-                width={planCanvasW}
-                height={planCanvasH}
-                fill={`url(#ops-plan-grid-${workflow.id})`}
-                aria-hidden="true"
-              />
-
-              {/* Connectors */}
-              {workflow.steps.slice(1).map((stage, i) => {
-                const x1 = planPadX + i * (planNodeW + planGapX) + planNodeW;
-                const x2 = planPadX + (i + 1) * (planNodeW + planGapX);
-                const cy = planNodeY + planNodeH / 2;
-                const activePath = i < clampedIndex;
-                return (
-                  <g key={`edge-${stage}-${i}`}>
-                    <path
-                      d={`M ${x1} ${cy} H ${x2 - 5}`}
-                      fill="none"
-                      stroke={activePath ? '#1d4ed8' : '#cbd5e1'}
-                      strokeWidth={activePath ? 2.2 : 1.5}
-                    />
-                    <polygon
-                      points={`${x2 - 6},${cy - 3.5} ${x2},${cy} ${x2 - 6},${cy + 3.5}`}
-                      fill={activePath ? '#1d4ed8' : '#cbd5e1'}
-                    />
-                  </g>
-                );
-              })}
-
-              {/* Template Stage Nodes (strictly uncolored by execution state) */}
-              {workflow.steps.map((stage, i) => {
-                const x = planPadX + i * (planNodeW + planGapX);
-                const selected = i === clampedIndex;
-                return (
-                  <g
-                    key={`stage-${stage}-${i}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Template stage ${i + 1}: ${stage}`}
-                    aria-pressed={selected}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => handleStepSelect(i)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleStepSelect(i);
-                      } else if (e.key === 'ArrowRight') {
-                        e.preventDefault();
-                        handleStepSelect(Math.min(workflow.steps.length - 1, i + 1));
-                      } else if (e.key === 'ArrowLeft') {
-                        e.preventDefault();
-                        handleStepSelect(Math.max(0, i - 1));
-                      }
-                    }}
-                  >
-                    <rect
-                      x={x}
-                      y={planNodeY}
-                      width={planNodeW}
-                      height={planNodeH}
-                      rx={8}
-                      fill={selected ? '#eff6ff' : '#ffffff'}
-                      stroke={selected ? '#1d4ed8' : '#cbd5e1'}
-                      strokeWidth={selected ? 2 : 1}
-                    />
-                    <text
-                      x={x + 12}
-                      y={planNodeY + 21}
-                      fill="#64748b"
-                      fontSize="10.5"
-                      fontWeight="600"
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {`STAGE 0${i + 1}`}
-                    </text>
-                    <text
-                      x={x + planNodeW - 12}
-                      y={planNodeY + 21}
-                      textAnchor="end"
-                      fill="#64748b"
-                      fontSize="10.5"
-                      fontWeight="500"
-                    >
-                      Template
-                    </text>
-                    <text
-                      x={x + 12}
-                      y={planNodeY + 46}
-                      fill="#0f172a"
-                      fontSize="12.5"
-                      fontWeight="600"
-                    >
-                      {truncateText(stage, 23)}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-
-          {/* Mobile Vertical Stacked Template Flow */}
-          <ol
-            className="space-y-0 md:hidden"
-            aria-label={`${workflow.title} reference template sequence`}
-          >
-            {workflow.steps.map((stage, i) => {
-              const selected = i === clampedIndex;
-              return (
-                <li key={`mobile-stage-${stage}-${i}`}>
-                  {i > 0 && (
-                    <div className="ml-5 h-3.5 w-0.5 bg-[#cbd5e1]" aria-hidden="true">
-                      <div
-                        className={`h-full w-full ${i <= clampedIndex ? 'bg-[#1d4ed8]' : 'bg-[#cbd5e1]'}`}
-                      />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleStepSelect(i)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
-                      selected
-                        ? 'border-[#1d4ed8] bg-[#eff6ff]'
-                        : 'border-[#cbd5e1] bg-white hover:bg-[#f8fafc]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <span className="block font-mono text-[10.5px] font-semibold text-[#64748b]">
-                        Stage 0{i + 1} · Template
-                      </span>
-                      <span className="mt-0.5 block text-xs font-semibold text-[#0f172a]">
-                        {stage}
-                      </span>
-                    </div>
+          <div className="as-canvas">
+            <ol aria-label={`${workflow.title} reference template sequence`}>
+              {workflow.steps.map((stage,i)=>{
+                const Icon=[Database,Search,ScanLine,FileCheck2][i]||FileCheck2;
+                return <li key={stage}>
+                  <button type="button" aria-pressed={clampedIndex===i}
+                    aria-label={`Template stage ${i+1}: ${stage}`}
+                    onClick={()=>handleStepSelect(i)}
+                    onKeyDown={event=>{
+                      const dir=['ArrowDown','ArrowRight'].includes(event.key)?1:['ArrowUp','ArrowLeft'].includes(event.key)?-1:0;
+                      if(!dir)return;
+                      event.preventDefault();
+                      const next=Math.min(workflow.steps.length-1,Math.max(0,i+dir));
+                      handleStepSelect(next);
+                      event.currentTarget.closest('ol')?.querySelectorAll('button')[next]?.focus();
+                    }}>
+                    <Icon size={17}/>{stage}<span>{String(i+1).padStart(2,'0')}</span>
                   </button>
                 </li>
-              );
-            })}
-          </ol>
-
-          {/* Selected Template Stage Detail */}
-          {activePlanStage && (
-            <div
-              className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 text-xs"
-              aria-live="polite"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-semibold text-[#0f172a]">
-                  Template stage {clampedIndex + 1} of {workflow.steps.length} · {activePlanStage}
-                </p>
-                <span className="text-[11px] font-medium text-[#64748b]">Reference only</span>
-              </div>
-              <p className="mt-1 leading-relaxed text-[#475569]">
-                Reference stage for <strong className="font-medium text-[#0f172a]">{workflow.title}</strong>:{' '}
-                {workflow.text} Actual tool receipts and actor attribution appear under{' '}
-                <strong className="font-medium text-[#0f172a]">Recorded run</strong> once a case executes.
-              </p>
-              {Array.isArray(workflowTools) && workflowTools.length > 0 && (
-                <p className="mt-1.5 text-[11px] text-[#64748b]">
-                  Template tool scope ({workflowTools.length}):{' '}
-                  {workflowTools.map(formatFriendlyToolLabel).join(' · ')}
-                </p>
-              )}
-            </div>
-          )}
+              })}
+            </ol>
+            {activePlanStage&&<div className="as-info" aria-live="polite">
+              <small>Step {clampedIndex+1} / {workflow.steps.length}</small>
+              <h5>{activePlanStage}</h5>
+              <p>{stageNotes[activePlanStage]||workflow.text}</p>
+              <dl>
+                <dt>Next</dt><dd>{workflow.steps[clampedIndex+1]||'Case review'}</dd>
+                <dt>Workflow tools</dt><dd>{workflowTools?.length??'—'}</dd>
+              </dl>
+              {workflowJobs.length>0&&<button onClick={()=>setMode('recorded')}>Inspect runs <ArrowRight size={14}/></button>}
+            </div>}
+          </div>
         </div>
       )}
 
@@ -1033,7 +888,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
           ) : (
             <>
               {/* Desktop Connected Swimlane Canvas */}
-              <div className="hidden overflow-x-auto rounded-lg border border-[#e2e8f0] bg-[#f8fafc] md:block">
+              <div ref={traceRef} className="hidden overflow-x-auto rounded-lg border border-[#e2e8f0] bg-[#f8fafc] md:block">
                 <svg
                   viewBox={`0 0 ${recCanvasW} ${recCanvasH}`}
                   width="100%"
@@ -1188,8 +1043,8 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
                           width={recNodeW}
                           height={recNodeH}
                           rx={8}
-                          fill={selected ? '#eff6ff' : '#ffffff'}
-                          stroke={selected ? '#1d4ed8' : nodeStatusBorderHex(step.status)}
+                          fill={selected ? '#fff8f3' : '#ffffff'}
+                          stroke={selected ? '#c9511d' : nodeStatusBorderHex(step.status)}
                           strokeWidth={selected ? 2.2 : 1.2}
                         />
                         <text
@@ -1333,8 +1188,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
                   </div>
 
                   <p className="mt-2.5 text-[11px] text-[#64748b]">
-                    Playback and step controls navigate existing recorded receipts only; they never
-                    invoke tools or call a model.
+                    Replay reads saved results only. No tools or models will run.
                   </p>
                 </div>
               )}

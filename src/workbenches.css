@@ -1475,34 +1475,3 @@
 .hex-app .dm-skeleton {
   max-width: 100%;
 }
-.hex-app .workflow-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(282px, 100%), 1fr));
-  gap: 12px;
-  margin-top: 16px;
-}
-.hex-app .workflow-cards > li {
-  min-width: 0;
-  background: white;
-  border: 1px solid #dfe3e9;
-  border-radius: 13px;
-  overflow: hidden;
-}
-.hex-app .workflow-cards > li[data-selected='true'] {
-  border-color: #e57549;
-  background: #fff9f6;
-}
-.hex-app .workflow-body {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  padding: 16px;
-  height: 100%;
-}
-.hex-app .workflow-body button {
-  min-height: 32px;
-}
-.hex-app .workflow-body [aria-pressed='true'] {
-  color: #a33f15;
-}
