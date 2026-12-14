@@ -22,28 +22,44 @@ const STAGE_ORDER: FunnelStage[] = [
 
 const count = (value: number) => value.toLocaleString();
 
-export const DemandFunnelView: React.FC<Props> = ({ accounts, onSelectAccount }) => {
-  const [selectedStage, setSelectedStage] = useState<FunnelStage>('prioritized_du');
-  const [showAll, setShowAll] = useState(false);
-
-  const countAtOrLater = (stage: FunnelStage) => {
+export const DemandFunnelView: React.FC<Props> = ({
+  accounts,
+  onSelectAccount,
+}) => {
+  const [selectedStage, setSelectedStage] =
+    useState<FunnelStage>('prioritized_du');
+  const [cohort, setCohort] = useState<'all' | 'stage' | 'cumulative'>(
+    'cumulative',
+  );
+  const atOrLater = (stage: FunnelStage) => {
     const idx = STAGE_ORDER.indexOf(stage);
-    return accounts.filter((account) => {
-      const accIdx = STAGE_ORDER.indexOf(account.stage);
-      return (accIdx === -1 ? 0 : accIdx) >= idx;
-    }).length;
+    return accounts.filter(
+      (account) => Math.max(0, STAGE_ORDER.indexOf(account.stage)) >= idx,
+    );
   };
 
   const selectedDef =
-    DEMAND_WATERFALL_STAGES.find((s) => s.stage === selectedStage) ?? DEMAND_WATERFALL_STAGES[0];
+    DEMAND_WATERFALL_STAGES.find((s) => s.stage === selectedStage) ??
+    DEMAND_WATERFALL_STAGES[0];
   const liveInStage = accounts.filter((account) =>
     selectedStage === 'closed_won'
       ? account.stage === 'closed_won' || account.stage === 'expansion'
-      : account.stage === selectedStage
+      : account.stage === selectedStage,
   );
-  const visibleAccounts = showAll ? accounts : liveInStage;
+  const visibleAccounts =
+    cohort === 'all'
+      ? accounts
+      : cohort === 'cumulative'
+        ? atOrLater(selectedStage)
+        : liveInStage;
+  const cohortLabel =
+    cohort === 'all' || (cohort === 'cumulative' && selectedStage === 'target')
+      ? 'All demand units'
+      : cohort === 'cumulative'
+        ? selectedDef.label + ' or later'
+        : selectedDef.label + ' cohort';
   const fictionalSampleCount = accounts.filter((account) =>
-    account.domain.endsWith('.example')
+    account.domain.endsWith('.example'),
   ).length;
 
   return (
@@ -52,42 +68,70 @@ export const DemandFunnelView: React.FC<Props> = ({ accounts, onSelectAccount })
         <div>
           <h1>Demand funnel</h1>
           <p className="max-w-[70ch]">
-            Current account waterfall across every stage. Tapered width reflects the share of tracked
-            units at each stage or later, paired with average composite scores.
+            See how many demand units reached each stage or moved beyond it.
             {fictionalSampleCount > 0
-              ? ` ${fictionalSampleCount} units use sample .example domains.`
+              ? ` ${fictionalSampleCount} sample units.`
               : ''}
           </p>
         </div>
       </header>
 
       <section
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="metric-ribbon funnel-ribbon"
         aria-label="Workspace funnel summary"
       >
         {[
-          { label: 'Tracked units', value: count(accounts.length), detail: 'All current stages' },
           {
+            stage: 'target' as const,
+            label: 'Tracked units',
+            value: accounts.length,
+            detail: 'All current stages',
+          },
+          {
+            stage: 'prioritized_du' as const,
             label: 'Prioritized or later',
-            value: count(countAtOrLater('prioritized_du')),
+            value: atOrLater('prioritized_du').length,
             detail: 'At or beyond priority',
           },
           {
+            stage: 'qualified_du' as const,
             label: 'Qualified or later',
-            value: count(countAtOrLater('qualified_du')),
+            value: atOrLater('qualified_du').length,
             detail: 'At or beyond qualification',
           },
           {
+            stage: 'closed_won' as const,
             label: 'Closed won or later',
-            value: count(countAtOrLater('closed_won')),
+            value: atOrLater('closed_won').length,
             detail: 'Closed won and expansion',
           },
         ].map((metric) => (
-          <article key={metric.label} className="dm-card dm-metric">
+          <button
+            type="button"
+            key={metric.label}
+            className="dm-card dm-metric"
+            aria-pressed={
+              selectedStage === metric.stage && cohort === 'cumulative'
+            }
+            onClick={() => {
+              setSelectedStage(metric.stage);
+              setCohort('cumulative');
+            }}
+          >
             <div>{metric.label}</div>
-            <strong>{metric.value}</strong>
+            <strong>{count(metric.value)}</strong>
             <p>{metric.detail}</p>
-          </article>
+            <i aria-hidden="true">
+              <i
+                style={{
+                  width:
+                    (accounts.length
+                      ? (metric.value * 100) / accounts.length
+                      : 0) + '%',
+                }}
+              />
+            </i>
+          </button>
         ))}
       </section>
 
@@ -96,30 +140,41 @@ export const DemandFunnelView: React.FC<Props> = ({ accounts, onSelectAccount })
         selectedStage={selectedStage}
         onSelectStage={(stage) => {
           setSelectedStage(stage);
-          setShowAll(false);
+          setCohort('stage');
         }}
         onSelectAccount={onSelectAccount}
         title="Volume by stage"
-        subtitle="Select any trapezoid segment to inspect stage scoring and filter the unit table below."
+        subtitle="Select a stage to inspect its scores and see the exact cohort below."
       />
 
-      <section className="dm-card !p-0 overflow-hidden" aria-labelledby="live-units-heading">
-        <div className="flex items-center justify-between gap-3 px-6 py-4">
+      <section
+        className="dm-card !p-0 overflow-hidden"
+        aria-labelledby="live-units-heading"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
           <div>
-            <h2 id="live-units-heading" className="text-base font-semibold text-[#0f172a]">
-              {showAll ? 'All demand units' : `${selectedDef.label} cohort`}
+            <h2
+              id="live-units-heading"
+              className="text-base font-semibold text-[#0f172a]"
+            >
+              {cohortLabel}
             </h2>
-            <p className="dm-caption mt-0.5 tabular-nums">
-              {visibleAccounts.length.toLocaleString()} units shown
+            <p className="dm-caption mt-0.5 tabular-nums" role="status">
+              {count(visibleAccounts.length)}{' '}
+              {visibleAccounts.length === 1 ? 'unit' : 'units'} shown
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAll((value) => !value)}
-            className="dm-text-button"
+          <select
+            className="dm-input"
+            style={{ width: 'auto' }}
+            aria-label="Funnel cohort"
+            value={cohort}
+            onChange={(e) => setCohort(e.target.value as typeof cohort)}
           >
-            {showAll ? 'Show this stage only' : `Show all ${accounts.length}`}
-          </button>
+            <option value="stage">This stage only</option>
+            <option value="cumulative">This stage or later</option>
+            <option value="all">All demand units</option>
+          </select>
         </div>
 
         {visibleAccounts.length === 0 ? (
@@ -157,7 +212,9 @@ export const DemandFunnelView: React.FC<Props> = ({ accounts, onSelectAccount })
                       </button>
                     </td>
                     <td className="text-[#475569]">{account.solutionTarget}</td>
-                    <td className="text-right">{account.committee.coverageScore}%</td>
+                    <td className="text-right">
+                      {account.committee.coverageScore}%
+                    </td>
                     <td className="text-right font-semibold text-[#0f172a]">
                       {account.compositeScore}
                     </td>

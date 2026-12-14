@@ -128,10 +128,7 @@ export const AccountContextBar: React.FC<{
   return (
     <div className="ac-bar" role="region" aria-label="Account context">
       <div className="ac-bar-left" ref={containerRef}>
-        <span className="ac-bar-label" id="ac-context-label">
-          <Building2 size={14} aria-hidden="true" />
-          Account
-        </span>
+        <span className="sr-only" id="ac-context-label">Account</span>
 
         <div className="ac-picker-wrap">
           <button
@@ -142,6 +139,7 @@ export const AccountContextBar: React.FC<{
             aria-haspopup="listbox"
             onClick={() => setOpen((prev) => !prev)}
           >
+            <Building2 size={15} aria-hidden="true" />
             <span className="ac-trigger-text">
               <strong className="ac-trigger-name">{triggerPrimaryLabel}</strong>
               <span className="ac-trigger-domain">{triggerSubLabel}</span>

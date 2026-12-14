@@ -49,6 +49,7 @@ export const DemandOverviewView: React.FC<Props> = ({
   const workerIssues = workers.filter(([, worker]) => !worker.healthy).length;
   const pilot = runtime?.execution_policy.integration_mode === 'dry_run';
 
+  const other = accounts.length - ready - blocked;
   const destinations: ActiveNavTab[] = ['DEMAND_UNITS','FUNNEL','COVERAGE','TASKS'];
   const metrics = [
     {
@@ -93,7 +94,24 @@ export const DemandOverviewView: React.FC<Props> = ({
         </button>
       </div>
 
-      <div className="overview-metrics grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="report-band" aria-label="Demand readiness">
+        <div className="readiness">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="50" stroke="#45454a"/>
+            {accounts.length>0 && [ready,blocked,other].map((value,i)=>{
+              const start = [0,ready,ready+blocked][i]*100/accounts.length;
+              const length = value*100/accounts.length;
+              return value>0 && <circle key={i} cx="60" cy="60" r="50" stroke={['#58d3ac','#ff8551','#9ca6b6'][i]} pathLength="100"
+                strokeDasharray={Math.max(length-Math.min(.8,length/4),0)+' 100'} strokeDashoffset={-start}/>;
+            })}
+          </svg>
+          <div><b>{accounts.length? Math.round(100*ready/accounts.length)+'%' : '—'}</b><span>Sales ready</span></div>
+        </div>
+        <div className="readiness-key">
+          <span>Demand by status</span>
+          {['Sales ready','Coverage holds','Other demand'].map((label,i)=><div key={label}><i/>{label}<strong>{[ready,blocked,other][i].toLocaleString()}</strong></div>)}
+        </div>
+        <div className="report-actions">
         {metrics.map(({ title, value, detail, icon: Icon }, index) => (
           <button type="button" onClick={() => onNavigateTab(destinations[index])} className="dm-card dm-metric" key={title}>
             <div className="flex items-center justify-between">
@@ -104,7 +122,8 @@ export const DemandOverviewView: React.FC<Props> = ({
             <p>{detail}</p>
           </button>
         ))}
-      </div>
+        </div>
+      </section>
 
       <DemandWaterfallFunnel
         title="Demand funnel"

@@ -880,16 +880,11 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   return (
     <>
       {showPublished && publishedRows.length > 0 && (
-        <section className="dm-panel sd-published" aria-label="Published strategies">
-          <div className="sd-published-head">
-            <div>
-              <h2>Published strategies ({publishedRows.length})</h2>
-              <p>
-                Saved nurture strategies ready for review, revision comparison, and Marketo
-                static-list mapping.
-              </p>
-            </div>
-          </div>
+        <details className="dm-panel sd-published" open>
+          <summary className="sd-published-head">
+            <strong>Published strategies ({publishedRows.length})</strong>
+            <span>Review, revise or map a list</span>
+          </summary>
           <ul className="sd-published-list">
             {publishedRows.map((row) => {
               const hasList = row.list_id !== null && row.list_id !== undefined;
@@ -972,7 +967,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
               );
             })}
           </ul>
-        </section>
+        </details>
       )}
 
       {open && (

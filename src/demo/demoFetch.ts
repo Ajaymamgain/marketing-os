@@ -156,7 +156,7 @@ function handleDemoRequest(url: URL, method: string): Response {
           headcount_max: 10000,
           revenue_min: 25000000,
           revenue_max: 2000000000,
-          component_weights: { headcount: 0.25, industry: 0.35, revenue: 0.2, technology: 0.2 },
+          component_weights: { headcount: 25, industry: 35, revenue: 20, technology: 20 },
           minimum_known_weight: 0.5,
           tier_multipliers: { tier_1: 1.0, tier_2: 0.9, tier_3: 0.75 },
         },
@@ -167,7 +167,8 @@ function handleDemoRequest(url: URL, method: string): Response {
           three_role_bonus: 20,
         },
       },
-      weights: { fit: 0.35, intent: 0.4, coverage: 0.25 },
+      // The model editor accepts whole percentages, unlike the scoring policy API.
+      weights: { fit: 35, intent: 40, coverage: 25 },
       activity_points: { pricing_page_visit: 25, webinar_attended: 20, sandbox_benchmark: 30 },
     };
     return jsonResponse({

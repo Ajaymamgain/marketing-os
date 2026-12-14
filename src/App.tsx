@@ -151,6 +151,36 @@ interface WorkspaceShellProps {
   demoMode: boolean;
 }
 
+function WorkspaceLoading() {
+  return (
+    <div
+      className="mx-auto max-w-[1440px] space-y-5"
+      role="status"
+      aria-label="Loading workspace view"
+    >
+      <div className="space-y-2">
+        <div className="dm-skeleton h-8 w-56" />
+        <div className="dm-skeleton h-4 w-96 max-w-full" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <div key={idx} className="dm-card space-y-3">
+            <div className="dm-skeleton h-3.5 w-24" />
+            <div className="dm-skeleton h-8 w-20" />
+            <div className="dm-skeleton h-3 w-36" />
+          </div>
+        ))}
+      </div>
+      <div className="dm-card space-y-3">
+        <div className="dm-skeleton h-5 w-44" />
+        <div className="dm-skeleton h-10 w-full" />
+        <div className="dm-skeleton h-10 w-full" />
+        <div className="dm-skeleton h-10 w-full" />
+      </div>
+    </div>
+  );
+}
+
 const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   activeTab,
   setActiveTab,
@@ -305,6 +335,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               ref={mainRef}
               tabIndex={-1}
               id="main-content"
+              data-workspace={activeTab}
               className={`min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 xl:px-8 ${!isSidebarHidden && !isSidebarCompact ? 'has-expanded-nav' : ''}`}
             >
               {activeSection && activeSection.tabs.length > 1 && (
@@ -324,35 +355,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               )}
 
               <WorkspaceErrorBoundary key={`${activeTab}-${demoMode ? 'demo' : 'live'}`}>
-                <Suspense
-                  fallback={
-                    <div
-                      className="mx-auto max-w-[1440px] space-y-5"
-                      role="status"
-                      aria-label="Loading workspace view"
-                    >
-                      <div className="space-y-2">
-                        <div className="dm-skeleton h-8 w-56" />
-                        <div className="dm-skeleton h-4 w-96 max-w-full" />
-                      </div>
-                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        {[0, 1, 2, 3].map((idx) => (
-                          <div key={idx} className="dm-card space-y-3">
-                            <div className="dm-skeleton h-3.5 w-24" />
-                            <div className="dm-skeleton h-8 w-20" />
-                            <div className="dm-skeleton h-3 w-36" />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="dm-card space-y-3">
-                        <div className="dm-skeleton h-5 w-44" />
-                        <div className="dm-skeleton h-10 w-full" />
-                        <div className="dm-skeleton h-10 w-full" />
-                        <div className="dm-skeleton h-10 w-full" />
-                      </div>
-                    </div>
-                  }
-                >
+                <Suspense fallback={<WorkspaceLoading />}>
                   {loadError && !independentView && (
                     <div
                       role="alert"
@@ -393,161 +396,155 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                     </div>
                   )}
 
-                  {isLoading && !independentView && !lastUpdated && (
-                    <div
-                      className="mx-auto mb-6 max-w-[1440px] space-y-4"
-                      role="status"
-                      aria-label="Loading workspace data"
-                    >
-                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        {[0, 1, 2, 3].map((idx) => (
-                          <div key={idx} className="dm-card space-y-3">
-                            <div className="dm-skeleton h-3.5 w-28" />
-                            <div className="dm-skeleton h-8 w-16" />
-                            <div className="dm-skeleton h-3 w-40" />
-                          </div>
-                        ))}
-                      </div>
+                  {isLoading && !independentView && lastUpdated && (
+                    <div role="status" className="workspace-progress">
+                      <span className="sr-only">Refreshing workspace data</span>
                     </div>
                   )}
 
-                  {activeTab === 'EMAIL_PILOTS' && <div className="mx-auto max-w-[1440px]"><EmailPilots /></div>}
-                  {activeTab === 'LIFT' && <LiftReport />}
-                  {activeTab === 'OVERVIEW' && (
-                    <DemandOverviewView
-                      accounts={visibleAccounts}
-                      signals={signals}
-                      tasks={tasks}
-                      theme="light"
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                      scoreFormula={scoreFormula}
-                      runtime={runtime}
-                    />
-                  )}
+                  {!independentView && !lastUpdated && !loadError ? (
+                    <WorkspaceLoading />
+                  ) : (
+                    <>
+                      {activeTab === 'EMAIL_PILOTS' && <div className="mx-auto max-w-[1440px]"><EmailPilots /></div>}
+                      {activeTab === 'LIFT' && <LiftReport />}
+                      {activeTab === 'OVERVIEW' && (
+                        <DemandOverviewView
+                          accounts={visibleAccounts}
+                          signals={signals}
+                          tasks={tasks}
+                          theme="light"
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                          scoreFormula={scoreFormula}
+                          runtime={runtime}
+                        />
+                      )}
 
-                  {activeTab === 'DEMAND_UNITS' && (
-                    <DemandUnitScoringView
-                      accounts={visibleAccounts}
-                      theme="light"
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                      onApplied={() => setRefreshNonce((value) => value + 1)}
-                    />
-                  )}
+                      {activeTab === 'DEMAND_UNITS' && (
+                        <DemandUnitScoringView
+                          accounts={visibleAccounts}
+                          theme="light"
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                          onApplied={() => setRefreshNonce((value) => value + 1)}
+                        />
+                      )}
 
-                  {activeTab === 'FUNNEL' && (
-                    <DemandFunnelView
-                      accounts={visibleAccounts}
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                    />
-                  )}
+                      {activeTab === 'FUNNEL' && (
+                        <DemandFunnelView
+                          accounts={visibleAccounts}
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                        />
+                      )}
 
-                  {activeTab === 'JOURNEY' && (
-                    <CustomerJourneyView
-                      accounts={visibleAccounts}
-                      signals={signals}
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                    />
-                  )}
+                      {activeTab === 'JOURNEY' && (
+                        <CustomerJourneyView
+                          accounts={visibleAccounts}
+                          signals={signals}
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                        />
+                      )}
 
-                  {activeTab === 'ACCOUNTS' && (
-                    <AccountMatrixView
-                      accounts={visibleAccounts}
-                      loading={isLoading && !lastUpdated}
-                      theme="light"
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                    />
-                  )}
+                      {activeTab === 'ACCOUNTS' && (
+                        <AccountMatrixView
+                          accounts={visibleAccounts}
+                          loading={isLoading && !lastUpdated}
+                          theme="light"
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                        />
+                      )}
 
-                  {activeTab === 'COMMITTEES' && (
-                    <BuyingCommitteesView
-                      accounts={visibleAccounts}
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                      onApplied={() => setRefreshNonce((value) => value + 1)}
-                    />
-                  )}
+                      {activeTab === 'COMMITTEES' && (
+                        <BuyingCommitteesView
+                          accounts={visibleAccounts}
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                          onApplied={() => setRefreshNonce((value) => value + 1)}
+                        />
+                      )}
 
-                  {activeTab === 'COVERAGE' && (
-                    <CommitteeCoverageInspectorView
-                      accounts={visibleAccounts}
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                    />
-                  )}
+                      {activeTab === 'COVERAGE' && (
+                        <CommitteeCoverageInspectorView
+                          accounts={visibleAccounts}
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                        />
+                      )}
 
-                  {activeTab === 'DECISION_OPS' && (
-                    <DecisionOperationsView
-                      signals={signals}
-                      accounts={visibleAccounts}
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                    />
-                  )}
+                      {activeTab === 'DECISION_OPS' && (
+                        <DecisionOperationsView
+                          signals={signals}
+                          accounts={visibleAccounts}
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                        />
+                      )}
 
-                  {activeTab === 'OPERATIONS_DESK' && (
-                    <OperationsDeskView onNavigateTab={(tab,source) => {
-                      if(tab==='SIGNALS' && source && !demoMode) setBrief(source);
-                      setActiveTab(tab);
-                    }} />
-                  )}
+                      {activeTab === 'OPERATIONS_DESK' && (
+                        <OperationsDeskView onNavigateTab={(tab,source) => {
+                          if(tab==='SIGNALS' && source && !demoMode) setBrief(source);
+                          setActiveTab(tab);
+                        }} />
+                      )}
 
-                  {activeTab === 'SIGNALS' && (
-                    <AudiencePlaybookView
-                      commandBrief={brief}
-                      accounts={visibleAccounts}
-                      loading={isLoading}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                    />
-                  )}
+                      {activeTab === 'SIGNALS' && (
+                        <AudiencePlaybookView
+                          commandBrief={brief}
+                          accounts={visibleAccounts}
+                          loading={isLoading}
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                        />
+                      )}
 
-                  {activeTab === 'SIMULATOR' && <SignalSimulatorView theme="light" />}
-                  {activeTab === 'CONVERSIONS' && (
-                    <ConversionWorkspaceView refreshKey={refreshNonce} />
-                  )}
+                      {activeTab === 'SIMULATOR' && <SignalSimulatorView theme="light" />}
+                      {activeTab === 'CONVERSIONS' && (
+                        <ConversionWorkspaceView refreshKey={refreshNonce} />
+                      )}
 
-                  {activeTab === 'RULES' && (
-                    <ScoringRulesStudioView
-                      accounts={visibleAccounts}
-                      onApplied={() => setRefreshNonce((value) => value + 1)}
-                    />
-                  )}
+                      {activeTab === 'RULES' && (
+                        <ScoringRulesStudioView
+                          accounts={visibleAccounts}
+                          onApplied={() => setRefreshNonce((value) => value + 1)}
+                        />
+                      )}
 
-                  {activeTab === 'SEGMENTS' && <AccountSegmentsView key={refreshNonce} />}
-                  {activeTab === 'INTELLIGENCE' && (
-                    <CompanyIntelligenceView
-                      key={refreshNonce}
-                      signals={signals}
-                      accounts={visibleAccounts}
-                      onOpenFullDrawer={(acc) => openAccountDrawer(acc)}
-                    />
-                  )}
-                  {activeTab === 'CONNECTORS' && (
-                    <DataConnectorsView
-                      key={refreshNonce}
-                      connectors={connectors}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                    />
-                  )}
+                      {activeTab === 'SEGMENTS' && <AccountSegmentsView key={refreshNonce} />}
+                      {activeTab === 'INTELLIGENCE' && (
+                        <CompanyIntelligenceView
+                          key={refreshNonce}
+                          signals={signals}
+                          accounts={visibleAccounts}
+                          onOpenFullDrawer={(acc) => openAccountDrawer(acc)}
+                        />
+                      )}
+                      {activeTab === 'CONNECTORS' && (
+                        <DataConnectorsView
+                          key={refreshNonce}
+                          connectors={connectors}
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                        />
+                      )}
 
-                  {activeTab === 'TASKS' && (
-                    <TasksActivityView
-                      tasks={tasks}
-                      accounts={visibleAccounts}
-                      onSelectAccount={(acc) => openAccountDrawer(acc)}
-                    />
-                  )}
+                      {activeTab === 'TASKS' && (
+                        <TasksActivityView
+                          tasks={tasks}
+                          accounts={visibleAccounts}
+                          onSelectAccount={(acc) => openAccountDrawer(acc)}
+                        />
+                      )}
 
-                  {activeTab === 'TERMINAL' && (
-                    <WorkspaceTerminalView accounts={visibleAccounts} />
-                  )}
+                      {activeTab === 'TERMINAL' && (
+                        <WorkspaceTerminalView accounts={visibleAccounts} />
+                      )}
 
-                  {activeTab === 'AUTOMATION' && (
-                    <JevAutomationView
-                      theme="light"
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                    />
+                      {activeTab === 'AUTOMATION' && (
+                        <JevAutomationView
+                          theme="light"
+                          onNavigateTab={(tab) => setActiveTab(tab)}
+                        />
+                      )}
+                    </>
                   )}
                 </Suspense>
               </WorkspaceErrorBoundary>

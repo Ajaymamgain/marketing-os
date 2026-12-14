@@ -79,8 +79,7 @@ export const TasksActivityView: React.FC<Props> = ({ tasks, accounts, onSelectAc
         <div>
           <h1>Operational activity</h1>
           <p>
-            Read the decisions and delivery records that automation creates as account demand
-            changes.
+            Trace decisions and delivery attempts across your accounts.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
@@ -89,7 +88,7 @@ export const TasksActivityView: React.FC<Props> = ({ tasks, accounts, onSelectAc
         </span>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="metric-ribbon three">
         {(
           [
             ['system', 'System records', system.length, 'Decision and delivery records'],
@@ -99,7 +98,7 @@ export const TasksActivityView: React.FC<Props> = ({ tasks, accounts, onSelectAc
         ).map(([targetFilter, label, value, note]) => (
           <button
             type="button"
-            key={label}
+            key={label} aria-pressed={filter===targetFilter}
             onClick={() => {
               setFilter(targetFilter);
               setPage(1);

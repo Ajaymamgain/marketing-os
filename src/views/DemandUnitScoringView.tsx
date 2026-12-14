@@ -213,8 +213,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
         <div>
           <h1>Demand scoring</h1>
           <p>
-            Trace the evidence behind a demand unit, review its operating lane, and inspect how fit,
-            intent, and coverage contribute.
+            See how fit, intent and buying group coverage affect routing.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -229,7 +228,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
         </div>
       </header>
 
-      <section className="score-studio-metrics" aria-label="Scoring portfolio summary">
+      <section className="score-studio-metrics metric-ribbon" aria-label="Scoring portfolio summary">
         <div>
           <span>Demand units</span>
           <strong>{accounts.length.toLocaleString()}</strong>
@@ -256,8 +255,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
         <div className="dm-notice">
           <CircleAlert size={16} className="mt-0.5 shrink-0 text-[#64748b]" />
           <p>
-            This is a synthetic account from the sample dataset. Scoring and decision services run on
-            its imported events; scores are not conversion-trained predictions.
+            Sample account. The score measures priority, not conversion probability.
           </p>
         </div>
       )}
@@ -289,7 +287,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
               </div>
               <div className="score-studio-score-context">
                 <span>Composite score</span>
-                <p>Calculated from three explainable inputs to evaluate the next eligible action.</p>
+                <p>{coverage===0 ? 'Sales routing on hold until buying group coverage is verified.' : 'Weighted fit, intent and buying group coverage.'}</p>
               </div>
             </div>
 

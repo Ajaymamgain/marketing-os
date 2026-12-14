@@ -481,18 +481,17 @@ export const CustomerJourneyView: React.FC<Props> = ({
   return (
     <div className="mx-auto max-w-[1440px] space-y-6">
       {/* Header + Scalable Searchable Account Journey Navigator */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="journey-head">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">Customer journey</h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Inspect lifecycle progression, score trajectory, buying-group touchpoints, and execution
-            history for any demand unit.
+            Follow stage changes, score history and buying group activity.
           </p>
         </div>
 
         {/* View Mode Toggle + Searchable Combobox + Prev/Next Stepper */}
         {accounts.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="journey-tools">
             <div
               className="inline-flex items-center rounded-lg border border-[#cbd5e1] bg-[#f8fafc] p-0.5"
               role="group"

@@ -614,8 +614,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         <div>
           <h1>Playbooks</h1>
           <p>
-            Select a strategy, verify account eligibility, and configure Marketo static-list
-            delivery.
+            Choose a strategy, check who qualifies and set up delivery.
           </p>
         </div>
         {(canEdit || demoMode) && (
@@ -648,14 +647,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             aria-current={surface === item.id ? 'page' : undefined}
             onClick={() => setSurface(item.id)}
           >
-            {item.label}
+            {React.createElement({library:Layers,preview:ShieldCheck,setup:Send,lift:Activity}[item.id],{size:15,'aria-hidden':true})} {item.label}
           </button>
         ))}
       </nav>
       {!canEdit && (
         <p className="pb-access-note">
-          Workspace owners can edit rules and approve delivery tools. Read-only inspection remains
-          available.
+          Only workspace owners can change rules or approve delivery tools.
         </p>
       )}
 

@@ -1,5 +1,31 @@
 import React, { useEffect } from 'react';
-import { ChevronsLeft, ChevronsRight, ExternalLink, X } from 'lucide-react';
+import {
+  ChevronsLeft,
+  ChevronsRight,
+  ExternalLink,
+  X,
+  SquareCheckBig,
+  BriefcaseBusiness,
+  Activity,
+  Grid2X2,
+  Telescope,
+  Gauge,
+  Shapes,
+  Route,
+  Users,
+  ShieldCheck,
+  Layers,
+  Mail,
+  Send,
+  ChartPie,
+  Funnel,
+  ChartNoAxesCombined,
+  Cable,
+  SlidersHorizontal,
+  Workflow,
+  Database,
+  KeyRound,
+} from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import {
   PRIMARY_SECTIONS,
@@ -8,6 +34,29 @@ import {
   WorkspaceSection,
 } from '../config/workspaceNav';
 
+const pageIcons = {
+  DECISION_OPS: SquareCheckBig,
+  OPERATIONS_DESK: BriefcaseBusiness,
+  TASKS: Activity,
+  ACCOUNTS: Grid2X2,
+  INTELLIGENCE: Telescope,
+  DEMAND_UNITS: Gauge,
+  SEGMENTS: Shapes,
+  JOURNEY: Route,
+  COMMITTEES: Users,
+  COVERAGE: ShieldCheck,
+  SIGNALS: Layers,
+  EMAIL_PILOTS: Mail,
+  CONVERSIONS: Send,
+  OVERVIEW: ChartPie,
+  FUNNEL: Funnel,
+  LIFT: ChartNoAxesCombined,
+  CONNECTORS: Cable,
+  RULES: SlidersHorizontal,
+  AUTOMATION: Workflow,
+  SIMULATOR: Database,
+  TERMINAL: KeyRound,
+};
 interface NavigationProps {
   activeTab: ActiveNavTab;
   onSelectTab: (tab: ActiveNavTab) => void;
@@ -74,6 +123,7 @@ export const Navigation: React.FC<NavigationProps> = ({
         {current && !isCompact && (
           <div className="dm-nav-children">
             {section.tabs.map(({ id, label }) => {
+              const PageIcon = id === 'LANDING' ? ExternalLink : pageIcons[id];
               const count =
                 id === 'TASKS'
                   ? urgentTaskCount
@@ -87,6 +137,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                   onClick={() => onSelectTab(id)}
                   aria-current={activeTab === id ? 'page' : undefined}
                 >
+                  <PageIcon size={15} strokeWidth={1.7} aria-hidden="true" />
                   {label}
                   {!!count && <span className="dm-nav-count">{count}</span>}
                 </button>

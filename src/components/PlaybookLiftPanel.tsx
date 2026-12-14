@@ -585,10 +585,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                   Does one extra email create more qualified opportunities?
                 </h2>
                 <p className="pl-distinction">
-                  Demand priority score ranks account fit and activity. Playbook
-                  Lift separates that ranking from causal evidence on whether
-                  adding one Marketo nurture email increases qualified
-                  opportunities.
+                  Compare recipients of an extra Marketo nurture email with a holdout group over the same period.
                 </p>
               </div>
               <div className="pl-head-actions">

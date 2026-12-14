@@ -13,6 +13,11 @@ interface Props {
 }
 
 const PAGE_SIZE = 25;
+const orderings = [
+  ['composite','Highest score'],['intent','Highest intent'],['fit','Highest fit'],
+  ['coverage','Lowest coverage'],['name','Account A–Z']
+] as const;
+type SortKey = typeof orderings[number][0];
 const quadrants = [
   { id: 'intent', title: 'Develop the fit', detail: 'Active intent · lower fit', fit: false, intent: true },
   { id: 'strong', title: 'Review for activation', detail: 'Strong fit · active intent', fit: true, intent: true },
@@ -48,6 +53,7 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
   const { focusedDomain, focusAccount } = useAccountContext();
   const [mode, setMode] = useState<'matrix' | 'table'>(() => window.location.hash.toLowerCase() === '#matrix' ? 'matrix' : 'table');
   const [cellId, setCellId] = useState('all');
+  const [order, setOrder] = useState<SortKey>('composite');
   const [query, setQuery] = useState('');
   const [fitThreshold, setFitThreshold] = useState(80);
   const [intentThreshold, setIntentThreshold] = useState(55);
@@ -66,7 +72,13 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
   const incomplete = searched.filter(account => fit(account) === null || intent(account) === null);
   const selected = groups.find(cell => cell.id === cellId);
   const shown = [...(cellId === 'incomplete' ? incomplete : selected ? selected.units : searched)]
-    .sort((a, b) => (composite(b) ?? -1) - (composite(a) ?? -1) || accountName(a).localeCompare(accountName(b)));
+    .sort((a, b) => {
+      const byName = accountName(a).localeCompare(accountName(b));
+      if (order === 'name') return byName;
+      if (order === 'coverage') return (coverage(a) ?? Infinity) - (coverage(b) ?? Infinity) || byName;
+      const metric = { composite, fit, intent }[order];
+      return (metric(b) ?? -1) - (metric(a) ?? -1) || byName;
+    });
   const visible = shown.slice(0, limit);
   const noIntent = searched.length > 0 && searched.every(account => intent(account) === 0);
   const noCoverage = searched.length > 0 && searched.every(account => coverage(account) === 0);
@@ -103,9 +115,9 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
 
   return <div className="account-matrix">
     <header className="am-heading">
-      <div><h1>Accounts</h1><p>Compare demand scores and open an account to review its evidence.</p></div>
-      <button className="dm-button am-export" type="button" onClick={exportCsv} disabled={!shown.length}>
-        <Download size={17} aria-hidden="true" /> Export CSV
+      <div><h1>Accounts</h1><p>Compare fit and intent to find the next accounts to review.</p></div>
+      <button className="dm-button am-export" aria-label="Export CSV" type="button" onClick={exportCsv} disabled={!shown.length}>
+        <Download size={17} aria-hidden="true" /> <span>Export CSV</span>
       </button>
     </header>
 
@@ -113,7 +125,7 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
       loading ? <section className="am-panel am-empty" role="status">Loading account scores…</section> :
         <section className="am-panel am-empty">
           <h2>No demand units available</h2>
-          <p>Import account data or clear workspace search to see account scores.</p>
+          <p>Import account data to see fit and intent scores.</p>
           <button type="button" className="dm-button" onClick={() => onNavigateTab?.('SIMULATOR')}>Open data imports</button>
         </section>
     ) : <>
@@ -142,7 +154,7 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
                   setLimit(PAGE_SIZE);
                 }}>{[35, 55, 75, 90].map(v => <option key={v} value={v}>{v} / 100</option>)}</select>
               </label>
-              <p>These thresholds filter the matrix view.</p>
+              <p>These thresholds group demand units in both views.</p>
               <button type="button" className="am-text-button" onClick={() => onNavigateTab?.('RULES')}>
                 Open Scoring studio <ArrowRight size={14} aria-hidden="true" />
               </button>
@@ -154,15 +166,38 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
           </div>
         </div>
 
+        {mode === 'table' && (
+          <div className="portfolio-slices" role="group" aria-label="Filter by fit and intent">
+            {groups.map(group => <button type="button" key={group.id} aria-pressed={cellId===group.id} onClick={()=>selectGroup(group.id)}>
+              <span>{group.title}</span>
+              <b>{group.units.length.toLocaleString()}</b>
+              <small>{group.detail}</small>
+              <i aria-hidden="true"><i style={{width:(searched.length? group.units.length / searched.length * 100:0)+'%'}}/></i>
+            </button>)}
+            {!!incomplete.length && <button className="p-missing" type="button" aria-pressed={cellId==='incomplete'} onClick={()=>selectGroup('incomplete')}>Incomplete scores ({incomplete.length})</button>}
+          </div>
+        )}
         {mode === 'matrix' && <div className="am-chart" aria-labelledby="am-chart-title">
           <div className="am-section-heading"><h2 id="am-chart-title">Fit × intent</h2><span>{searched.length.toLocaleString()} demand units</span></div>
-          <div className="am-axes"><span>Intent ↑</span><span>Account fit →</span></div>
-          <div className="am-grid">
+          <div className="portfolio-map">
+            <div className="fit-map" role="img" aria-label={`Fit versus intent for ${searched.length-incomplete.length} scored demand units. Fit threshold ${fitThreshold}, intent threshold ${intentThreshold}. Use the group filters to see accounts below.`}>
+              <span>Intent ↑</span><span>Account fit →</span>
+              <div className="fit-plot">
+                <div className="fit-zone" style={{width:(100-fitThreshold)+'%',height:(100-intentThreshold)+'%'}}/>
+                <div className="fit-axis" style={{left:fitThreshold+'%'}}><small>{fitThreshold}</small></div>
+                <div className="intent-axis" style={{bottom:intentThreshold+'%'}}><small>{intentThreshold}</small></div>
+                {groups.map(group=><React.Fragment key={group.id}>
+                  {group.units.map(a=><i key={a.id} data-group={group.id} className={cellId!=='all' && cellId!==group.id ? 'dim' : ''} style={{left:Math.max(0,Math.min(100,fit(a)!))+'%',bottom:Math.max(0,Math.min(100,intent(a)!))+'%'}} title={accountName(a)+' · '+need(a)+' · Fit '+display(fit(a))+' · Intent '+display(intent(a))}/>)}
+                </React.Fragment>)}
+              </div>
+            </div>
+            <div className="am-grid">
             {groups.map(group => <button type="button" className="am-quadrant" key={group.id} aria-pressed={cellId === group.id} onClick={() => selectGroup(group.id)}>
               <span className="am-quadrant-title">{group.title}<ArrowRight size={15} aria-hidden="true" /></span>
               <strong>{group.units.length.toLocaleString()}</strong>
               <span className="am-quadrant-description">{group.detail}</span>
             </button>)}
+          </div>
           </div>
           {incomplete.length > 0 && <button type="button" className="am-text-button" aria-pressed={cellId === 'incomplete'} onClick={() => selectGroup('incomplete')}>
             {incomplete.length} with incomplete scores
@@ -176,7 +211,10 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
         </aside>}
 
         <div className="am-list-heading am-section-heading">
-          <div><h2 id="am-accounts-title">{listTitle}</h2><p role="status">{shown.length.toLocaleString()} demand units · Highest composite first</p></div>
+          <div><h2 id="am-accounts-title">{listTitle}</h2><p role="status">{shown.length.toLocaleString()} demand units</p></div>
+          <select className="dm-input" aria-label="Sort accounts" value={order} onChange={e=>{setOrder(e.target.value as SortKey);setLimit(PAGE_SIZE)}}>
+            {orderings.map(([key,label])=><option key={key} value={key}>{label}</option>)}
+          </select>
           {(cellId !== 'all' || keyword) && <button type="button" className="am-text-button" onClick={reset}>Clear filters</button>}
         </div>
 

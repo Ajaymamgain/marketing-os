@@ -214,7 +214,7 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
         )}
       </div>
 
-      <div className="auto-metrics">
+      <div className="auto-metrics metric-ribbon">
         {[
           {
             label: 'Units evaluated',

@@ -173,8 +173,7 @@ export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () =>
         <div>
           <h1>Data imports & replay</h1>
           <p>
-            Import first-party historical files into scoring or replay source-shaped Marketo and
-            paid-media timelines safely.
+            Preview and import historical activity or replay a sample timeline.
           </p>
         </div>
         <a className="dm-button" href="#conversions">

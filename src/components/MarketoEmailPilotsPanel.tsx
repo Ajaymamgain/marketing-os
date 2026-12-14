@@ -541,7 +541,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
             )}
           </div>
           <p className="max-w-3xl text-xs leading-relaxed text-[#475569]">
-            Compare an extra nurture email with your usual campaign. Only treatment accounts receive the extra email in a live pilot.
+            Compare the usual campaign with one extra email sent only to the treatment group.
           </p>
         </div>
 

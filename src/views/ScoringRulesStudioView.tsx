@@ -263,8 +263,7 @@ export function ScoringRulesStudioView({
         <div>
           <h1>Scoring models</h1>
           <p>
-            Define who fits, what shows intent, and which buying roles matter.
-            The next action is chosen from recorded evidence.
+            Set the weight of fit, activity and buying roles in your score.
           </p>
         </div>
         <button
@@ -298,12 +297,13 @@ export function ScoringRulesStudioView({
           <strong>Active workspace policy</strong>{" "}
           {active?.name || "Default demand scoring"}{" "}
           <small>
-            Revision {catalog.workspace.revision} · one active model for all
-            account/need combinations in this workspace
+            Revision {catalog.workspace.revision} · Applies to every demand unit
           </small>
         </span>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="dm-model-tag">Rules-based · explainable</span>
+          <div className="policy-mix" aria-label="Active weights">
+            {(['fit','intent','coverage'] as const).map(key=><span key={key}>{key} <b>{catalog.workspace.document.weights[key]}%</b></span>)}
+          </div>
           <a href="#decisions" className="dm-text-button text-xs">
             Decision Inbox <ArrowRight size={13} />
           </a>
@@ -513,7 +513,10 @@ export function ScoringRulesStudioView({
                     </div>
                   </section>
                   <section className="dm-model-panel">
-                    <h2>Choose how the dimensions combine</h2>
+                    <h2>Score weights</h2>
+                    <div className="weight-spectrum" aria-hidden="true">
+                      {(['fit','intent','coverage'] as const).map(key=><i key={key} style={{width:document.weights[key]+'%'}}/>)}
+                    </div>
                     <div className="dm-model-presets">
                       {SCORE_OPTIONS.map((option) => (
                         <button

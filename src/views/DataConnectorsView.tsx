@@ -79,6 +79,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   const [loading, setLoading] = useState(true);
   const [owner, setOwner] = useState(false);
   const [demo, setDemo] = useState<boolean>(() => isDemoMode());
+  const [section, setSection] = useState<'providers'|'sync'|'settings'>('providers');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All providers');
   const [busy, setBusy] = useState(false);
@@ -366,7 +367,13 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     {message && <div className="connections-message" role="status"><CheckCircle2 size={16}/><span>{message}</span><button aria-label="Dismiss message" onClick={() => setMessage('')}><X size={15}/></button></div>}
     {error && !modal && !googleAdsModalOpen && !linkedinAdsModalOpen && <div className="connections-message is-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError('')}><X size={15}/></button></div>}
     {!owner && !loading && <p className="connections-footnote" role="status"><ShieldCheck size={16}/>Workspace owner permission is required to add connections, save credentials, or approve read tools.</p>}
-    {owner && !demo && <><IntakeSources /><SyncBridges /></>}
+    <nav className="connect-tabs" aria-label="Connection views">
+      <button type="button" aria-current={section==='providers'?'page':undefined} onClick={()=>setSection('providers')}><Plug size={15}/>Providers</button>
+      {owner && !demo && <button type="button" aria-current={section==='sync'?'page':undefined} onClick={()=>setSection('sync')}><RefreshCw size={15}/>Imports &amp; sync</button>}
+      <button type="button" aria-current={section==='settings'?'page':undefined} onClick={()=>setSection('settings')}><ShieldCheck size={15}/>Controls &amp; access</button>
+    </nav>
+    {owner && !demo && <div hidden={section!=='sync'}><IntakeSources /><SyncBridges /></div>}
+    <div hidden={section==='settings'||(section==='sync' && owner && !demo)}>
     <section aria-labelledby="data-providers-title">
       <div className="connections-section-heading"><div><h2 id="data-providers-title">Data providers</h2><p>Google Ads and LinkedIn Ads are read-only.</p></div>{owner && <button className="connection-button is-primary" onClick={() => { setError(''); setModal('add'); }} disabled={busy}><Plus size={15}/>Add MCP connector</button>}</div>
       <div className="connections-filters"><label className="connections-search"><Search size={16}/><input type="search" aria-label="Search data providers" placeholder="Search data providers" value={query} onChange={e => setQuery(e.target.value)}/></label><div className="connections-categories" role="group" aria-label="Provider categories">{categories.map(item => <button key={item} aria-pressed={category===item} onClick={() => setCategory(item)}>{item}</button>)}</div></div>
@@ -436,9 +443,12 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     </section>
     <p className="connections-footnote"><ShieldCheck size={16}/>Audience changes require verified identity, consent and coverage. A saved endpoint does not start a data sync.</p>
 
+    </div>
+    <div hidden={section!=='settings'}>
     <h2 className="connections-settings-title">Workspace settings</h2>
     <ApiDecisionsControl />
     <section className="connections-owned" aria-label="Connection summary"><div><span className="connections-icon"><Plug size={20}/></span><div><h2>MCP connections</h2><p>{loading ? 'Checking saved connections…' : `${savedCount} configured · MCP endpoints stay private to your workspace`}</p></div></div><div className="flex flex-wrap items-center gap-4"><a href="#demand-units" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('DEMAND_UNITS'); } }}>Review Scoring<ArrowUpRight size={15}/></a><a href="#operations-desk" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('OPERATIONS_DESK'); } }}>Operations Desk<ArrowUpRight size={15}/></a><a href="#automation" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('AUTOMATION'); } }}>View Automation<ArrowUpRight size={15}/></a></div></section>
+    </div>
     <GoogleAdsConnectionModal
       open={googleAdsModalOpen}
       demo={demo}

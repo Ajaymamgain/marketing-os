@@ -6,6 +6,7 @@ import './index.css';
 import './workspace.css';
 import './focus.css';
 import './motion.css';
+import './workbenches.css';
 import {WorkspaceErrorBoundary} from './components/WorkspaceErrorBoundary';
 
 createRoot(document.getElementById('root')!).render(

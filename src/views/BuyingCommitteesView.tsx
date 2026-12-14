@@ -139,8 +139,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
         <div>
           <h1>Buying committees</h1>
           <p>
-            Automatically map the people behind each buying need, with evidence
-            for every role.
+            Review the people and evidence behind each buying role.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1d4ed8]">
@@ -148,7 +147,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
           Automatic role inference
         </span>
       </div>
-      <div className="grid sm:grid-cols-3 gap-4">
+      <div className="metric-ribbon three">
         {[
           [
             "Identified people",

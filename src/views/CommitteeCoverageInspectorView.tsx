@@ -28,7 +28,7 @@ export const CommitteeCoverageInspectorView: React.FC<Props> = ({
       <div className="dm-page-heading">
         <div>
           <h1>Coverage checks</h1>
-          <p>Inspect the supported role evidence that controls a buying group’s operating gates.</p>
+          <p>See which roles are verified and what is blocking sales routing.</p>
         </div>
         <label className="dm-field w-full sm:w-auto">
           Demand unit
