@@ -314,6 +314,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
   return <div className="cv-root">
     <header className="dm-page-heading">
       <div><h1>Ad Delivery</h1><p>Check platform delivery status, send offline conversions, and manage ad audiences.</p></div>
+      <a className="dm-button" href={demo?'/?demo=1&playbook_view=sync#playbooks':'/?playbook_view=sync#playbooks'}>Conversion sync →</a>
       {demo && <div className="cv-actions">
         <button
           type="button"
@@ -493,7 +494,8 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
           <button type="button" className="dm-button" onClick={() => changeView('destinations')}>Configure destination</button>
         </>}
       </div>}
-      {batch.assigned && workspace?.live_enabled && canMutate && batch.counts.ready > 0 && <div className="cv-inline cv-send">
+      {batch.managed_sync && <p>Managed by Conversion sync. Review records stay in this workspace. Only new events after activation can be sent automatically.</p>}
+      {!batch.managed_sync && batch.assigned && workspace?.live_enabled && canMutate && batch.counts.ready > 0 && <div className="cv-inline cv-send">
         {batch.mode === 'review' && <label>Confirm live delivery<input className="dm-input" value={confirmation} onChange={e => setConfirmation(e.target.value)} placeholder="Type SEND" autoComplete="off"/></label>}
         <button type="button" className="dm-button dm-button-primary" disabled={busy || (batch.mode === 'review' && confirmation !== 'SEND')} onClick={() => void sendBatch(batch)}>
           {busy ? 'Delivering…' : batch.mode === 'review' ? `Send ${batch.counts.ready} ${batch.counts.ready === 1 ? 'row' : 'rows'}` : 'Resume remaining rows'}</button>

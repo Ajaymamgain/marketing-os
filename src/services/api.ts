@@ -1022,6 +1022,7 @@ export interface ConversionReceipt {
 }
 export type ConversionMatching = 'automatic' | 'gclid' | 'email';
 export interface ConversionBatch {
+  managed_sync?: boolean;
   id: string;
   created: string;
   operation: 'conversion' | 'add' | 'remove';
@@ -1047,6 +1048,17 @@ export type ConversionSimulation = {
   rows: ConversionReceipt[];
   counts: Record<string, number>;
 };
+export async function uploadSyncFeed(file:File) {
+  if (file.size > 8*1024*1024) throw new Error('Choose a CSV under 8 MB.')
+  const csv_text=(await file.text()).replace(/^\uFEFF/,'')
+  const fields=csv_text.split(/\r?\n/,1)[0].split(',').map(v=>v.replace(/^"|"$/g,''))
+  if(new Set(fields).size!==fields.length||!['id','updated_at','conversion_at','stage','ad_user_data'].every(k=>fields.includes(k))||(!fields.includes('domain')&&!fields.includes('email')))throw new Error('Use the required source fields below with unique column names.')
+  return connectorPost('/v1/intake/connections',{source_type:'csv',name:'CRM milestones '+new Date().toISOString().slice(0,19).replace('T',' '),csv_text})
+}
+export function reviewSyncFeed(id:string){
+  return connectorPost('/v1/intake/connections/'+encodeURIComponent(id)+'/sync',{})
+}
+
 export function getConversionWorkspace(): Promise<ConversionWorkspace> {
   return productGet('/v1/conversions');
 }

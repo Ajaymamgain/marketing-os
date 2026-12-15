@@ -1,3 +1,4 @@
+import {ConversionSync} from './ConversionSync';
 import {MarketoGuide} from './MarketoGuide';
 import {demoNurtureKey} from '../demo/demoFixtures';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
@@ -57,7 +58,7 @@ interface Props {
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
-type PlaybookSurface = 'guide' | 'library' | 'preview' | 'setup' | 'lift';
+type PlaybookSurface = 'sync' | 'guide' | 'library' | 'preview' | 'setup' | 'lift';
 type LibraryScope = 'all' | 'managed' | 'custom';
 
 type ManagedPlaybook = {
@@ -78,12 +79,13 @@ const surfaces: Array<{ id: PlaybookSurface; label: string }> = [
   { id: 'preview', label: 'Eligibility' },
   { id: 'setup', label: 'Delivery' },
   { id: 'lift', label: 'Lift' },
+  { id:'sync',label:'Conversion sync' },
   { id: 'guide', label: 'Marketo guide' },
 ];
 
 const readPlaybookSurface = (): PlaybookSurface => {
   const param = new URLSearchParams(window.location.search).get('playbook_view');
-  if (param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
+  if (param === 'sync' || param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
   return 'library';
 };
 
@@ -625,7 +627,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             Choose a strategy, check who qualifies and set up delivery.
           </p>
         </div>
-        {surface!=='guide' && (canEdit || demoMode) && (
+        {surface!=='guide' && surface!=='sync' && (canEdit || demoMode) && (
           <div className="pb-header-actions">
             <button
               type="button"
@@ -662,7 +664,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               setSurface(item.id);
             }}
           >
-            {React.createElement({library:Layers,preview:ShieldCheck,setup:Send,lift:Activity,guide:CheckCircle2}[item.id],{size:15,'aria-hidden':true})} {item.label}
+            {React.createElement({library:Layers,preview:ShieldCheck,setup:Send,lift:Activity,sync:RefreshCw,guide:CheckCircle2}[item.id],{size:15,'aria-hidden':true})} {item.label}
           </button>
         ))}
       </nav>
@@ -672,6 +674,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </p>
       )}
 
+      {surface==='sync' && <ConversionSync demo={demoMode}/> }
       {surface==='guide' && <MarketoGuide demo={demoMode} accounts={accounts} selected={selectedAccount}
           plan={plan?.demand_unit_key===selectedKey?plan:null} run={latestRun} error={error} runError={runError}
           open={setSurface} navigate={onNavigateTab} recheck={()=>setConfigRevision(v=>v+1)} />}
