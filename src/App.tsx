@@ -21,7 +21,6 @@ import {
   DEMO_MODE_EVENT,
   isDemoMode,
   isDemoModeAllowed,
-  isDemoOptedOut,
   setDemoModeInUrl,
 } from './demo/demoMode';
 import {
@@ -709,7 +708,7 @@ export function App() {
     if (independentView) {
       setIsLoading(false);
       if (activeTab === 'COMPETITOR_ADS') return;
-      if (accounts.length === 0 || (!demoMode && isDemoModeAllowed() && !isDemoOptedOut())) {
+      if (accounts.length === 0) {
         let live = true;
         fetchDemandUnits()
           .then((units) => {
@@ -717,15 +716,7 @@ export function App() {
           })
           .catch((err) => {
             if (!live) return;
-            const msg = err instanceof Error ? err.message : '';
-            if (
-              !demoMode &&
-              isDemoModeAllowed() &&
-              !isDemoOptedOut() &&
-              (msg.includes('temporarily unavailable') || msg.includes('(503)') || msg.includes('Failed to fetch'))
-            ) {
-              setDemoModeInUrl(true);
-            }
+            // Optional context can fail independently. Never switch a workspace to fixtures.
           });
         return () => {
           live = false;
@@ -766,17 +757,6 @@ export function App() {
       } catch (err) {
         if (!isMounted) return;
         const msg = err instanceof Error ? err.message : 'Workspace data is unavailable.';
-        // In dev/AI Studio Preview with no local Python backend (503), activate read-only sample mode automatically
-        // unless the user explicitly opted out (?demo=0). Never triggers on 401/403 live auth responses.
-        if (
-          !demoMode &&
-          isDemoModeAllowed() &&
-          !isDemoOptedOut() &&
-          (msg.includes('temporarily unavailable') || msg.includes('(503)') || msg.includes('Failed to fetch'))
-        ) {
-          setDemoModeInUrl(true);
-          return;
-        }
         setLoadError(msg);
       } finally {
         if (isMounted) setIsLoading(false);

@@ -12,7 +12,7 @@ import './conversion-workspace.css';
 type Platform = ConversionDestination['platform'];
 type Operation = ConversionBatch['operation'];
 type TabView = 'status' | 'delivery' | 'audiences' | 'destinations' | 'history' | 'overview';
-type View = TabView | 'trace' | 'simulator';
+type View = TabView | 'trace';
 
 const platformOrder: Platform[] = ['google', 'meta', 'linkedin'];
 const platforms: Record<Platform, string> = {google: 'Google Ads', meta: 'Meta', linkedin: 'LinkedIn'};
@@ -46,10 +46,9 @@ const emptyDemoWorkspace: ConversionWorkspace = {
   receipt_summary: null,
 };
 
-function incomingView(demo: boolean): View {
+function incomingView(): View {
   const query = new URLSearchParams(location.search);
   const value = query.get('conversion_view');
-  if (value === 'simulator') return demo ? 'simulator' : 'status';
   if (value === 'trace' || query.get('conversion_trace')) return 'trace';
   if (value === 'delivery' && incomingOperation() !== 'conversion') return 'audiences';
   return value === 'status' || value === 'overview' || value === 'delivery' || value === 'audiences' || value === 'destinations' || value === 'history'
@@ -161,7 +160,7 @@ function DestinationForm({busy, onSave}: {busy: boolean; onSave: (body: Record<s
 
 export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
   const [demo, setDemo] = useState<boolean>(() => isDemoMode());
-  const [view, setView] = useState<View>(() => incomingView(isDemoMode()));
+  const [view, setView] = useState<View>(() => incomingView());
   const [workspace, setWorkspace] = useState<ConversionWorkspace | null>(() => (isDemoMode() ? emptyDemoWorkspace : null));
   const [platform, setPlatform] = useState<Platform>(incomingPlatform);
   const [operation, setOperation] = useState<Operation>(incomingOperation);
@@ -190,9 +189,6 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
     const syncDemo = () => {
       const nextDemo = isDemoMode();
       setDemo(nextDemo);
-      if (!nextDemo) {
-        setView(current => (current === 'simulator' ? 'status' : current));
-      }
     };
     window.addEventListener(DEMO_MODE_EVENT, syncDemo);
     window.addEventListener('popstate', syncDemo);
@@ -217,13 +213,13 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
       setError('');
       return;
     }
-    if (view !== 'simulator') void refresh().catch(reason => setError(reason.message));
+    void refresh().catch(reason => setError(reason.message));
   }, [view, refreshKey, demo]);
   useEffect(() => {
     if (demo) return;
     const query = new URLSearchParams(location.search);
     const id = query.get('batch') || query.get('conversion_trace');
-    const initial = incomingView(false);
+    const initial = incomingView();
     if ((initial === 'history' || initial === 'trace') && id) {
       void getConversionBatch(id).then(setBatch).catch(reason => setError(reason.message));
     }
@@ -237,7 +233,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
     finally {setBusy(false);}
   }
   const changeView = (next: View, requested?: Operation, batchId?: string) => {
-    const safeNext = next === 'simulator' && !demo ? 'status' : next;
+    const safeNext = next;
     const nextOperation = safeNext === 'delivery' ? 'conversion'
       : safeNext === 'audiences' ? requested || (operation === 'remove' ? 'remove' : 'add') : operation;
     if (nextOperation !== operation) {
@@ -315,29 +311,11 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
     <header className="dm-page-heading">
       <div><h1>Ad Delivery</h1><p>Check platform delivery status, send offline conversions, and manage ad audiences.</p></div>
       <a className="dm-button" href={demo?'/?demo=1&playbook_view=sync#playbooks':'/?playbook_view=sync#playbooks'}>Conversion sync →</a>
-      {demo && <div className="cv-actions">
-        <button
-          type="button"
-          className="dm-button"
-          aria-pressed={view === 'simulator'}
-          onClick={() => changeView(view === 'simulator' ? 'status' : 'simulator')}
-        >
-          {view === 'simulator' ? 'Back to delivery status' : 'Demo simulator'}
-        </button>
-      </div>}
     </header>
     <nav className="cv-tabs" aria-label="Ad Delivery workspace">
       {(Object.keys(tabs) as TabView[]).map(key => <button key={key} type="button" aria-current={view === key ? 'page' : undefined} onClick={() => changeView(key)} disabled={busy}>{tabs[key]}</button>)}
     </nav>
     {error && <div className="dm-notice dm-notice-error" role="alert">{error} {!workspace && !demo && <button type="button" className="dm-button" onClick={() => void act(refresh)}>Retry</button>}</div>}
-
-    {view === 'simulator' && demo && <section className="cv-pane">
-      <div className="cv-pane-title cv-results-heading">
-        <div><h2>Demo simulator</h2><p>Interactive Google Ads offline conversion simulator for read-only sample mode.</p></div>
-        <button type="button" className="dm-button" onClick={() => changeView('status')}>Back to delivery status</button>
-      </div>
-      <iframe className="cv-simulator-frame" src="/conversion-simulator.html?demo=1" title="Google Ads conversion funnel and flow" />
-    </section>}
 
     {view === 'status' && <>
       <section className="cv-pane">
@@ -359,9 +337,9 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
             const audienceCount = items.filter(item => item.kind === 'audience').length;
             const summaryText = items.length > 0
               ? `${conversionCount} conversion ${conversionCount === 1 ? 'action' : 'actions'} · ${audienceCount} ${audienceCount === 1 ? 'audience' : 'audiences'}`
-              : 'Not configured';
+              : 'No delivery destinations';
             return <div key={id}>
-              <strong>{platforms[id]}</strong>
+              <strong>{id==='google'?<a className="dm-button" href="/?demo=0&provider=google-ads#connections">{demo?'Exit sample · ':''}Google Ads →</a>:platforms[id]}</strong>
               <span>{summaryText}</span>
             </div>;
           })}

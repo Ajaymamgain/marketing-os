@@ -1382,6 +1382,7 @@ export interface GoogleAdsAudience {
 }
 
 export interface GoogleAdsConnection {
+  discovery?: boolean;
   configured: boolean;
   status: GoogleAdsConnectionStatus;
   customer_id: string | null;
@@ -1440,6 +1441,7 @@ function normalizeGoogleAdsConnection(raw: unknown): GoogleAdsConnection {
     ? (rawStatus as GoogleAdsConnectionStatus)
     : 'not_connected';
   return {
+    discovery: typeof obj.discovery === 'boolean' ? obj.discovery : undefined,
     configured: Boolean(obj.configured),
     status,
     customer_id:

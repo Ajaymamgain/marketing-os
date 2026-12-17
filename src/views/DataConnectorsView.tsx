@@ -207,6 +207,9 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   // Detect Google Ads or LinkedIn Ads OAuth callback query parameter, announce result, open setup, and remove only that query key
   useEffect(() => {
     const url = new URL(window.location.href);
+    if (url.searchParams.get('provider') === 'google-ads' && !isDemoMode()) {
+      setGoogleAdsModalOpen(true);
+    }
     const googleOAuthResult = url.searchParams.get('google_ads_oauth');
     const linkedinOAuthResult = url.searchParams.get('linkedin_ads_oauth');
     let mutated = false;
@@ -298,6 +301,10 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     else { setHeaders((item?.mcpHeaderNames?.length?item.mcpHeaderNames:['Authorization']).map(name=>({name,value:''})));setEndpointForm({ ...ENDPOINT_FORM, server_url: item?.mcpServerUrl || '', header_name: item?.mcpHeaderNames?.[0] || 'Authorization', documentation_url: item?.mcpDocumentation || providers.find(p => p.id === id)!.docs }); setModal('endpoint'); }
   }
   function openGoogleAdsSetup() {
+    if (demo) {
+      if (window.confirm('Leave sample mode and open Google Ads in your workspace?')) window.location.assign('/?demo=0&provider=google-ads#connections');
+      return;
+    }
     setError('');
     setModal(null);
     setLinkedinAdsModalOpen(false);
@@ -402,7 +409,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
                 {gadsState.label}
               </span>
               <button className="connection-button" disabled={busy || loading} onClick={openGoogleAdsSetup}>
-                {oauthActionLabel(googleAdsConnection, googleAdsAccessRestricted)}
+                {demo?'Exit sample & open':oauthActionLabel(googleAdsConnection, googleAdsAccessRestricted)}
                 <ChevronRight size={14}/>
               </button>
             </div>
@@ -461,7 +468,12 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
       mcpConnector={googleAdsMcpConnector}
       docsUrl={googleAdsProvider.docs}
       onDismissOAuthNotice={() => setGoogleAdsOAuthNotice(null)}
-      onClose={() => setGoogleAdsModalOpen(false)}
+      onClose={() => {
+        setGoogleAdsModalOpen(false);
+        const url=new URL(location.href);
+        url.searchParams.delete('provider');
+        history.replaceState(history.state,'',url);
+      }}
       onReloadStatus={() => loadGoogleAdsStatus(owner, demo)}
       onConnectionUpdated={(next) => {
         setGoogleAdsConnection(next);

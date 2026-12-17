@@ -47,16 +47,6 @@ interface GoogleAdsConnectionModalProps {
   onOpenAdvancedMcp: () => void;
 }
 
-const DEMO_PREVIEW_CONNECTION: GoogleAdsConnection = {
-  configured: false,
-  status: 'not_connected',
-  customer_id: null,
-  manager_customer_id: null,
-  audience: null,
-  verified_at: null,
-  writes_enabled: false,
-};
-
 function formatTimestamp(value?: string | null): string {
   if (!value || Number.isNaN(Date.parse(value))) return 'Not verified yet';
   return new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -125,7 +115,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
   const [audiencesLoaded, setAudiencesLoaded] = useState(false);
   const [selectedAudienceId, setSelectedAudienceId] = useState('');
 
-  const activeConnection = demo ? DEMO_PREVIEW_CONNECTION : connection;
+  const activeConnection = demo ? null : connection;
   const isBusy = busyAction !== null;
 
   // Sync saved IDs when modal opens or connection updates
@@ -148,6 +138,25 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
     activeConnection?.manager_customer_id,
     activeConnection?.audience?.id,
   ]);
+
+  // Fetch the selected advertiser only. Never substitute an example on a failed read.
+  useEffect(() => {
+    if (!open || demo || !owner || accessRestricted || activeConnection?.status!=='connected' || !activeConnection.customer_id) return;
+    let current=true;
+    setAudiences([]);
+    setAudiencesLoaded(false);
+    setBusyAction('audiences');
+    listGoogleAdsAudiences().then(result=>{
+      if(!current || result.connection.customer_id!==activeConnection.customer_id)return;
+      setAudiences(result.audiences);
+      setAudiencesLoaded(true);
+      const saved=result.connection.audience?.id;
+      setSelectedAudienceId(result.audiences.find(item=>item.id===saved)?.id || '');
+    }).catch(error=>{
+      if(current)setActionError(error instanceof Error?error.message:'Unable to read Google Ads audiences.');
+    }).finally(()=>{if(current)setBusyAction(null)});
+    return ()=>{current=false;setBusyAction(null)};
+  },[open,demo,owner,accessRestricted,activeConnection?.status,activeConnection?.customer_id]);
 
   // Focus management for accessible modal
   useEffect(() => {
@@ -468,7 +477,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
             </div>
           )}
 
-          {(canOperate || demo) && (
+          {canOperate && (
             <>
               {/* Status and Verified Summary */}
               <section className="gads-section" aria-labelledby="gads-status-heading">
@@ -643,12 +652,17 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
               </section>
 
               {/* Step 2: Account & Audience Lists */}
-              {(isConnected || demo) && (
+              {isConnected && (
                 <section className="gads-section" aria-labelledby="gads-account-heading">
                   <div className="gads-section-head">
                     <h3 id="gads-account-heading">Advertiser account &amp; audiences</h3>
                   </div>
-                  {canOperate && isConnected && (
+                  {activeConnection?.customer_id && <div className="gads-notice" role="status"><div className="gads-notice-body">
+                    <strong>Advertiser {activeConnection.customer_id}</strong>
+                    <div>{busyAction==='audiences'?'Checking Google Ads…':audiencesLoaded?audiences.length+' eligible audience'+(audiences.length===1?'':'s'):'Audience status unavailable'}</div>
+                  </div></div>}
+                  {activeConnection?.discovery===false && <p className="gads-notice">Your Google authorization covers Data Manager. Reconnect under Manage authorization to list other ad accounts.</p>}
+                  {canOperate && isConnected && activeConnection?.discovery!==false && (
                     <AdAccountPicker
                       provider="google-ads"
                       selected={activeConnection?.customer_id}
@@ -660,7 +674,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
                       }}
                     />
                   )}
-                  <details open={demo || undefined}>
+                  <details>
                     <summary>Enter account ID manually</summary>
                     <form onSubmit={handleVerifyAccount} noValidate>
                       <div className="gads-field-grid">
