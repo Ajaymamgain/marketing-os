@@ -1,0 +1,52 @@
+/* The provider list responds to the workspace, including when the navigation is expanded. */
+.dm-connections.provider-workspace{container:providers / inline-size}
+.hex-app .dm-connections.provider-workspace .connections-providers{display:flex;flex-direction:column;gap:0;border:1px solid #dde2ea;background:#fff;border-radius:14px;overflow:hidden}
+.hex-app .dm-connections.provider-workspace .connections-providers .connections-provider{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px;border:0;border-radius:0;box-shadow:none;padding:16px 20px}
+.hex-app .dm-connections.provider-workspace .connections-provider+.connections-provider{border-top:1px solid #e9edf3}
+.hex-app .dm-connections.provider-workspace .connections-provider:is(:hover,:focus-within){background:#f8fafe}
+.hex-app .dm-connections.provider-workspace .connections-provider-info{align-items:center;min-height:48px}
+.hex-app .dm-connections.provider-workspace .connections-provider-info strong{font-size:15px;margin:0 0 2px;font-weight:630}
+.hex-app .dm-connections.provider-workspace .connections-provider-info>span>span{color:#536279;font-size:13px}
+.hex-app .dm-connections.provider-workspace .connections-provider-action{border:0;padding:0;display:grid;grid-template-columns:auto 140px;gap:20px;min-height:0}
+.hex-app .dm-connections.provider-workspace .connections-provider-action .connections-state{justify-self:end;font-size:12px;font-weight:550}
+.hex-app .dm-connections.provider-workspace .connections-provider-action button{min-height:38px;font-weight:550;justify-content:space-between}
+.provider-workspace .connections-dialog:is(.mk-window,.li-window){width:min(100%,600px);max-width:600px;max-height:calc(100dvh - 42px);border:1px solid #dce3ed;border-radius:18px;box-shadow:0 20px 70px #101c3538;display:flex;flex-direction:column;overflow:hidden}
+.provider-workspace .connections-dialog:is(.mk-window,.li-window) .connections-dialog-header{flex:none;gap:13px;align-items:center;padding:18px 22px}
+.mk-window .connections-dialog-header>div{flex:1}
+.provider-workspace :is(.mk-window,.li-window) .connections-dialog-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.provider-workspace :is(.mk-window,.li-window) .connections-dialog-body>*{flex:none}
+.provider-workspace :is(.mk-window,.li-window) .connection-button{height:auto;min-height:38px;font-size:13px;font-weight:550;white-space:normal}
+.provider-workspace :is(.mk-window,.li-window) .connection-button.is-primary{background:#214fce;color:white;border-color:#214fce}
+.provider-workspace .mk-hub{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.provider-workspace :is(.mk-hub,.li-window) :is(p,small),.provider-workspace .li-read{color:#52627a;font-size:13px;line-height:1.55;margin:0}
+.provider-workspace .mk-hub section,.provider-workspace .li-window .gads-section{background:#fff;padding:16px 18px;border:1px solid #dde4ee;box-shadow:none;border-radius:12px;margin:0;display:grid;gap:11px;grid-template-columns:minmax(0,1fr)}
+.provider-workspace .mk-hub :is(header,footer),.provider-workspace .li-selection{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.provider-workspace .mk-hub section footer{justify-content:flex-start;margin-top:3px}
+.provider-workspace .mk-hub header span,.li-read,.mk-feedback{font-weight:550;color:#405474;background:#f1f5fc;border-radius:7px;font-size:12px;padding:4px 9px}
+.provider-workspace .mk-hub h3,.provider-workspace .li-window h3{font-size:15px;color:#182338;font-weight:640;margin:0}
+.mk-hub dl{margin:0;padding:10px 0;border-block:1px solid #e8ecf3}
+.mk-hub dl>div{display:flex;justify-content:space-between;gap:16px;font-size:13px;padding:3px 0}
+.mk-hub dt{color:#52627a;flex:none}
+.mk-hub dd{margin:0;overflow-wrap:anywhere;text-align:right}
+.provider-workspace .li-read{display:flex;align-items:center;gap:9px;padding:10px 12px}
+.li-read svg{flex:none}
+.provider-workspace .li-window .gads-section-head{margin:0}
+.provider-workspace .li-window summary{cursor:pointer;color:#35527c;font-size:13px;font-weight:560;padding:6px 0}
+.provider-workspace .li-window .li-selection>div{display:grid;min-width:0;gap:2px}
+.provider-workspace .li-window .li-selection b{font-size:14px;overflow-wrap:anywhere;font-weight:600;color:#182338}
+.provider-workspace .li-audience{border-top:1px solid #e2e7ef;padding-top:14px}
+.provider-workspace :is(.mk-window,.li-window) .connection-button:disabled{opacity:1;color:#64748b;background:#f3f5f8;border-color:#e2e8f0}
+@container providers (max-width:720px){
+ .hex-app .dm-connections.provider-workspace .connections-providers .connections-provider{grid-template-columns:minmax(0,1fr);gap:10px;padding:14px}
+ .hex-app .dm-connections.provider-workspace .connections-provider-action{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .hex-app .dm-connections.provider-workspace .connections-provider-action .connections-state{justify-self:start}
+ .provider-workspace .connections-dialog:is(.mk-window,.li-window) .connections-dialog-body{padding:14px}
+ .provider-workspace :is(.mk-window,.li-window) .connection-button{min-height:44px}
+ .provider-workspace .connections-categories{display:flex;flex-wrap:wrap}
+}
+.provider-workspace .mk-back{display:block;justify-self:start;text-align:left;align-self:start;color:#2852a5;font-weight:550;font-size:13px;padding:4px 0;cursor:pointer;background:transparent;border:0}
+.mk-credentials .mk-back{margin-top:13px}
+.provider-workspace .mk-back:hover{text-decoration:underline}
+.provider-count{font-size:12px;display:inline-block;vertical-align:middle;padding:3px 8px;background:#e8ebf0;color:#47536a;border-radius:7px}
+.provider-workspace .mk-window .connections-dialog-actions{position:sticky;bottom:-20px;background:white;border-top:1px solid #e6e9ee;padding:13px 0;z-index:2}
+@container providers (max-width:720px){.provider-workspace .mk-window .connections-dialog-actions{bottom:-14px}}

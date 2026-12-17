@@ -117,6 +117,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
+  const [browse, setBrowse] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const [customerIdInput, setCustomerIdInput] = useState('');
@@ -130,6 +131,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
   // Sync saved IDs when modal opens or connection updates
   useEffect(() => {
     if (!open) {
+      setBrowse(false);
       setConfirmDisconnect(false);
       setActionError('');
       setActionMessage('');
@@ -139,15 +141,16 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
       return;
     }
     setCustomerIdInput(activeConnection?.customer_id || '');
+    if (activeConnection?.status !== 'connected') {setBrowse(false);setAudiencesLoaded(false);setAudiences([]);}
     setSelectedAudienceId(current => activeConnection?.audience?.id || current);
-  }, [open, activeConnection?.customer_id, activeConnection?.audience?.id]);
+  }, [open, activeConnection?.customer_id, activeConnection?.audience?.id, activeConnection?.status]);
 
   // Focus management for accessible modal
   useEffect(() => {
     if (!open) return;
     returnFocusRef.current = document.activeElement as HTMLElement | null;
     const first = dialogRef.current?.querySelector<HTMLElement>(
-      'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]'
+      'summary, button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]'
     );
     first?.focus();
     return () => {
@@ -235,11 +238,12 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
     void runAction('account', async () => {
       const result = await verifyLinkedInAdsAccount(trimmedCustomer);
       onConnectionUpdated(result.connection);
+      setBrowse(false);
       setAudiences(result.audiences);
       setAudiencesLoaded(true);
       const verifiedId = result.connection.audience?.id || '';
       const stillPresent = result.audiences.some((item) => item.id === verifiedId);
-      setSelectedAudienceId(stillPresent ? verifiedId : result.audiences[0]?.id || '');
+      setSelectedAudienceId(stillPresent ? verifiedId : '');
       setActionMessage(
         result.audiences.length > 0
           ? `Account verified. ${result.audiences.length} audience ${
@@ -263,14 +267,18 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
 
   const handleReloadAudiences = () => {
     if (!canOperate || !isConnected || !activeConnection?.customer_id) return;
+    setAudiencesLoaded(false);
+    setAudiences([]);
+    setSelectedAudienceId('');
     void runAction('audiences', async () => {
       const result = await listLinkedInAdsAudiences();
       onConnectionUpdated(result.connection);
+      setBrowse(false);
       setAudiences(result.audiences);
       setAudiencesLoaded(true);
       const verifiedId = result.connection.audience?.id || '';
       const stillPresent = result.audiences.some((item) => item.id === verifiedId);
-      setSelectedAudienceId(stillPresent ? verifiedId : result.audiences[0]?.id || '');
+      setSelectedAudienceId(stillPresent ? verifiedId : '');
       setActionMessage(
         result.audiences.length > 0
           ? `Loaded ${result.audiences.length} audience ${
@@ -310,7 +318,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
         aria-modal="true"
         aria-labelledby="liads-dialog-title"
         aria-describedby="liads-dialog-subtitle"
-        className="connections-dialog gads-dialog"
+        className="connections-dialog gads-dialog li-window"
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation();
@@ -321,7 +329,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
               dialogRef.current?.querySelectorAll<HTMLElement>(
                 'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]'
               ) || []
-            );
+            ).filter(item=>item.getClientRects().length>0);
             const first = focusables[0];
             const last = focusables[focusables.length - 1];
             if (event.shiftKey && document.activeElement === first) {
@@ -340,10 +348,10 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
               <img src="/assets/provider-logos/linkedin_ads.png" alt="" width={30} height={30} />
             </span>
             <div>
-              <p>Advertising · LinkedIn Marketing</p>
+              <p>Advertising</p>
               <h2 id="liads-dialog-title">LinkedIn Ads</h2>
               <p id="liads-dialog-subtitle" className="gads-dialog-subtitle">
-                OAuth connection and read-only audience verification
+                Ad account and Matched Audiences
               </p>
             </div>
           </div>
@@ -359,12 +367,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
         </div>
 
         <div className="connections-dialog-body gads-body">
-          <div className="gads-readonly-banner" role="note">
-            <ShieldCheck size={17} aria-hidden="true" />
-            <div>
-              <strong>Read-only access in Dual Motion.</strong> Verify the account and choose an existing audience. This connection cannot send data or change membership.
-            </div>
-          </div>
+          <div className="li-read"><ShieldCheck size={16}/>Read-only · Checking an audience never changes its members.</div>
 
           {demo && (
             <div className="gads-notice" role="status">
@@ -508,50 +511,15 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                     <AlertTriangle size={16} aria-hidden="true" />
                     <div className="gads-notice-body">
                       {showRefreshButton
-                        ? 'Authorization needs to be refreshed or reconnected before verifying your ad account and audience lists.'
-                        : 'Authorization has expired. Reconnect LinkedIn Ads to verify your ad account and audience lists.'}
+                        ? 'Refresh your access or reconnect to check this account and its audiences.'
+                        : 'LinkedIn access is no longer valid. Reconnect to check this account and its audiences.'}
                     </div>
                   </div>
                 )}
 
                 <details key={status} open={!isConnected}>
-                  <summary>{isConnected ? 'Manage authorization and view verification' : 'Authorization'}</summary>
-                  <dl className="gads-facts">
-                    <div>
-                      <dt>Connection mode</dt>
-                      <dd>Read only</dd>
-                    </div>
-                    <div>
-                      <dt>Selected ad account ID</dt>
-                      <dd>
-                        {activeConnection?.customer_id ? (
-                          <span className="gads-mono">{activeConnection.customer_id}</span>
-                        ) : (
-                          'Not configured'
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Verified audience</dt>
-                      <dd>
-                        {activeConnection?.audience ? (
-                          <>
-                            <strong>{activeConnection.audience.name}</strong>
-                            <span className="gads-sub-meta">
-                              ID: <span className="gads-mono">{activeConnection.audience.id}</span>
-                            </span>
-                          </>
-                        ) : (
-                          'Not verified'
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Last verification</dt>
-                      <dd>{formatTimestamp(activeConnection?.verified_at)}</dd>
-                    </div>
-                  </dl>
-
+                  <summary>{isConnected ? 'Manage authorization' : 'Authorization'}</summary>
+                  <p className="li-helper">{isConnected ? 'Reconnect if your access changes. Disconnecting clears the selected account and audience.' : 'Sign in with the LinkedIn profile that has access to your ad account.'}</p>
                   <div className="gads-actions">
                     <button
                       type="button"
@@ -636,9 +604,15 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
               {(isConnected || demo) && (
                 <section className="gads-section" aria-labelledby="liads-account-heading">
                   <div className="gads-section-head">
-                    <h3 id="liads-account-heading">Ad account &amp; audiences</h3>
+                    <h3 id="liads-account-heading">Ad account</h3>
                   </div>
-                  {canOperate && isConnected && (
+                  <div className="li-selection">
+                    <div><small>Selected advertiser</small><b>{activeConnection?.customer_id ? 'Account '+activeConnection.customer_id : 'Choose an account'}</b></div>
+                    <button className="connection-button" disabled={isBusy||!canOperate} aria-expanded={browse} onClick={()=>{
+                      setBrowse(!browse);setCustomerIdInput(activeConnection?.customer_id||'');
+                    }}>{browse?'Close list':activeConnection?.customer_id?'Change account':'Browse accounts'}</button>
+                  </div>
+                  {canOperate && isConnected && browse && (
                     <AdAccountPicker
                       provider="linkedin-ads"
                       selected={activeConnection?.customer_id}
@@ -698,6 +672,9 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                       </div>
                     </form>
                   </details>
+                  {activeConnection?.customer_id && <div className="li-selection li-audience">
+                    <div><small>Matched Audience</small><b>{activeConnection.audience?.name || 'No verified audience'}</b>
+                    {activeConnection.audience && <small>Verified {formatTimestamp(activeConnection.verified_at)} · ID {activeConnection.audience.id}</small>}</div>
                   {activeConnection?.customer_id && customerIdInput.trim().replaceAll('-', '') === activeConnection.customer_id && (
                     <button
                       type="button"
@@ -710,9 +687,9 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                       ) : (
                         <RefreshCw size={15} aria-hidden="true" />
                       )}
-                      Reload audiences
+                      {audiencesLoaded?'Refresh list':'View audiences'}
                     </button>
-                  )}
+                  )}</div>}
 
                   {/* Backend-provided Audience List Selection */}
                   {!demo && isConnected && (
@@ -720,11 +697,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                       {audiencesLoaded ? (
                         audiences.length === 0 ? (
                           <div className="gads-empty-box" role="status">
-                            No eligible audience lists were returned for ad account ID{' '}
-                            <span className="gads-mono">
-                              {activeConnection?.customer_id || customerIdInput.trim()}
-                            </span>
-                            . Verify the ad account ID above, or try reloading.
+                            No Matched Audiences were returned for this account. Check your permissions or refresh after a list is available.
                           </div>
                         ) : (
                           <>
@@ -790,12 +763,6 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                             </div>
                           </>
                         )
-                      ) : activeConnection?.customer_id ? (
-                        <div className="gads-empty-box">
-                          Select <strong>Reload audiences</strong> to load current
-                          audience lists for{' '}
-                          <span className="gads-mono">{activeConnection.customer_id}</span>.
-                        </div>
                       ) : null}
                     </>
                   )}
@@ -805,12 +772,12 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
           )}
 
           {/* Independent Advanced MCP Action */}
-          <details className="gads-advanced"><summary>Advanced MCP settings</summary>
+          <details className="gads-advanced"><summary>MCP tools</summary>
             <div className="gads-advanced-row">
               <div>
                 <h3 id="liads-advanced-heading">LinkedIn Ads MCP server</h3>
                 <p>
-                  Optional remote MCP tool endpoint · independent from LinkedIn Ads OAuth. Status:{' '}
+                  Separate from your ad account. {' '}
                   <strong>{mcpStateSummary(mcpConnector)}</strong>
                 </p>
               </div>
@@ -836,7 +803,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
               target="_blank"
               rel="noopener noreferrer"
             >
-              LinkedIn Marketing API documentation
+              LinkedIn documentation
               <ExternalLink size={14} aria-hidden="true" />
             </a>
             <button
