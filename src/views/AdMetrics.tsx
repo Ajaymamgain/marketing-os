@@ -1,5 +1,6 @@
-import {useState} from 'react';
-import {previewTestAds, checkLinkedInCampaigns, type AdMetric, type ConversionWorkspace} from '../services/api';
+import {useEffect,useState} from 'react';
+import {CreativeDialog} from './AdIntelligencePanel';
+import {fetchCompetitorAds,type PublicAdEvidence,previewTestAds, checkLinkedInCampaigns, type AdMetric, type ConversionWorkspace} from '../services/api';
 import './ad-metrics.css';
 
 type Props = {workspace?:ConversionWorkspace|null};
@@ -13,25 +14,53 @@ export function CampaignEvents({workspace}:Props){
  const [message,setMessage]=useState('');
  const [busy,setBusy]=useState(false);
  const events=workspace?.campaign_events || [];
- if(!events.length)return null;
- const last=events[0];
- const verify=async()=>{
-   setBusy(true);setMessage('');
-   try{
-     const live=await checkLinkedInCampaigns();
-     setMessage(last.objects.length===4 && last.objects.every(item=>live.some(x=>x.id===item.id && x.state==='DRAFT'))
-       ? 'LinkedIn confirmed all four drafts at '+new Date().toLocaleTimeString()
-       : 'The current records differ from the saved receipt. Review LinkedIn before taking action.');
-   }catch{setMessage('Could not verify LinkedIn. Check the connection.');}
-   finally{setBusy(false);}
- };
+ const last=events.find(e=>e.platform==='linkedin' && e.verified) || events[0];
+ const [result,setResult]=useState<Awaited<ReturnType<typeof checkLinkedInCampaigns>>>();
+ const [refresh,setRefresh]=useState(0);
+ const [library,setLibrary]=useState<PublicAdEvidence[]>([]);
+ const [preview,setPreview]=useState<PublicAdEvidence|null>(null);
+ const linked=last?.platform==='linkedin' && last.verified;
+ useEffect(()=>{
+   if(!linked)return;
+   let active=true;
+   setBusy(true);setMessage('Reading the saved LinkedIn campaign…');setResult(undefined);
+   const timer=setTimeout(()=>checkLinkedInCampaigns().then(live=>{
+     if(!active)return;
+     if(live.account!==last.account || last.objects.length!==4 || !last.objects.every(item=>live.objects.some(x=>x.id===item.id)))throw Error();
+     setResult(live);
+     setMessage(live.objects.every(x=>x.state==='DRAFT')?'LinkedIn confirmed all four drafts at '+new Date().toLocaleTimeString():'Status changed since creation. Check the campaign before taking action.');
+   }).catch(()=>{if(active)setMessage('Could not verify LinkedIn. Check the connection.')})
+   .finally(()=>{if(active)setBusy(false)}),100);
+   return ()=>{active=false;clearTimeout(timer)};
+ },[linked,last?.id,refresh]);
+ useEffect(()=>{
+   if(!linked)return;
+   let active=true;
+   fetchCompetitorAds({platform:'linkedin'}).then(r=>{if(active)setLibrary(r.ads.slice(0,8))}).catch(()=>{if(active)setLibrary([])});
+   return ()=>{active=false};
+ },[linked]);
+ if(!last)return null;
  return <section className="cv-pane dm-ad-log">
   <div className="dm-ad-head"><div><h2>Campaign activity</h2><p className="cv-caption">{last.platform==='linkedin'?'LinkedIn':'Google Ads'} · Test account ending {last.account} · {new Date(last.at).toLocaleString()}</p></div>
-  {last.platform==='linkedin' && last.verified && <button className="dm-button" onClick={verify} disabled={busy}>{busy?'Checking…':'Check LinkedIn'}</button>}</div>
+  {last.platform==='linkedin' && last.verified && <button className="dm-button" onClick={()=>setRefresh(x=>x+1)} disabled={busy}>{busy?'Checking…':'Check LinkedIn'}</button>}</div>
   <h3>{last.name} · {last.state}</h3>
   <div className="dm-ad-grid">{last.objects.map(x=><div key={x.id}><small>{x.label}</small><strong>{x.id}</strong></div>)}</div>
   {message&&<p role="status">{message}</p>}
+  {result&&<>
+   <div className="dm-real-ads">{result.objects.filter(x=>x.kind==='creatives').map(ad=><article key={ad.id}>
+    <small>LinkedIn · Text ad · {ad.state} · {ad.id}</small>
+    <h3>{ad.headline}</h3><p>{ad.description}</p>
+    {ad.landingPage?.startsWith('https://')&&<span>{ad.landingPage.split('?')[0]}</span>}
+    {ad.metrics&&<p>30 days · {fmt(ad.metrics.impressions)} impressions · {fmt(ad.metrics.clicks)} clicks · {fmt(ad.metrics.spend)} {result.currency}</p>}
+   </article>)}</div>
+   {result.reporting==='permission_required'?<p>Reporting permission required. <a href="/v1/test-ads/linkedin">Reconnect LinkedIn</a> to request analytics.</p>:result.reporting!=='available'&&<p>{result.reporting==='no_data'?'LinkedIn returned no performance rows in the last 30 days.':'Reporting temporarily unavailable.'}</p>}
+  </>}
   <details><summary>Event history ({events.length})</summary>{events.map(e=><p key={e.id}>{new Date(e.at).toLocaleString()} · {e.platform} · {e.state} {e.http?' · HTTP '+e.http:''} · {e.objects.length} receipts</p>)}</details>
+  <div className="dm-ad-head dm-public-title"><div><h3>Public LinkedIn ads</h3><p className="cv-caption">Creative references only. Clicks, spend and conversions are private.</p></div><a href="/#competitor-ads">Open ad library →</a></div>
+  <div className="dm-ad-gallery">{library.map(ad=><button key={ad.ad_id} onClick={()=>setPreview(ad)}>
+   <img src={ad.creative?.variants.find(v=>v.poster)?.poster||undefined} alt={ad.headline}/><b>{ad.advertiser}</b><span>{ad.headline}</span>
+  </button>)}</div>
+  {preview&&<CreativeDialog ad={preview} onClose={()=>setPreview(null)}/>}
  </section>
 }
 
@@ -56,6 +85,7 @@ export function AdMetrics({workspace}:Props){
  const [account,setAccount]=useState('');
  const [platform,setPlatform]=useState('linkedin');
  const [month,setMonth]=useState('');
+ const [sort,setSort]=useState('Spend');
  const [query,setQuery]=useState('');
  const all:AdMetric[]=account?campaigns.map((campaign,i)=>{
    const k=(samples.indexOf(account)+1)*(platform==='linkedin'?7:13)*(i+1);
@@ -72,7 +102,9 @@ export function AdMetrics({workspace}:Props){
    const v=groups.get(r.campaign)||[0,0,0];
    groups.set(r.campaign,[v[0]+r.spend,v[1]+r.impressions,v[2]+r.clicks]);
  }
- const sorted=[...groups.entries()].sort((a,b)=>b[1][0]-a[1][0]);
+ const score=([s,i,c]:number[])=>sort==='CTR'?(i?c/i:-1):sort==='Clicks'?c:sort==='Impressions'?i:s;
+ const sorted=[...groups.entries()].sort((a,b)=>score(b[1])-score(a[1]));
+ const maxSpend=Math.max(0,...sorted.map(x=>x[1][0]));
  const range=rows.length?[rows.map(x=>x.start).sort()[0],rows.map(x=>x.end).sort().at(-1)].join(' – '):'';
  return <section className="cv-pane dm-ad-report">
   <div className="dm-ad-head"><div><h2>Campaign performance</h2><p className="cv-caption">{account?'Sample data only · No provider connection':workspace?.ad_metrics?.length?'Historical import'+(range?' · '+range:''):'No historical workbook available'}</p></div>
@@ -81,6 +113,7 @@ export function AdMetrics({workspace}:Props){
   <div className="dm-ad-controls">
    {['linkedin','google'].map(p=><button key={p} className="dm-button" aria-pressed={p===platform} onClick={()=>{setPlatform(p);setMonth('');setQuery('')}}>{p==='linkedin'?'LinkedIn':'Google Ads'}</button>)}
    {!account&&<select aria-label="Month" className="dm-input" value={month} onChange={e=>setMonth(e.target.value)}><option value="">All months</option>{months.map(m=><option key={m}>{m}</option>)}</select>}
+   <select aria-label="Rank campaigns by" className="dm-input" value={sort} onChange={e=>setSort(e.target.value)}>{labels.slice(0,4).map(x=><option key={x} value={x}>Highest {x}</option>)}</select>
    <input type="search" className="dm-input" aria-label="Search campaigns" placeholder="Search campaigns" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>
   {!account && workspace?.ad_metrics && <AdPreview key={platform} platform={platform}/> }
@@ -88,6 +121,6 @@ export function AdMetrics({workspace}:Props){
   <div className="dm-ad-grid">{rates(spend,impressions,clicks).map((value,i)=><div key={i}><small>{labels[i]}</small><strong>{value}</strong></div>)}</div>
   <p className="cv-caption">{sorted.length} campaigns · {account?'Fictional accounts and metrics.':fmt(count-missing)+' rows with metrics · '+fmt(missing)+' blank rows excluded · Currency unspecified'}</p>
   <div className="dm-ad-scroll"><table><thead><tr><th>Campaign</th>{labels.map(k=><th key={k}>{k}</th>)}</tr></thead>
-  <tbody>{sorted.map(([name,[s,i,c]])=><tr key={name}><td>{name}<div style={{width:(sorted[0][1][0]?100*s/sorted[0][1][0]:0)+'%'}}/></td>{rates(s,i,c).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></>}
+  <tbody>{sorted.map(([name,[s,i,c]])=><tr key={name}><td>{name}<div style={{width:(maxSpend?100*s/maxSpend:0)+'%'}}/></td>{rates(s,i,c).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></>}
  </section>
 }

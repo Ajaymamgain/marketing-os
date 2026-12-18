@@ -1828,7 +1828,7 @@ export async function checkLinkedInCampaigns(){
   const response=await connectorPost('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'dm_linkedin_campaigns',arguments:{}}});
   const result=JSON.parse(response.result?.content?.[0]?.text || '{}');
   if(!result.success || !Array.isArray(result.objects)) throw new Error('LinkedIn verification failed. Check Connections.');
-  return result.objects as {id:string;state:string}[];
+  return result as {reporting:string;account:string;currency:string;objects:{id:string;state:string;kind:string;headline?:string;description?:string;landingPage?:string;metrics?:{spend:number;clicks:number;impressions:number}}[]};
 }
 
 export async function previewTestAds(platform:string){

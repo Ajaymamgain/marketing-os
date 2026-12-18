@@ -14,3 +14,14 @@
 .dm-ad-scroll th{background:#f6f7f9;position:sticky;top:0}
 .dm-ad-scroll :is(td,th):first-child{text-align:left;white-space:normal;min-width:210px;overflow-wrap:anywhere}
 .dm-ad-scroll td div{background:#637bd2;height:3px;border-radius:4px;margin-top:7px}
+.dm-real-ads,.dm-ad-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin:16px 0}
+.dm-real-ads article,.dm-ad-gallery button{padding:18px;background:white;border:1px solid #dde3eb;border-radius:12px;text-align:left;overflow-wrap:anywhere;color:#19243a}
+.dm-real-ads small,.dm-real-ads span,.dm-ad-gallery span{font-size:13px;color:#52637b}
+.dm-real-ads article h3{margin:16px 0 6px;color:#0a66c2}
+.dm-real-ads article p{font-size:15px;margin:6px 0 12px;line-height:1.5}
+.dm-public-title{margin-top:24px;border-top:1px solid #dde3eb;padding-top:20px}
+.dm-ad-gallery{grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr))}
+.dm-ad-gallery button{padding:0 0 14px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.dm-ad-gallery button:hover{border-color:#6284bc}
+.dm-ad-gallery img{width:100%;aspect-ratio:1.35;object-fit:contain;background:#f4f6fa;margin-bottom:6px}
+.dm-ad-gallery b,.dm-ad-gallery span{padding:0 12px;line-height:1.4}
