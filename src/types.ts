@@ -189,6 +189,7 @@ export interface DataConnector {
   mcpProbe?: { ok: boolean; tool_count?: number; checked_at?: string; skills?: Array<{name:string; description:string; uri:string}> };
   mcpServerUrl?: string;
   mcpConfigured?: boolean;
+  mcpManaged?: boolean;
   mcpHeaderNames?: string[];
   mcpPublished?: boolean;
   mcpDocumentation?: string;

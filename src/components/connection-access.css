@@ -1,0 +1,10 @@
+.access-panel{background:#f7f9fc;border:1px solid #dce3ec;border-radius:12px;padding:16px;margin:0 0 16px;color:#18243a;font-size:14px;line-height:1.5}
+.access-title,.access-title button,.access-grid span{display:flex;align-items:center;gap:7px}
+.access-title button{margin-left:auto;background:transparent;border:none;font-size:13px;font-weight:600;color:#2457a6;padding:7px;cursor:pointer}
+.access-title button:disabled{color:#667388;cursor:wait}
+.access-panel p{color:#516078;font-size:13px;margin:4px 0}
+.access-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;margin-top:12px}
+.access-grid>div,.access-choice{background:white;padding:10px 12px;border:1px solid #dde4ed;border-radius:8px;font-size:13px}
+.access-choice{display:block;width:100%;text-align:left;margin-top:8px;cursor:pointer}
+.access-choice:hover{background:#f0f6ff}
+.access-ok{color:#067256}.access-warning{color:#925307}

@@ -1,3 +1,4 @@
+import {ConnectionAccess} from './ConnectionAccess';
 import { AdAccountPicker } from './AdAccountPicker';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -184,7 +185,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
   const canConnect = canOperate && activeConnection?.configured === true;
 
   const handleClose = () => {
-    if (!isBusy) onClose();
+    if (!isBusy || busyAction==='audiences') onClose();
   };
 
   async function runAction(actionKey: string, task: () => Promise<void>) {
@@ -360,7 +361,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
               <p>Advertising · Ads Data Manager</p>
               <h2 id="gads-dialog-title">Google Ads</h2>
               <p id="gads-dialog-subtitle" className="gads-dialog-subtitle">
-                OAuth connection and read-only audience verification
+                Account, audiences and campaign tools
               </p>
             </div>
           </div>
@@ -376,6 +377,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
         </div>
 
         <div className="connections-dialog-body gads-body">
+          {canOperate && isConnected && <ConnectionAccess provider="google-ads" key={activeConnection?.customer_id} account={activeConnection?.customer_id}/>}
           <div className="gads-readonly-banner" role="note">
             <ShieldCheck size={17} aria-hidden="true" />
             <div>
@@ -852,7 +854,7 @@ export const GoogleAdsConnectionModal: React.FC<GoogleAdsConnectionModalProps> =
           )}
 
           {/* Independent Advanced MCP Action */}
-          <details className="gads-advanced"><summary>Advanced MCP settings</summary>
+          <details className="gads-advanced"><summary>Optional external MCP server</summary>
             <div className="gads-advanced-row">
               <div>
                 <h3 id="gads-advanced-heading">Google Ads MCP server</h3>

@@ -1,3 +1,4 @@
+import {ConnectionAccess} from './ConnectionAccess';
 import { AdAccountPicker } from './AdAccountPicker';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -410,7 +411,8 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
         </div>
 
         <div className="connections-dialog-body gads-body">
-          {canOperate && isConnected && <LinkedInTools key={activeConnection?.customer_id} account={activeConnection?.customer_id||''}/> }
+          {canOperate && isConnected && <ConnectionAccess provider="linkedin-ads" key={activeConnection?.customer_id} account={activeConnection?.customer_id}/>}
+          {canOperate && isConnected && activeConnection?.customer_id && <details><summary>Test campaign diagnostics</summary><LinkedInTools key={activeConnection?.customer_id} account={activeConnection?.customer_id||''}/></details> }
 
           {demo && (
             <div className="gads-notice" role="status">

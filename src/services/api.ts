@@ -463,6 +463,7 @@ export async function getConnectorInventory(): Promise<DataConnector[]> {
         restUrl: c.rest_url || undefined,
         mcpServerUrl: c.mcp?.server_url || undefined,
         mcpConfigured: Boolean(c.mcp?.configured),
+        mcpManaged: Boolean(c.mcp?.managed),
         mcpHeaderNames: c.mcp?.header_names || [],
         mcpPublished: Boolean(c.mcp?.published),
         mcpDocumentation: c.mcp?.documentation || undefined,
@@ -475,7 +476,7 @@ export async function fetchConnectors(): Promise<DataConnector[]> {
   return getConnectorInventory();
 }
 
-async function connectorPost(path: string, body: Record<string, unknown>): Promise<any> {
+export async function connectorPost(path: string, body: Record<string, unknown>): Promise<any> {
   const me = await workspaceFetch(`${API_BASE}/v1/auth/me`, { credentials: 'include' });
   if (!me.ok) throw new Error('Sign in again to manage this connection');
   const session = await me.json();
@@ -494,8 +495,8 @@ async function connectorPost(path: string, body: Record<string, unknown>): Promi
   return data;
 }
 
-export function configureMarketo(config: { rest_url: string; identity_url: string; client_id: string; client_secret: string }): Promise<any> {
-  return connectorPost('/v1/connectors/marketo/config', config);
+export function configureMarketo(config: { instance:string; client_id: string; client_secret: string }): Promise<any> {
+  return connectorPost('/v1/connectors/marketo/config', {...config,action:'connect'});
 }
 
 export function disconnectMarketo(): Promise<any> {
