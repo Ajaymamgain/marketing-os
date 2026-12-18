@@ -1,3 +1,4 @@
+import {LinkedInConversion} from './LinkedInConversion';
 import {CampaignEvents, AdMetrics} from './AdMetrics';
 import {useEffect, useRef, useState} from 'react';
 import type {FormEvent, ReactNode} from 'react';
@@ -419,16 +420,17 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
       {!demo && workspace && !workspace.can_manage && <p className="cv-caption">A workspace owner can import files and manage delivery.</p>}
     </section>}
     {view === 'destinations' && <>
+      {canMutate && workspace && <LinkedInConversion destinations={workspace.destinations} refresh={refresh}/>}
       <section className="cv-pane">
         <div className="cv-pane-title"><h2>Saved destinations</h2><p>Platform permissions are checked on delivery.</p></div>
         {!workspace?.destinations.length ? <p className="dm-empty">No conversion actions or audiences have been configured.</p> :
           <div className="cv-destinations">{workspace.destinations.map(item => <div key={item.id}><strong>{item.name}</strong><span>{platforms[item.platform]} · {item.target} · {item.kind === 'audience' ? 'Audience' : outcomes[item.outcome || ''] || 'Conversion action'}</span></div>)}</div>}
       </section>
-      {canMutate && <DestinationForm busy={busy} onSave={body => act(async () => {
+      {canMutate && <details className="cv-pane"><summary style={{cursor:"pointer"}}>Manual setup · Other destinations</summary><DestinationForm busy={busy} onSave={body => act(async () => {
         if (demo) return;
         await runConversionAction({action: 'save_destination', ...body});
         await refresh();
-      })}/>}
+      })}/></details>}
     </>}
     {view === 'history' && <section className="cv-pane">
       <div className="cv-pane-title cv-results-heading"><div><h2>Conversion batches</h2><p>Reviewed CRM files and their provider receipts.</p></div>{!demo && <button type="button" className="dm-button" disabled={busy} onClick={() => void act(refresh)}><RefreshCw size={15}/> Refresh</button>}</div>

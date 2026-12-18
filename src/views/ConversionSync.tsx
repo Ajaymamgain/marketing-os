@@ -216,6 +216,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
               <a href="/#ad-delivery">Ad delivery →</a>
             </div>
           )}
+          {!demo&&<p>{info.live?'Automatic delivery applies only to approved routes.':'Review mode keeps events in this workspace. Live delivery requires a secured workspace and delivery enabled on the server.'} <a href="/?conversion_view=destinations#ad-delivery">Manage conversion rules →</a></p>}
           {info.rules.map((r) => (
             <article key={r.id}>
               <div className="cs-title">

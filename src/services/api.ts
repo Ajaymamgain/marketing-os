@@ -999,6 +999,7 @@ export interface CreativeOverview {
 export function fetchCreativeOverview(params:Record<string,string>):Promise<CreativeOverview>{return productGet('/v1/ad-intelligence/overview?'+new URLSearchParams(params))}
 
 export interface ConversionDestination {
+  auth?:string; account?:string;
   id: string;
   platform: 'google' | 'meta' | 'linkedin';
   kind: 'conversion' | 'audience';
@@ -1848,4 +1849,19 @@ export async function checkAdsMcp(){
   const tools=response.result?.tools;
   if(!Array.isArray(tools))throw Error('MCP discovery failed');
   return tools.some(tool=>tool.name==='dm_linkedin_campaigns');
+}
+
+export async function linkedInRuleAvailable():Promise<boolean>{
+  const response=await connectorPost('/mcp',{jsonrpc:'2.0',id:4,method:'tools/list',params:{}});
+  return response.result?.tools?.some((tool:{name:string})=>tool.name==='dm_save_linkedin_conversion')===true;
+}
+
+export async function saveLinkedInRule(verify_id?:string):Promise<{target:string}>{
+  const response=await connectorPost('/mcp',{jsonrpc:'2.0',id:5,method:'tools/call',params:{
+    name:'dm_save_linkedin_conversion',arguments:{confirm:'qualified-lead-test',verify_id}
+  }});
+  if(response.error)throw Error(response.error.message);
+  const result=JSON.parse(response.result?.content?.[0]?.text || '{}');
+  if(!result.success)throw Error('Check LinkedIn before trying again.');
+  return result;
 }

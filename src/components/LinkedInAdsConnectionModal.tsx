@@ -133,6 +133,7 @@ function LinkedInTools({account}:{account:string}){
       <div><small>Reporting</small><b>{result.reporting==='no_data'?'No rows yet':result.reporting==='available'?'Available':'Check access'}</b></div>
     </div>}
     {image&&<a href="/#ad-delivery" className="li-art"><img width="68" height="68" src="/assets/dual-motion-intent.png" alt=""/><div><small>LinkedIn · Image verified</small><b>{image.headline}</b><span>View campaign and ads →</span></div></a>}
+    {result&&<a className="connection-button" href="/?conversion_view=destinations#ad-delivery">Conversion rules and sync →</a>}
   </section>
 }
 
