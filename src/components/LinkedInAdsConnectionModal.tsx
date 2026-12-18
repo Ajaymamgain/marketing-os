@@ -15,7 +15,7 @@ import { DataConnector } from '../types';
 import {
   LinkedInAdsAudience,
   LinkedInAdsConnection,
-  connectLinkedInAds,
+  connectLinkedInAds, checkAdsMcp, checkLinkedInCampaigns,
   disconnectLinkedInAds,
   listLinkedInAdsAudiences,
   refreshLinkedInAdsAuthorization,
@@ -87,11 +87,53 @@ function formatLinkedInAdsStatus(connection: LinkedInAdsConnection | null, demo:
 }
 
 function mcpStateSummary(connector?: DataConnector): string {
-  if (!connector?.mcpConfigured) return 'Not configured';
+  if (!connector?.mcpConfigured) return 'No additional server';
   if (connector.mcpProbe?.ok) {
     return `Connected · ${connector.mcpProbe.tool_count ?? 0} verified tools`;
   }
   return 'Endpoint saved · not verified';
+}
+
+function LinkedInTools({account}:{account:string}){
+  const [revision,refresh]=useState(0);
+  const [health,setHealth]=useState('Checking');
+  const [result,setResult]=useState<Awaited<ReturnType<typeof checkLinkedInCampaigns>>>();
+  const [note,setNote]=useState('');
+  useEffect(()=>{
+    let current=true;
+    setHealth('Checking');setResult(undefined);setNote('');
+    const timer=setTimeout(async()=>{
+      try{
+        const available=await checkAdsMcp();
+        if(!current)return;
+        setHealth(available?'Online':'Tool unavailable');
+        if(!available || !account)return;
+        setNote('Reading campaign status…');
+        try{
+          const data=await checkLinkedInCampaigns();
+          if(!current)return;
+          if(!account.endsWith(data.account))throw Error();
+          setResult(data);
+          setNote('Checked '+new Date().toLocaleTimeString());
+        }catch{if(current)setNote('Could not verify the selected test campaign.')}
+      }catch{if(current)setHealth('Check failed')}
+    },120);
+    return ()=>{current=false;clearTimeout(timer)};
+  },[account,revision]);
+  const ads=result?.objects.filter(o=>o.kind==='creatives')||[];
+  const image=ads.find(o=>o.imageVerified);
+  return <section className="li-health" aria-label="LinkedIn tools">
+    <div className="li-health-row"><h3>Dual Motion MCP</h3>
+    <span role="status" className={health==='Online'?'ok':''}>{health}</span>
+    <button type="button" className="connection-button" disabled={health==='Checking'||note.includes('…')} onClick={()=>refresh(revision+1)}><RefreshCw size={14}/>Check now</button></div>
+    <p>{note || 'Built-in tools use your LinkedIn connection.'}</p>
+    {result&&<div className="li-live">
+      <div><small>Test account</small><b>•••• {result.account}</b></div>
+      <div><small>Creatives</small><b>{ads.length} ads · {ads.filter(o=>o.state==='DRAFT').length} drafts</b></div>
+      <div><small>Reporting</small><b>{result.reporting==='no_data'?'No rows yet':result.reporting==='available'?'Available':'Check access'}</b></div>
+    </div>}
+    {image&&<a href="/#ad-delivery" className="li-art"><img width="68" height="68" src="/assets/dual-motion-intent.png" alt=""/><div><small>LinkedIn · Image verified</small><b>{image.headline}</b><span>View campaign and ads →</span></div></a>}
+  </section>
 }
 
 export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProps> = ({
@@ -351,7 +393,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
               <p>Advertising</p>
               <h2 id="liads-dialog-title">LinkedIn Ads</h2>
               <p id="liads-dialog-subtitle" className="gads-dialog-subtitle">
-                Ad account and Matched Audiences
+                Account, audiences and campaign tools
               </p>
             </div>
           </div>
@@ -367,7 +409,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
         </div>
 
         <div className="connections-dialog-body gads-body">
-          <div className="li-read"><ShieldCheck size={16}/>Read-only · Checking an audience never changes its members.</div>
+          {canOperate && isConnected && <LinkedInTools key={activeConnection?.customer_id} account={activeConnection?.customer_id||''}/> }
 
           {demo && (
             <div className="gads-notice" role="status">
@@ -673,7 +715,7 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
                     </form>
                   </details>
                   {activeConnection?.customer_id && <div className="li-selection li-audience">
-                    <div><small>Matched Audience</small><b>{activeConnection.audience?.name || 'No verified audience'}</b>
+                    <div><small>Matched Audience</small><b>{activeConnection.audience?.name || 'No audience selected'}</b>
                     {activeConnection.audience && <small>Verified {formatTimestamp(activeConnection.verified_at)} · ID {activeConnection.audience.id}</small>}</div>
                   {activeConnection?.customer_id && customerIdInput.trim().replaceAll('-', '') === activeConnection.customer_id && (
                     <button
@@ -772,12 +814,12 @@ export const LinkedInAdsConnectionModal: React.FC<LinkedInAdsConnectionModalProp
           )}
 
           {/* Independent Advanced MCP Action */}
-          <details className="gads-advanced"><summary>MCP tools</summary>
+          <details className="gads-advanced"><summary>Optional external MCP server</summary>
             <div className="gads-advanced-row">
               <div>
-                <h3 id="liads-advanced-heading">LinkedIn Ads MCP server</h3>
+                <h3 id="liads-advanced-heading">Additional LinkedIn server</h3>
                 <p>
-                  Separate from your ad account. {' '}
+                  Built-in tools work without this server. {' '}
                   <strong>{mcpStateSummary(mcpConnector)}</strong>
                 </p>
               </div>

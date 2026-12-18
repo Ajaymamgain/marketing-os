@@ -50,3 +50,18 @@
 .provider-count{font-size:12px;display:inline-block;vertical-align:middle;padding:3px 8px;background:#e8ebf0;color:#47536a;border-radius:7px}
 .provider-workspace .mk-window .connections-dialog-actions{position:sticky;bottom:-20px;background:white;border-top:1px solid #e6e9ee;padding:13px 0;z-index:2}
 @container providers (max-width:720px){.provider-workspace .mk-window .connections-dialog-actions{bottom:-14px}}
+.provider-workspace .connections-dialog.li-window{width:min(100%,680px);max-width:680px;max-height:92dvh}
+.provider-workspace .li-window .connections-dialog-body{background:#f7f9fc;gap:12px}
+.li-window .li-health{display:grid;gap:10px;background:white;border:1px solid #cfdaea;border-radius:14px;padding:16px 18px}
+.li-health-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.li-health-row button{margin-left:auto}
+.li-health-row span{background:#f1f4f8;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600}
+.li-health-row span.ok{background:#e1f7ee;color:#006748}
+.li-health-row span.ok:before{content:'● ';font-size:11px}
+.li-live{display:flex;gap:14px;flex-wrap:wrap;border-top:1px solid #e1e6ed;padding:14px 0 4px}
+.li-live div,.li-art div{display:grid;gap:4px;flex:1 1 115px;font-size:14px;color:#172438}
+.li-window .li-art{display:flex;align-items:center;gap:14px;background:#f0f6ff;text-decoration:none;padding:12px;border-radius:10px}
+.li-art img{border-radius:7px}
+.li-art span{color:#1759ad;font-weight:600;font-size:13px}
+.li-art:hover span{text-decoration:underline}
+.provider-workspace .li-window .gads-footer{position:sticky;bottom:-20px;background:white;padding:12px 18px;border-top:1px solid #dde4ee;margin:0 -22px -20px}

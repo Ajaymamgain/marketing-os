@@ -25,3 +25,6 @@
 .dm-ad-gallery button:hover{border-color:#6284bc}
 .dm-ad-gallery img{width:100%;aspect-ratio:1.35;object-fit:contain;background:#f4f6fa;margin-bottom:6px}
 .dm-ad-gallery b,.dm-ad-gallery span{padding:0 12px;line-height:1.4}
+.dm-real-ads .dm-image-ad{grid-column:1/-1;border-color:#c6d9ee;background:#f8fbff}
+.dm-image-ad img{float:left;margin:0 18px 8px 0;border-radius:8px}
+.dm-real-ads .dm-image-ad h3{margin-top:6px}

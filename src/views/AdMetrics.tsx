@@ -26,9 +26,9 @@ export function CampaignEvents({workspace}:Props){
    setBusy(true);setMessage('Reading the saved LinkedIn campaign…');setResult(undefined);
    const timer=setTimeout(()=>checkLinkedInCampaigns().then(live=>{
      if(!active)return;
-     if(live.account!==last.account || last.objects.length!==4 || !last.objects.every(item=>live.objects.some(x=>x.id===item.id)))throw Error();
+     if(live.account!==last.account || last.objects.length<4 || !last.objects.every(item=>live.objects.some(x=>x.id===item.id)))throw Error();
      setResult(live);
-     setMessage(live.objects.every(x=>x.state==='DRAFT')?'LinkedIn confirmed all four drafts at '+new Date().toLocaleTimeString():'Status changed since creation. Check the campaign before taking action.');
+     setMessage(live.objects.every(x=>x.state==='DRAFT')?'LinkedIn verified the group, campaign and '+live.objects.filter(x=>x.kind==='creatives').length+' draft ads at '+new Date().toLocaleTimeString():'Status changed since creation. Check the campaign before taking action.');
    }).catch(()=>{if(active)setMessage('Could not verify LinkedIn. Check the connection.')})
    .finally(()=>{if(active)setBusy(false)}),100);
    return ()=>{active=false;clearTimeout(timer)};
@@ -47,8 +47,9 @@ export function CampaignEvents({workspace}:Props){
   <div className="dm-ad-grid">{last.objects.map(x=><div key={x.id}><small>{x.label}</small><strong>{x.id}</strong></div>)}</div>
   {message&&<p role="status">{message}</p>}
   {result&&<>
-   <div className="dm-real-ads">{result.objects.filter(x=>x.kind==='creatives').map(ad=><article key={ad.id}>
-    <small>LinkedIn · Text ad · {ad.state} · {ad.id}</small>
+   <div className="dm-real-ads">{result.objects.filter(x=>x.kind==='creatives').reverse().map(ad=><article key={ad.id} className={ad.imageVerified?'dm-image-ad':''}>
+    {ad.imageVerified&&<a href="/assets/dual-motion-intent.png" target="_blank" rel="noopener noreferrer" aria-label="Open full artwork"><img width="100" height="100" src="/assets/dual-motion-intent.png" alt="Dual Motion sales readiness artwork"/></a>}
+    <small>LinkedIn · {ad.imageVerified?"Text ad with image":"Text ad"} · {ad.state} · {ad.id}</small>
     <h3>{ad.headline}</h3><p>{ad.description}</p>
     {ad.landingPage?.startsWith('https://')&&<span>{ad.landingPage.split('?')[0]}</span>}
     {ad.metrics&&<p>30 days · {fmt(ad.metrics.impressions)} impressions · {fmt(ad.metrics.clicks)} clicks · {fmt(ad.metrics.spend)} {result.currency}</p>}
