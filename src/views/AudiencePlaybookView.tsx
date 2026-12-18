@@ -1,3 +1,4 @@
+import {LinkedInPlaybook} from './LinkedInPlaybook';
 import {ConversionSync} from './ConversionSync';
 import {MarketoGuide} from './MarketoGuide';
 import {demoNurtureKey} from '../demo/demoFixtures';
@@ -58,7 +59,7 @@ interface Props {
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
-type PlaybookSurface = 'sync' | 'guide' | 'library' | 'preview' | 'setup' | 'lift';
+type PlaybookSurface = 'linkedin' | 'sync' | 'guide' | 'library' | 'preview' | 'setup' | 'lift';
 type LibraryScope = 'all' | 'managed' | 'custom';
 
 type ManagedPlaybook = {
@@ -79,13 +80,14 @@ const surfaces: Array<{ id: PlaybookSurface; label: string }> = [
   { id: 'preview', label: 'Eligibility' },
   { id: 'setup', label: 'Delivery' },
   { id: 'lift', label: 'Lift' },
+  { id:'linkedin',label:'LinkedIn ads' },
   { id:'sync',label:'Conversion sync' },
   { id: 'guide', label: 'Marketo guide' },
 ];
 
 const readPlaybookSurface = (): PlaybookSurface => {
   const param = new URLSearchParams(window.location.search).get('playbook_view');
-  if (param === 'sync' || param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
+  if (param === 'linkedin' || param === 'sync' || param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
   return 'library';
 };
 
@@ -664,7 +666,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               setSurface(item.id);
             }}
           >
-            {React.createElement({library:Layers,preview:ShieldCheck,setup:Send,lift:Activity,sync:RefreshCw,guide:CheckCircle2}[item.id],{size:15,'aria-hidden':true})} {item.label}
+            {React.createElement({linkedin:Send,library:Layers,preview:ShieldCheck,setup:Send,lift:Activity,sync:RefreshCw,guide:CheckCircle2}[item.id],{size:15,'aria-hidden':true})} {item.label}
           </button>
         ))}
       </nav>
@@ -674,6 +676,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </p>
       )}
 
+      {surface==='linkedin' && <LinkedInPlaybook demo={demoMode}/>}
       {surface==='sync' && <ConversionSync demo={demoMode}/> }
       {surface==='guide' && <MarketoGuide demo={demoMode} accounts={accounts} selected={selectedAccount}
           plan={plan?.demand_unit_key===selectedKey?plan:null} run={latestRun} error={error} runError={runError}

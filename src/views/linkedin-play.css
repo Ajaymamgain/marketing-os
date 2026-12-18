@@ -1,0 +1,30 @@
+.lp{color:#16233b;font-size:14px;line-height:1.48;min-width:0}
+.lp>header,.lp-ad header,.lp-ad footer{display:flex;align-items:center;gap:12px}
+.lp>header,.lp-ad footer{justify-content:space-between;flex-wrap:wrap}
+.lp>header{margin:8px 0 18px}
+.lp h2,.lp h3,.lp p{margin:0}
+.lp h2{font-size:22px;letter-spacing:-.6px}
+.lp h3{font-size:16px}
+.lp p{font-size:13px;color:#51617a;margin:5px 0 9px}
+.lp small{display:block;color:#496079;font-weight:650;font-size:12px;letter-spacing:.04em;margin-bottom:7px}
+.lp-layout{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:20px}
+.lp-layout>div{min-width:0}
+.lp section,.lp-ad{background:white;border:1px solid #dfe4ec;border-radius:13px;margin-bottom:14px;padding:19px}
+.lp select{width:100%;max-width:100%;text-overflow:ellipsis}
+.lp a{color:#175aa5;font-weight:600}
+.lp-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.lp-kpis button{border:1px solid #dde5ef;border-radius:8px;background:#fff;color:#495975;text-align:left;padding:10px;font-size:12px;cursor:pointer}
+.lp-kpis button[aria-pressed=true]{background:#edf5ff;border-color:#92b7ea;color:#134e96}
+.lp-kpis b{display:block;font-size:23px}
+.lp-list{max-height:230px;overflow:auto;overflow-wrap:anywhere}
+.lp-list>div{display:flex;align-items:baseline;gap:12px;border-top:1px solid #eef1f6;padding-top:8px;font-size:13px}
+.lp-list span{min-width:27px;color:#8b5220;font-weight:600}
+.lp .lp-in{color:#07765c}
+.lp-ad{padding:0;overflow:hidden}
+.lp-ad header{padding:16px 17px 0}
+.lp-ad>p{padding:0 17px;margin:8px 0 16px;color:#26344a;font-size:14px}
+.lp-image{display:block;width:100%}
+.lp-ad footer{padding:14px 16px;background:#eef3f8}
+.lp-ad footer span,.lp-ad footer a{border:1px solid #1961a5;border-radius:24px;color:#15599a;padding:6px 13px;font-weight:600}
+.lp-block{color:#784415;background:#fff7e9;padding:9px 12px;margin:7px 0;border-radius:7px;font-size:13px}
+@media(max-width:960px){.lp-layout{grid-template-columns:minmax(0,1fr)}.lp section{padding:13px}.lp-kpis button{padding:7px}}

@@ -1,10 +1,12 @@
+import {LinkedInPlaybook} from './LinkedInPlaybook';
+import {ConversionSync} from './ConversionSync';
 import {LinkedInConversion} from './LinkedInConversion';
 import {CampaignEvents, AdMetrics} from './AdMetrics';
 import {useEffect, useRef, useState} from 'react';
-import type {FormEvent, ReactNode} from 'react';
-import {ArrowDownToLine, ChevronRight, CloudUpload, RefreshCw} from 'lucide-react';
-import {conversionBatchLink, getConversionBatch, getConversionWorkspace, reviewConversionFile, runConversionAction} from '../services/api';
-import type {ConversionBatch, ConversionBatchDetail, ConversionDestination, ConversionMatching, ConversionReceipt, ConversionWorkspace} from '../services/api';
+import type {FormEvent} from 'react';
+import {ChevronRight, RefreshCw} from 'lucide-react';
+import {conversionBatchLink, getConversionBatch, getConversionWorkspace, runConversionAction} from '../services/api';
+import type {ConversionBatch, ConversionBatchDetail, ConversionDestination, ConversionReceipt, ConversionWorkspace} from '../services/api';
 import {DEMO_MODE_EVENT, isDemoMode} from '../demo/demoMode';
 import {ConversionFlow} from './ConversionFlow';
 import {ConversionOverview} from './ConversionOverview';
@@ -22,8 +24,8 @@ const operations: Record<Operation, string> = {conversion: 'Offline conversion',
 const tabs: Record<TabView, string> = {
   status: 'Delivery status',
   metrics: 'Ad metrics',
-  delivery: 'Offline conversions',
-  audiences: 'Customer sync',
+  audiences: 'LinkedIn campaign',
+  delivery: 'Conversion sync',
   destinations: 'Destinations',
   history: 'Run history',
   overview: 'Conversion funnel',
@@ -39,8 +41,12 @@ const outcomes: Record<string, string> = {
 const emptyDemoWorkspace: ConversionWorkspace = {
   can_manage: false,
   live_enabled: false,
-  destinations: [],
-  batches: [],
+  destinations: platformOrder.map(platform=>({id:platform,platform,kind:'conversion',name:platforms[platform]+' · Qualified lead',target:'Sample',outcome:'qualified_lead'})),
+  batches: Array.from({length:18},(_,i)=>({
+    id:'sample-'+i,managed_sync:true,created:new Date(Date.now()-i*21600000).toISOString(),operation:'conversion',mode:'review',assigned:true,
+    destination:{id:platformOrder[i%3],platform:platformOrder[i%3],kind:'conversion',name:platforms[platformOrder[i%3]]+' · Qualified lead',target:'Sample',outcome:'qualified_lead'},
+    counts:{ready:14+(i*13)%47,blocked:i%6+1}
+  })),
   templates: {
     conversion: 'email,gclid,conversion_time,outcome,value,currency,consent\n',
     add: 'email,consent\n',
@@ -66,14 +72,6 @@ function incomingOperation(): Operation {
   const query = new URLSearchParams(location.search);
   const value = query.get('operation');
   return value === 'add' || value === 'remove' ? value : query.get('conversion_view') === 'audiences' ? 'add' : 'conversion';
-}
-function download(text: string) {
-  const url = URL.createObjectURL(new Blob([text], {type: 'text/csv'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'dual-motion-ads-import.csv';
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const total = (counts: Record<string, number>) => Object.values(counts).reduce((sum, count) => sum + count, 0);
 const formatDate = (value?: string | null) => value ? new Date(value).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'}) : '—';
@@ -165,24 +163,10 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
   const [demo, setDemo] = useState<boolean>(() => isDemoMode());
   const [view, setView] = useState<View>(() => incomingView());
   const [workspace, setWorkspace] = useState<ConversionWorkspace | null>(() => (isDemoMode() ? emptyDemoWorkspace : null));
-  const [platform, setPlatform] = useState<Platform>(incomingPlatform);
   const [operation, setOperation] = useState<Operation>(incomingOperation);
   const [batch, setBatch] = useState<ConversionBatchDetail | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [destination, setDestination] = useState('');
   const [assignment, setAssignment] = useState('');
   const [confirmation, setConfirmation] = useState('');
-  const [expectedOutcome, setExpectedOutcome] = useState(() => {
-    const value = new URLSearchParams(location.search).get('conversion_outcome');
-    return value && Object.hasOwn(outcomes, value) ? value : '';
-  });
-  const [matching, setMatching] = useState<ConversionMatching>(() => {
-    const value = new URLSearchParams(location.search).get('conversion_matching');
-    return value === 'gclid' || value === 'email' ? value : 'automatic';
-  });
-  const [maxClickAge, setMaxClickAge] = useState('');
-  const googleConversion = platform === 'google' && operation === 'conversion';
-  const validAge = !googleConversion || maxClickAge === '' || /^([1-9]|[1-8][0-9]|90)$/.test(maxClickAge);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const mounted = useRef(true);
@@ -242,8 +226,8 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
     if (nextOperation !== operation) {
       setOperation(nextOperation);
       setBatch(null);
-      setDestination('');
-      setFile(null);
+
+
     }
     setView(safeNext);
     const url = new URL(location.href);
@@ -258,28 +242,14 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
   };
   const openBatch = (id: string, target: 'history' | 'trace' = 'history') => {
     changeView(target, undefined, id);
-    if (!demo) void act(async () => setBatch(await getConversionBatch(id)));
+    if (demo) {
+      const b=workspace?.batches.find(item=>item.id===id);
+      if(b)setBatch({...b,rows:[]});
+    } else void act(async () => setBatch(await getConversionBatch(id)));
   };
-  const changeOperation = (next: Operation) => {
-    setOperation(next);
-    setDestination('');
-    setBatch(null);
-  };
-  const options = workspace?.destinations.filter(item =>
-    item.platform === platform && item.kind === (operation === 'conversion' ? 'conversion' : 'audience') &&
-    (operation !== 'conversion' || !expectedOutcome || item.outcome === expectedOutcome),
-  ) || [];
   const startWithSettings = (next: Operation, settings: ConversionReviewSettings) => {
-    setPlatform(settings.platform);
-    setExpectedOutcome(next === 'conversion' ? settings.outcome : '');
-    setMatching(settings.matching);
-    setMaxClickAge(settings.maxClickAge);
-    setBatch(null);
-    setFile(null);
-    setDestination('');
-    changeView(next === 'conversion' ? 'delivery' : 'audiences', next);
+    changeView(next==='conversion'?'delivery':'audiences',next);
   };
-  const selected = options.find(item => item.id === destination);
   const assignmentOptions = batch && !batch.assigned ? workspace?.destinations.filter(item => item.platform === batch.destination.platform && item.kind === batch.destination.kind && (!batch.review_policy?.outcome || item.outcome === batch.review_policy.outcome)) || [] : [];
   const canMutate = Boolean(!demo && workspace?.can_manage);
   const statusCounts = summarizeWorkspaceCounts(workspace);
@@ -302,18 +272,10 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
     });
   }
 
-  const platformField: ReactNode = <label>Platform<select className="dm-input" value={platform} onChange={e => {
-    setPlatform(e.target.value as Platform);
-    setDestination('');
-    setBatch(null);
-  }}>{Object.entries(platforms).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>;
-  const operationField: ReactNode = <label>Workflow<select className="dm-input" value={operation} onChange={e => changeOperation(e.target.value as Operation)}>
-    <option value="add">Add audience members</option><option value="remove">Remove audience members</option></select></label>;
-
   return <div className="cv-root">
     <header className="dm-page-heading">
-      <div><h1>Ad Delivery</h1><p>Check platform delivery status, send offline conversions, and manage ad audiences.</p></div>
-      <a className="dm-button" href={demo?'/?demo=1&playbook_view=sync#playbooks':'/?playbook_view=sync#playbooks'}>Conversion sync →</a>
+      <div><h1>Ad Delivery</h1><p>Review campaigns, route CRM milestones and verify delivery.</p></div>
+      <a className="dm-button dm-button-primary" href={demo?'/?demo=1&playbook_view=linkedin#playbooks':'/?playbook_view=linkedin#playbooks'}>LinkedIn playbook →</a>
     </header>
     <nav className="cv-tabs" aria-label="Ad Delivery workspace">
       {(Object.keys(tabs) as TabView[]).map(key => <button key={key} type="button" aria-current={view === key ? 'page' : undefined} onClick={() => changeView(key)} disabled={busy}>{tabs[key]}</button>)}
@@ -322,7 +284,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
 
     {view==='metrics' && <AdMetrics workspace={workspace}/> }
     {view === 'status' && <>
-      {!demo && <CampaignEvents workspace={workspace}/>}
+
       <section className="cv-pane">
         <div className="cv-pane-title cv-results-heading">
           <div><h2>Delivery status</h2><p>Configured ad platform destinations and workspace delivery readiness.</p></div>
@@ -333,7 +295,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
             {!demo && <button type="button" className="dm-button" disabled={busy} onClick={() => void act(refresh)}><RefreshCw size={15}/> Refresh</button>}
           </div>
         </div>
-        {demo && <p className="cv-caption">Read-only demo mode shows an empty delivery status with no real history or provider mutations.</p>}
+        {demo && <p className="cv-caption">Sample CRM milestones · Review only. No events will be sent.</p>}
         <Counts counts={statusCounts}/>
         <div className="cv-destinations">
           {platformOrder.map(id => {
@@ -344,20 +306,20 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
               ? `${conversionCount} conversion ${conversionCount === 1 ? 'action' : 'actions'} · ${audienceCount} ${audienceCount === 1 ? 'audience' : 'audiences'}`
               : 'No delivery destinations';
             return <div key={id}>
-              <strong>{id==='linkedin'?<a className="dm-button" href="/?demo=0&provider=linkedin-ads#connections">LinkedIn →</a>:id==='google'?<a className="dm-button" href="/?demo=0&provider=google-ads#connections">{demo?'Exit sample · ':''}Google Ads →</a>:platforms[id]}</strong>
+              <strong>{demo?platforms[id]:id==='linkedin'?<a className="dm-button" href="/?demo=0&provider=linkedin-ads#connections">LinkedIn →</a>:id==='google'?<a className="dm-button" href="/?demo=0&provider=google-ads#connections">{demo?'Exit sample · ':''}Google Ads →</a>:platforms[id]}</strong>
               <span>{summaryText}</span>
             </div>;
           })}
         </div>
         <div className="cv-actions">
-          <button type="button" className="dm-button dm-button-primary" onClick={() => changeView('delivery')}>Offline conversions</button>
-          <button type="button" className="dm-button" onClick={() => changeView('audiences')}>Customer sync</button>
+          <button type="button" className="dm-button dm-button-primary" onClick={() => changeView('delivery')}>Conversion strategy</button>
+          <button type="button" className="dm-button" onClick={() => changeView('audiences')}>LinkedIn campaign</button>
           <button type="button" className="dm-button" onClick={() => changeView('destinations')}>Destinations</button>
         </div>
       </section>
       <section className="cv-pane">
         <div className="cv-pane-title cv-results-heading">
-          <div><h2>Recent batches</h2><p>Reviewed CRM uploads and provider delivery receipts.</p></div>
+          <div><h2>Recent batches</h2><p>CRM milestones and provider delivery receipts.</p></div>
           <button type="button" className="dm-button" onClick={() => changeView('history')}>Run history <ChevronRight size={15}/></button>
         </div>
         {!workspace?.batches.length ? <p className="dm-empty">{demo ? 'No delivery batches are shown in read-only demo mode.' : 'No delivery batches recorded yet.'}</p> : <div className="cv-history">
@@ -369,6 +331,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
       </section>
     </>}
 
+    {view==='status' && !demo && <CampaignEvents workspace={workspace}/>}
     {view === 'trace' && <ConversionFlow
       batch={demo ? null : batch}
       onOpenBatch={id => openBatch(id, 'history')}
@@ -380,45 +343,8 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
       onHistory={() => changeView('history')}
       onBatch={id => openBatch(id, 'history')} />}
 
-    {(view === 'delivery' || view === 'audiences') && <section className="cv-pane">
-      <div className="cv-pane-title"><h2>{view === 'audiences' ? 'Import audience changes' : 'Import offline conversions'}</h2><p>Upload up to 250 CRM records. You can assign a destination after review.</p></div>
-      <fieldset className="cv-form-grid" disabled={busy || !canMutate}>
-        {platformField}{view === 'audiences' && operationField}
-        {operation === 'conversion' && <label>CRM outcome<select className="dm-input" value={expectedOutcome} onChange={e => {
-          setExpectedOutcome(e.target.value);setDestination('');setBatch(null);
-        }}><option value="">Use the destination mapping</option>{Object.entries(outcomes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
-        {googleConversion && <>
-          <label>Match identifiers<select className="dm-input" value={matching} onChange={e => {setMatching(e.target.value as ConversionMatching);setBatch(null);}}>
-            <option value="automatic">GCLID or consented email</option><option value="gclid">Require GCLID</option><option value="email">Consented email only</option>
-          </select></label>
-          <label>Click-age limit (days)<input className="dm-input" type="number" min={1} max={90} step={1} value={maxClickAge} aria-invalid={!validAge}
-            placeholder="Provider window" onChange={e => {setMaxClickAge(e.target.value);setBatch(null);}}/></label>
-        </>}
-        <label>Destination<select className="dm-input" value={selected?.id || ''} onChange={e => {setDestination(e.target.value); setBatch(null);}}>
-          <option value="">Assign after review</option>
-          {options.map(item => <option key={item.id} value={item.id}>{item.name} · {item.target}</option>)}</select></label>
-        <label>CRM CSV file<input className="dm-input cv-file" type="file" accept=".csv,text/csv" onChange={e => {setFile(e.target.files?.[0] || null); setBatch(null);}}/></label>
-      </fieldset>
-      <div className="cv-actions">
-        <button type="button" className="dm-button dm-button-primary" disabled={!file || !validAge || busy || !canMutate} onClick={() => {
-          if (demo) return;
-          void act(async () => {
-            if (!file) return;
-            setBatch(await reviewConversionFile(file, {
-              target: selected?.id, platform, operation,
-              ...(operation === 'conversion' && expectedOutcome ? {expected_outcome: expectedOutcome} : {}),
-              ...(googleConversion ? {matching, max_click_age: maxClickAge ? Number(maxClickAge) : null} : {}),
-            }));
-            await refresh();
-          });
-        }}><CloudUpload size={16}/> Review file</button>
-        <button type="button" className="dm-button" disabled={!workspace} onClick={() => workspace && download(workspace.templates[operation])}><ArrowDownToLine size={15}/> CSV template</button>
-        {!options.length && <button type="button" className="dm-text-button" onClick={() => changeView('destinations')}>Set up a destination <ChevronRight size={15}/></button>}
-      </div>
-      {demo && <p className="cv-caption">Read-only demo mode disables file review and provider delivery actions.</p>}
-      {!demo && workspace && !workspace.live_enabled && <p className="cv-caption">Live delivery is disabled in this workspace. You can still validate real records.</p>}
-      {!demo && workspace && !workspace.can_manage && <p className="cv-caption">A workspace owner can import files and manage delivery.</p>}
-    </section>}
+    {view==='delivery' && <ConversionSync demo={demo}/>}
+    {view==='audiences' && (demo || canMutate ? <LinkedInPlaybook demo={demo}/> : <p>Workspace owner access is required to review LinkedIn campaigns.</p>)}
     {view === 'destinations' && <>
       {canMutate && workspace && <LinkedInConversion receipt={workspace.batches.find(x=>x.managed_sync && x.destination.platform==='linkedin' && x.destination.auth==='linkedin_oauth' && x.counts.accepted)?.id} destinations={workspace.destinations} refresh={refresh}/>}
       <section className="cv-pane">
@@ -446,8 +372,9 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
         <p style={{overflowWrap:'anywhere'}}>Event ID · {row.event_id}</p>
         {row.state==='accepted'&&<p>LinkedIn accepted this test event. Matching and campaign attribution are unconfirmed.</p>}
       </section>)}
+    {demo && view==='history' && batch && <section className="cv-pane"><h2>{batch.destination.name}</h2><p>Sample review · {batch.counts.ready} ready · {batch.counts.blocked} held for consent · No sends</p></section>}
     {view === 'history' && <section className="cv-pane">
-      <div className="cv-pane-title cv-results-heading"><div><h2>Conversion batches</h2><p>Reviewed CRM files and their provider receipts.</p></div>{!demo && <button type="button" className="dm-button" disabled={busy} onClick={() => void act(refresh)}><RefreshCw size={15}/> Refresh</button>}</div>
+      <div className="cv-pane-title cv-results-heading"><div><h2>Conversion batches</h2><p>CRM milestones and their provider receipts.</p></div>{!demo && <button type="button" className="dm-button" disabled={busy} onClick={() => void act(refresh)}><RefreshCw size={15}/> Refresh</button>}</div>
       {!workspace?.batches.length ? <p className="dm-empty">No CRM batches yet.</p> : <div className="cv-history">
         {workspace.batches.map(item => <button key={item.id} type="button" disabled={busy} aria-pressed={batch?.id === item.id} onClick={() => openBatch(item.id, 'history')}>
           <span><strong>{item.destination.name}</strong><small>{platforms[item.destination.platform]} · {operations[item.operation]}</small></span>

@@ -415,7 +415,9 @@ function handleDemoRequest(url: URL, method: string): Response {
         decisions_applied: SAMPLE_UNITS.length,
         changes_applied: 0,
         failed_units: 0,
-        recent_decisions: [],
+        recent_decisions: SAMPLE_UNITS.slice(0,48).map((u,i)=>({
+          account_domain:u.domain,demand_unit_key:u.key,need_key:u.needKey,stage:u.stage,routing_state:u.routingState,changed:i%3===0,recorded_at:u.lastScoredAt,
+        })),
       },
       decision_engine: {
         configured: false,
@@ -557,15 +559,34 @@ function handleDemoRequest(url: URL, method: string): Response {
         mcp_verified: false,
         native_adapter_configured: false,
         last_activity_sync: null,
-        catalog: { status: 'sample_empty', stored_assets: 0 },
+        catalog: { status: 'sample', stored_assets: 12 },
       },
     });
   }
-  if (path === '/v1/segments/accounts' || path === '/v1/segments/assets') {
+  if (path === '/v1/segments/assets') {
+    const labels=['Lead routing','Platform consolidation','Access governance','Revenue analytics'];
+    const assets=Array.from({length:48},(_,i)=>{
+      const platform=['marketo','linkedin_ads','google_ads','meta_ads'][i%4], n=Math.floor(i/4)%4;
+      const name=labels[n]+' · '+['Awareness','Evaluation','Follow-up'][Math.floor(i/16)];
+      return {cursor:String(i),platform,asset_type:platform==='marketo'?'program':'campaign',external_id:'sample-'+i,name,description:'Sample '+name,observed_at:new Date(Date.now()-i*3600000).toISOString(),status:'sample',classification:{labels:[{id:'tag-'+n,name:labels[n],probability:.9}]}};
+    }).filter(a=>(!url.searchParams.get('platform')||a.platform===url.searchParams.get('platform'))&&a.name.toLowerCase().includes((url.searchParams.get('q')||'').toLowerCase()));
+    return jsonResponse({assets,total:assets.length,next_after_key:null,labels:Object.fromEntries(labels.map((l,i)=>['tag-'+i,l]))});
+  }
+  if (path === '/v1/segments/accounts') {
     return jsonResponse({ accounts: [], assets: [], total: 0 });
   }
   if (path === '/v1/simulator/snapshot' || path === '/v1/simulator/synthetic') {
-    return jsonResponse({ error: 'Historical replay files are unavailable in read-only sample mode.' }, 404);
+    const platforms=['linkedin','google','meta'];
+    const timeline=platforms.flatMap((platform,j)=>Array.from({length:90},(_,i)=>{
+      const date=new Date(Date.now()-(90-i)*86400000).toISOString().slice(0,10);
+      const n=12+(i*7+j*13)%25;
+      return {platform,date,spend:n*28,impressions:n*650,clicks:n*6,inquiries:n,mqls:Math.floor(n*.6),tals:Math.floor(n*.34),tqls:Math.floor(n*.19),closed_won:i%4===j?1:0,outcome_rows:1};
+    }));
+    const dates={date_start:timeline[0].date,date_end:timeline[89].date};
+    return jsonResponse({schema_version:1,mode:'historical_replay',dataset_kind:'synthetic',generated_at:new Date().toISOString(),limitations:['Read-only fictional workspace'],
+      ads:{...dates,source:'Sample campaigns',rows:270,campaigns:36,outcome_rows:270,outcome_rows_without_spend:0,platforms:platforms.map(name=>({name,rows:90})),timeline},
+      marketo:{...dates,source:'Sample nurture',rows:9300,campaigns:12,activity_types:[],funnel:{sent_leads:3800,delivered_after_send:3710,opened_after_delivery:1250,clicked_after_delivery:430,form_leads:110},bot_flags:{present:9300,true:27},timeline:timeline.slice(0,90).map(r=>({time:r.date,total:r.clicks,activities:{click:r.clicks}}))}});
+
   }
 
   // Minimal honest empty response for any other unsupported sample GET route

@@ -1,3 +1,4 @@
+import {isDemoMode} from '../demo/demoMode';
 import {useEffect,useState} from 'react';
 import {CreativeDialog} from './AdIntelligencePanel';
 import {fetchCompetitorAds,type PublicAdEvidence,previewTestAds, checkLinkedInCampaigns, type AdMetric, type ConversionWorkspace} from '../services/api';
@@ -83,7 +84,7 @@ function AdPreview({platform}:{platform:string}){
 }
 
 export function AdMetrics({workspace}:Props){
- const [account,setAccount]=useState('');
+ const [account,setAccount]=useState(isDemoMode()?samples[0]:'');
  const [platform,setPlatform]=useState('linkedin');
  const [month,setMonth]=useState('');
  const [sort,setSort]=useState('Spend');
@@ -110,7 +111,7 @@ export function AdMetrics({workspace}:Props){
  return <section className="cv-pane dm-ad-report">
   <div className="dm-ad-head"><div><h2>Campaign performance</h2><p className="cv-caption">{account?'Sample data only · No provider connection':workspace?.ad_metrics?.length?'Historical import'+(range?' · '+range:''):'No historical workbook available'}</p></div>
    <select className="dm-input" aria-label="Report source" value={account} onChange={e=>{setAccount(e.target.value);setMonth('');setQuery('')}}>
-    <option value="">Imported workbook</option>{samples.map(x=><option key={x} value={x}>Sample · {x}</option>)}</select></div>
+    {!isDemoMode()&&<option value="">Workspace metrics</option>}{isDemoMode()&&samples.map(x=><option key={x} value={x}>Sample · {x}</option>)}</select></div>
   <div className="dm-ad-controls">
    {['linkedin','google'].map(p=><button key={p} className="dm-button" aria-pressed={p===platform} onClick={()=>{setPlatform(p);setMonth('');setQuery('')}}>{p==='linkedin'?'LinkedIn':'Google Ads'}</button>)}
    {!account&&<select aria-label="Month" className="dm-input" value={month} onChange={e=>setMonth(e.target.value)}><option value="">All months</option>{months.map(m=><option key={m}>{m}</option>)}</select>}

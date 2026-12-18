@@ -1301,7 +1301,40 @@ const sampleInputs: SampleInputs[] = [
   },
 ];
 
-export const SAMPLE_UNITS: SampleUnitSpec[] = sampleInputs.map(unit => ({
+// Stable fictional account families shared by every sample surface.
+const sectors = [
+  ['Cloud infrastructure','Systems','Cloud operations','platform consolidation'],
+  ['Logistics','Freight','Shipment visibility','carrier integration'],
+  ['Financial technology','Payments','Revenue analytics','fraud prevention'],
+  ['Healthcare','Health','Patient access','care coordination'],
+  ['Cybersecurity','Security','Identity protection','access governance'],
+  ['Energy','Energy','Grid reliability','capacity planning'],
+  ['Manufacturing','Robotics','Factory automation','supplier quality'],
+  ['Business software','Software','Revenue operations','lead routing'],
+];
+const brands='Amberline Bluepeak Cobalt Driftwood Elmfield Fairhaven Greenvale Havenstone Inland Juniper Keystone Lighthouse Marlow Northstar Oakridge Pacific Quartz Riverbend Snowfall Tidewater Upfield Vista Westbay Zenith'.split(' ');
+const cities=['Austin, TX','Chicago, IL','Raleigh, NC','Seattle, WA','Boston, MA','Denver, CO','Portland, OR','New York, NY'];
+const first='Asha Theo Eva Henry Kai Sasha Jamie Nora Erin Max Lina Ken Luis Maya Aria Eli Jack Alice Alex Zoe Luca Jordan Noah Ava'.split(' ');
+const last='Roy Torres Kim Patel Miller Diaz Wang Chen Kumar Lee Brown Malik Singh Young Morgan Reed Ali Schmidt Adams Murphy Ivanov Park Stone Bell'.split(' ');
+const ago=(days:number,hours=0)=>new Date(Date.now()-days*86400000-hours*3600000).toISOString();
+const expanded:SampleInputs[]=brands.flatMap((brand,b)=>sectors.map(([industry,suffix,area,topic],k):SampleInputs=>{
+  const i=b*8+k, name=brand+' '+suffix, domain=(brand+'-'+suffix).toLowerCase()+'.example';
+  const lane=(b+k*3)%8, won=lane===7, pipeline=lane===6, sales=lane>=5, hold=lane===0;
+  const fit=sales?85+i%13:60+(i*7)%27, intent=sales?80+i%16:27+(i*11)%34, coverage=hold?0:sales?83:33;
+  const needKey=topic.replaceAll(' ','_'), key=domain+'::'+needKey;
+  const members:SampleMemberSpec[]=['VP of Operations','Director of Marketing','Solutions Architect','Procurement Manager'].slice(0,hold?1:sales?4:2).map((title,m)=>{
+    const person=first[(b+3*m+k)%24]+' '+last[(i+7*m)%24];
+    return {name:person,title,email:person.toLowerCase().replace(' ','.')+'@'+domain,role:!m?'economic_buyer':m===1?'champion':m===2?'technical_evaluator':'influencer',seniority:!m?'VP':m===1?'Director':'Manager',active:!hold,consent:hold?'unknown':'allowed',provenance:'verified',confidence:.93,evidence:'Sample CRM role and event registration',lastEngaged:ago(m,i%21)};
+  });
+  const activity=['webinar_attended','content_download','email_click','pricing_page_visit','demo_request','meeting_booked'];
+  const recentSignals=Array.from({length:hold?1:sales?6:3},(_,j)=>{
+    const n=(sales?5:2)-j;
+    return {id:'sig-'+i+'-'+j,type:activity[n],source:['Marketo','LinkedIn','Marketo','Website','Website','Salesforce'][n],at:ago(j*2,i%21),detail:activity[n].replaceAll('_',' ')+' · '+area,person:members[j%members.length].email};
+  });
+  return {key,name,domain,industry,headquarters:cities[(b+k)%8],headcount:180+((i*173)%9200),tier:fit>84?'Tier 1 Strategic':'Tier 2',overview:name+' is evaluating '+topic+' as part of its '+area.toLowerCase()+' program.',needKey,motion:i%3?'DUAL':'PLG',stage:won?'Closed Won':pipeline?'Pipeline':sales?'Qualified':hold?'Target':lane<3?'Engaged':'Prioritized',fit,intent,coverage,grade:sales?'A1':hold?'C3':'B2',priorityBand:sales?'P1_IMMEDIATE_SALES':hold?'MONITOR':'P3_MARKETING_PLAY',routingState:sales?'SALES_LANE':hold?'HOLD':'MARKETING_LANE',recommendedPlay:won?'expansion_value_review':sales?'executive_technical_briefing':hold?'buying_group_enrichment':'marketo_educational_nurture',opportunityValue:pipeline||won?24000+i*710:null,assignedAe:['Jordan Reyes','Hannah Ortiz','Nora Wu'][i%3],assignedSdr:['Devon Brooks','Leah Park'][i%2],lastScoredAt:ago(0,i%21),noulScore:intent/100,positiveSignals:recentSignals.map(s=>s.detail),negativeSignals:hold?['Unconfirmed contact']:[],whySummary:hold?'Verify coverage and consent.':sales?'Sales owns the next conversation.':'Follow up on the '+topic+' session with educational content.',blockers:hold?[{code:'coverage',message:'No verified buying-group coverage'}]:[],members,recentSignals,scoreHistory:Array.from({length:7},(_,j)=>({id:key+'-'+j,scored_at:ago(j),fit_score:fit,intent_score:intent-j*3,coverage_score:coverage,decision_applied:true})),news:[{title:name+' expands its '+topic+' program',published_at:ago(i%12),event_date:ago(i%12),summary:'A new operations team will evaluate vendors for '+topic+'.',publisher:'Sample industry bulletin',relevance:area}],sampleStatus:won?'completed':hold?'held':sales?'review':'eligible'};
+}));
+
+export const SAMPLE_UNITS: SampleUnitSpec[] = [...sampleInputs,...expanded].map(unit => ({
   ...unit,
   composite: sampleScore(unit.fit,unit.intent,unit.coverage),
   scoreHistory:unit.scoreHistory.map(snapshot=>({
@@ -1524,6 +1557,11 @@ export function buildDemoTasks() {
         created_at: '2026-12-01T10:00:00Z',
         metadata: { sample: true },
       },
+      ...SAMPLE_UNITS.filter((_,i)=>i%3===0).map((unit,i)=>({
+        task_id:'SAMPLE-OPS-'+i,demand_unit_key:unit.key,account_domain:unit.domain,title:unit.whySummary,
+        priority:unit.routingState==='SALES_LANE'?'P0':'P2',assigned_to:unit.assignedAe,due_date:ago(-1),status:i%4?'open':'completed',created_at:unit.lastScoredAt,metadata:{sample:true,source:'jev_decision',decision_kind:'decision',
+          fit:unit.fit,intent:unit.intent,composite:unit.composite,coverage:unit.coverage,play:unit.recommendedPlay,routing_state:unit.routingState,recorded_at:unit.lastScoredAt}
+      })),
     ],
   };
 }

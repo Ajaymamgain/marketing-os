@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, RefreshCw, CheckCircle2 } from 'lucide-react';
 import {
   getConversionWorkspace,
-  uploadSyncFeed,
   reviewSyncFeed,
   runConversionAction,
   type ConversionDestination,
@@ -43,7 +42,7 @@ const examples: ConversionDestination[] = platforms.map((platform) => ({
   id: platform,
   kind: 'conversion',
   platform,
-  name: channels[platform],
+  name: 'Qualified lead',
   target: 'Example',
   outcome: 'qualified_lead',
 }));
@@ -51,7 +50,7 @@ const sample: Info = {
   sources: [
     { id: 'crm', name: 'CRM milestones', kind: 'postgres', status: 'sample' },
   ],
-  rules: [],
+  rules: [{id:'sample-route',source_id:'crm',stage:'SQL',outcome:'qualified_lead',targets:platforms,mode:'review',revision:'demo',counts:platforms.map((target,i)=>({target,state:'ready',total:24+i*7,updated:new Date(Date.now()-(i+1)*3600000).toISOString()}))}],
   live: false,
   worker: false,
   intake: false,
@@ -92,6 +91,12 @@ export function ConversionSync({ demo }: { demo: boolean }) {
       setDest(w.destinations.filter((d) => d.kind === 'conversion'));
       const next = await runConversionAction<Info>(input);
       setInfo(next);
+      if(input.action==='sync_status' || !source){
+        const active=next.sources.filter(s=>s.status==='active'&&s.kind!=='csv');
+        if(active.length===1)setSource(active[0].id);
+        const linked=w.destinations.filter(d=>d.platform==='linkedin'&&d.kind==='conversion'&&d.auth==='linkedin_oauth'&&d.outcome==='qualified_lead');
+        if(linked.length===1&&!targets.length)setTargets([linked[0].id]);
+      }
       if (input.action === 'sync_rule') {
         setMessage('Playbook saved. Changes apply to future imports.');
         setTargets([]);
@@ -107,13 +112,13 @@ export function ConversionSync({ demo }: { demo: boolean }) {
   useEffect(() => {
     void load();
   }, [demo]);
-  async function feed(input: File | string) {
+  async function feed(input: string) {
     if (demo || busy) return;
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      if (typeof input === 'string') {
+
         const result = await reviewSyncFeed(input);
         await load();
         setMessage(
@@ -123,14 +128,6 @@ export function ConversionSync({ demo }: { demo: boolean }) {
             result.run.rows_loaded +
             ' records loaded. Review the results below.',
         );
-      } else {
-        const result = await uploadSyncFeed(input);
-        setSource(result.connection.connection_id);
-        await load();
-        setMessage(
-          'CSV registered for workspace ingestion. Save a review rule before the next source run.',
-        );
-      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Source request failed.');
     } finally {
@@ -138,6 +135,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
     }
   }
   function change(r: Rule, mode: string) {
+    if(demo)return;
     if (
       mode === 'automatic' &&
       !window.confirm(
@@ -185,7 +183,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
     <section className="cs-panel" aria-label="Conversion sync">
       <div className="cs-title">
         <div>
-          <h2>Conversion sync</h2>
+          <h2>Conversion sync strategy</h2>
           <p>
             {demo
               ? 'Sample records only. Preview how each channel matches CRM events.'
@@ -229,7 +227,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
                   </h3>
                   <p>All runs · {r.mode} mode{r.test_only?' · LinkedIn test only':''}</p>
                 </div>
-                <div className="cs-buttons">
+                <div className="cs-buttons" hidden={demo}>
                   {r.mode !== 'paused' && (
                     <button
                       className="dm-button"
@@ -289,7 +287,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
                   </div>
                 );
               })}
-              {r.mode === 'review' && (
+              {!demo && r.mode === 'review' && (
                 <button
                   className="dm-button"
                   disabled={busy}
@@ -305,7 +303,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
                   Run source import
                 </button>
               )}{' '}
-              <a href="/?conversion_view=history#ad-delivery">
+              <a href={demo?"/?demo=1&conversion_view=history#ad-delivery":"/?conversion_view=history#ad-delivery"}>
                 Review delivery receipts →
               </a>
             </article>
@@ -323,40 +321,13 @@ export function ConversionSync({ demo }: { demo: boolean }) {
                     disabled={demo}
                   >
                     <option value="">Select a source</option>
-                    {info.sources.map((s) => (
+                    {info.sources.filter(s=>s.kind!=='csv').map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} · {s.kind}
                       </option>
                     ))}
                   </select>
                 </label>
-                {!demo && (
-                  <details>
-                    <summary>Add a CSV source</summary>
-                    <a href="/assets/conversion-milestones.csv" download>Download CSV template</a>
-                    <p>
-                      Registers a workspace import. Scheduled imports can update
-                      account activity. Use one row per CRM milestone.
-                    </p>
-                    <input
-                      disabled={busy}
-                      type="file"
-                      accept=".csv,text/csv"
-                      aria-label="CRM export CSV"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (
-                          file &&
-                          window.confirm(
-                            'Register this CSV for workspace ingestion? This may affect scoring and active playbooks.',
-                          )
-                        )
-                          void feed(file);
-                      }}
-                    />
-                  </details>
-                )}
                 <label>
                   Stage equals
                   <input
@@ -481,7 +452,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
               <details>
                 <summary>Required source fields</summary>
                 <p>
-                  Use a dedicated PostgreSQL view, Google Sheet or CSV with one
+                  Use a dedicated PostgreSQL view, or Google Sheet with one
                   row per milestone. Include id, updated_at, stage,
                   conversion_at with time zone, ad_user_data (granted or denied)
                   and email or domain. Google can match a gclid. Supply value

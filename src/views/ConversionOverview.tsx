@@ -1,5 +1,6 @@
+import {isDemoMode} from '../demo/demoMode';
 import {useEffect, useMemo, useState} from 'react';
-import {ArrowRight, ChevronRight, CloudUpload, Users} from 'lucide-react';
+import {ArrowRight, ChevronRight, Users} from 'lucide-react';
 import {fetchHistoricalReplay, getConversionBatch} from '../services/api';
 import type {ConversionBatch, ConversionBatchDetail, ConversionMatching, ConversionWorkspace, HistoricalReplaySnapshot} from '../services/api';
 import {ConversionFlow} from './ConversionFlow';
@@ -103,6 +104,13 @@ export function ConversionOverview({workspace, refreshKey, onStart, onDestinatio
     setBatch(null);
     setBatchError('');
     if (!selectedBatch) return;
+    if(isDemoMode()){
+      const rows=Array.from({length:selectedBatch.counts.ready+selectedBatch.counts.blocked},(_,i)=>({
+        line:i+1,state:i<selectedBatch.counts.ready?'ready':'blocked',consent:i<selectedBatch.counts.ready?'granted':'unknown',
+        message:i<selectedBatch.counts.ready?'Eligible for review':'Consent missing',matched_by:'email',value:null,currency:null,occurred_at:selectedBatch.created
+      }));
+      setBatch({...selectedBatch,rows});return;
+    }
     void getConversionBatch(selectedBatch.id).then(result => {
       if (active) setBatch(result);
     }).catch(error => {
@@ -199,10 +207,10 @@ export function ConversionOverview({workspace, refreshKey, onStart, onDestinatio
           <span className="cv-caption">{focused.label} · {selectedMonth ? monthLabel(selectedMonth) : 'No reporting period'}</span>
           <h3>{selectedGoal.label}</h3>
           <dl><div><dt>Selected stage</dt><dd>{display(focused.value)}</dd></div><div><dt>CRM destination</dt><dd>{destination?.name || 'Unassigned'}</dd></div></dl>
-          <p className="cv-caption">Review eligible CRM rows for this goal. Select a destination before sending.</p>
-          <button className="dm-button dm-button-primary" disabled={platform === 'google' && !validAge} onClick={() => onStart('conversion', settings)}><CloudUpload size={15}/> Import offline conversions</button>
+          <p className="cv-caption">Route CRM milestones to an approved conversion action.</p>
+          <button className="dm-button dm-button-primary" disabled={platform === 'google' && !validAge} onClick={() => onStart('conversion', settings)}>Open conversion strategy</button>
           {!validAge && platform === 'google' && <p className="cv-caption" role="alert">Choose a whole number from 1 to 90 days.</p>}
-          <button className="dm-button" onClick={() => onStart('add', settings)}><Users size={15}/> Sync an audience</button>
+          <button className="dm-button" onClick={() => onStart('add', settings)}><Users size={15}/> Review LinkedIn targeting</button>
           <button className="dm-text-button" onClick={onDestinations}>Manage destinations <ArrowRight size={14}/></button>
         </aside>
       </div>
