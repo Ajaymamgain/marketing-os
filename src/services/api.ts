@@ -483,6 +483,7 @@ async function connectorPost(path: string, body: Record<string, unknown>): Promi
     method: 'POST',
     credentials: 'include',
     headers: {
+      ...(path === '/mcp' ? {Accept:'application/json, text/event-stream'} : {}),
       'Content-Type': 'application/json',
       ...(session.csrf_token ? { 'X-CSRF-Token': session.csrf_token } : {}),
     },
@@ -1032,7 +1033,10 @@ export interface ConversionBatch {
   destination: ConversionDestination;
   counts: Record<string, number>;
 }
+export type AdMetric = {platform:string;month:string;campaign:string;spend:number;impressions:number;clicks:number;rows:number;missing:number;start:string;end:string};
 export interface ConversionWorkspace {
+  campaign_events?: {id:string;platform:string;account:string;name:string;state:string;at:string;verified:boolean;http:number|null;objects:{label:string;id:string}[]}[];
+  ad_metrics?: AdMetric[];
   can_manage: boolean;
   live_enabled: boolean;
   destinations: ConversionDestination[];
@@ -1818,4 +1822,23 @@ export function fetchCompetitorAds(params: Record<string,string>): Promise<Creat
 }
 export function updateCompetitor(action:'watch'|'unwatch', domain:string, name:string):Promise<{domain:string;watching:boolean}> {
   return connectorPost('/v1/ad-intelligence/competitors', {action,domain,name});
+}
+
+export async function checkLinkedInCampaigns(){
+  const response=await connectorPost('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'dm_linkedin_campaigns',arguments:{}}});
+  const result=JSON.parse(response.result?.content?.[0]?.text || '{}');
+  if(!result.success || !Array.isArray(result.objects)) throw new Error('LinkedIn verification failed. Check Connections.');
+  return result.objects as {id:string;state:string}[];
+}
+
+export async function previewTestAds(platform:string){
+  const response=await connectorPost('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'dm_ad_draft',arguments:{platform}}});
+  const result=JSON.parse(response.result?.content?.[0]?.text || '{}');
+  if(!result.success || !result.preview_only || result.platform!==platform || !Array.isArray(result.ads)) throw new Error('Preview unavailable');
+  type SearchAd = {headlines:{text:string}[];descriptions:{text:string}[]};
+  return result.ads.map((ad:{content?:{textAd:{headline:string;description:string}};responsiveSearchAd?:SearchAd})=>{
+    if(ad.content) return ad.content.textAd;
+    const search=ad.responsiveSearchAd!;
+    return {headline:search.headlines.map(x=>x.text).join(' | '),description:search.descriptions.map(x=>x.text).join(' ')};
+  }) as {headline:string;description:string}[];
 }

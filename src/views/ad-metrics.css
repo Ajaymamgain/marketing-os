@@ -1,0 +1,16 @@
+.dm-ad-head,.dm-ad-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.dm-ad-head{justify-content:space-between}
+.cv-root .dm-ad-head select,.cv-root .dm-ad-controls select{width:auto;max-width:100%}
+.dm-ad-controls input{flex:1 1 180px}
+.dm-ad-controls button[aria-pressed=true]{color:white;background:#24282e}
+.dm-ad-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:1px;background:#e4e7ec;border:1px solid #e4e7ec;border-radius:10px;overflow:hidden;margin:14px 0}
+.dm-ad-grid>div{background:#fafbfc;padding:14px}
+.dm-ad-grid small,.dm-ad-log details{font-size:13px;color:#505e71}
+.dm-ad-grid strong{font-size:18px;letter-spacing:-.025em;display:block;margin-top:5px;font-variant-numeric:tabular-nums}
+.dm-ad-log summary{cursor:pointer;font-weight:600;margin:10px 0}
+.dm-ad-scroll{overflow:auto;margin-top:14px;max-height:540px}
+.dm-ad-scroll table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.dm-ad-scroll :is(td,th){text-align:right;padding:12px;border-bottom:1px solid #e6e9ed;white-space:nowrap}
+.dm-ad-scroll th{background:#f6f7f9;position:sticky;top:0}
+.dm-ad-scroll :is(td,th):first-child{text-align:left;white-space:normal;min-width:210px;overflow-wrap:anywhere}
+.dm-ad-scroll td div{background:#637bd2;height:3px;border-radius:4px;margin-top:7px}

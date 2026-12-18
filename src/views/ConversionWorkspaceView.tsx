@@ -1,3 +1,4 @@
+import {CampaignEvents, AdMetrics} from './AdMetrics';
 import {useEffect, useRef, useState} from 'react';
 import type {FormEvent, ReactNode} from 'react';
 import {ArrowDownToLine, ChevronRight, CloudUpload, RefreshCw} from 'lucide-react';
@@ -11,7 +12,7 @@ import './conversion-workspace.css';
 
 type Platform = ConversionDestination['platform'];
 type Operation = ConversionBatch['operation'];
-type TabView = 'status' | 'delivery' | 'audiences' | 'destinations' | 'history' | 'overview';
+type TabView = 'metrics' | 'status' | 'delivery' | 'audiences' | 'destinations' | 'history' | 'overview';
 type View = TabView | 'trace';
 
 const platformOrder: Platform[] = ['google', 'meta', 'linkedin'];
@@ -19,11 +20,12 @@ const platforms: Record<Platform, string> = {google: 'Google Ads', meta: 'Meta',
 const operations: Record<Operation, string> = {conversion: 'Offline conversion', add: 'Add audience members', remove: 'Remove audience members'};
 const tabs: Record<TabView, string> = {
   status: 'Delivery status',
+  metrics: 'Ad metrics',
   delivery: 'Offline conversions',
   audiences: 'Customer sync',
   destinations: 'Destinations',
   history: 'Run history',
-  overview: 'Campaign report',
+  overview: 'Conversion funnel',
 };
 const status: Record<string, string> = {
   ready: 'Ready', blocked: 'Held', sending: 'Sending',
@@ -51,7 +53,7 @@ function incomingView(): View {
   const value = query.get('conversion_view');
   if (value === 'trace' || query.get('conversion_trace')) return 'trace';
   if (value === 'delivery' && incomingOperation() !== 'conversion') return 'audiences';
-  return value === 'status' || value === 'overview' || value === 'delivery' || value === 'audiences' || value === 'destinations' || value === 'history'
+  return value === 'metrics' || value === 'status' || value === 'overview' || value === 'delivery' || value === 'audiences' || value === 'destinations' || value === 'history'
     ? value
     : 'status';
 }
@@ -317,7 +319,9 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
     </nav>
     {error && <div className="dm-notice dm-notice-error" role="alert">{error} {!workspace && !demo && <button type="button" className="dm-button" onClick={() => void act(refresh)}>Retry</button>}</div>}
 
+    {view==='metrics' && <AdMetrics workspace={workspace}/> }
     {view === 'status' && <>
+      {!demo && <CampaignEvents workspace={workspace}/>}
       <section className="cv-pane">
         <div className="cv-pane-title cv-results-heading">
           <div><h2>Delivery status</h2><p>Configured ad platform destinations and workspace delivery readiness.</p></div>
@@ -339,7 +343,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
               ? `${conversionCount} conversion ${conversionCount === 1 ? 'action' : 'actions'} · ${audienceCount} ${audienceCount === 1 ? 'audience' : 'audiences'}`
               : 'No delivery destinations';
             return <div key={id}>
-              <strong>{id==='google'?<a className="dm-button" href="/?demo=0&provider=google-ads#connections">{demo?'Exit sample · ':''}Google Ads →</a>:platforms[id]}</strong>
+              <strong>{id==='linkedin'?<a className="dm-button" href="/?demo=0&provider=linkedin-ads#connections">LinkedIn →</a>:id==='google'?<a className="dm-button" href="/?demo=0&provider=google-ads#connections">{demo?'Exit sample · ':''}Google Ads →</a>:platforms[id]}</strong>
               <span>{summaryText}</span>
             </div>;
           })}
