@@ -1008,6 +1008,8 @@ export interface ConversionDestination {
   outcome: string | null;
 }
 export interface ConversionReceipt {
+  test_delivery?:boolean;
+  event_id?:string;
   line: number;
   state: string;
   message: string;

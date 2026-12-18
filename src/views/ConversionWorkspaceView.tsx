@@ -420,7 +420,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
       {!demo && workspace && !workspace.can_manage && <p className="cv-caption">A workspace owner can import files and manage delivery.</p>}
     </section>}
     {view === 'destinations' && <>
-      {canMutate && workspace && <LinkedInConversion destinations={workspace.destinations} refresh={refresh}/>}
+      {canMutate && workspace && <LinkedInConversion receipt={workspace.batches.find(x=>x.managed_sync && x.destination.platform==='linkedin' && x.destination.auth==='linkedin_oauth' && x.counts.accepted)?.id} destinations={workspace.destinations} refresh={refresh}/>}
       <section className="cv-pane">
         <div className="cv-pane-title"><h2>Saved destinations</h2><p>Platform permissions are checked on delivery.</p></div>
         {!workspace?.destinations.length ? <p className="dm-empty">No conversion actions or audiences have been configured.</p> :
@@ -432,6 +432,20 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
         await refresh();
       })}/></details>}
     </>}
+    {view==='history' && batch?.destination.platform==='linkedin' && batch.rows.filter(row=>row.test_delivery).map(row=>
+      <section className="cv-pane li-conversion" key={batch.id+row.line} aria-label="LinkedIn delivery receipt">
+        <header><img width="38" height="38" src="/assets/provider-logos/linkedin_ads.png" alt=""/>
+          <div><h2>LinkedIn delivery receipt</h2><p>Automatic · Test account {batch.destination.account} · Rule {batch.destination.target}</p></div>
+          {row.state==='accepted'&&<strong>Accepted by LinkedIn</strong>}
+        </header>
+        <div className="li-steps">
+          <div><small>Conversion</small><b>{outcomes[row.outcome||'']||row.outcome}</b><p>Consent {row.consent}</p></div>
+          <div><small>Delivery result</small><b>{row.message}</b><p>{row.updated_at&&new Date(row.updated_at).toLocaleString()}</p></div>
+          <div><small>Dual Motion batch</small><b>{batch.id}</b></div>
+        </div>
+        <p style={{overflowWrap:'anywhere'}}>Event ID · {row.event_id}</p>
+        {row.state==='accepted'&&<p>LinkedIn accepted this test event. Matching and campaign attribution are unconfirmed.</p>}
+      </section>)}
     {view === 'history' && <section className="cv-pane">
       <div className="cv-pane-title cv-results-heading"><div><h2>Conversion batches</h2><p>Reviewed CRM files and their provider receipts.</p></div>{!demo && <button type="button" className="dm-button" disabled={busy} onClick={() => void act(refresh)}><RefreshCw size={15}/> Refresh</button>}</div>
       {!workspace?.batches.length ? <p className="dm-empty">No CRM batches yet.</p> : <div className="cv-history">

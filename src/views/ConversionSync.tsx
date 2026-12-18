@@ -18,6 +18,7 @@ type Rule = {
   outcome: string;
   targets: string[];
   mode: string;
+  test_only?: boolean;
   revision: string;
   counts: { target: string; state: string; total: number; updated: string }[];
 };
@@ -207,7 +208,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
               {[
                 [info.intake, 'Source sync'],
                 [info.worker, 'Delivery worker'],
-                [info.live, 'Live delivery'],
+                [info.live, 'General delivery'],
               ].map(([v, name]) => (
                 <span key={String(name)} data-up={!!v}>
                   {name} · {v ? 'On' : 'Off'}
@@ -216,7 +217,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
               <a href="/#ad-delivery">Ad delivery →</a>
             </div>
           )}
-          {!demo&&<p>{info.live?'Automatic delivery applies only to approved routes.':'Review mode keeps events in this workspace. Live delivery requires a secured workspace and delivery enabled on the server.'} <a href="/?conversion_view=destinations#ad-delivery">Manage conversion rules →</a></p>}
+          {!demo&&<p>{info.rules.some(r=>r.test_only&&r.mode==='automatic')?'LinkedIn test delivery is restricted to one authorized sample event. Other destinations remain off.':info.live?'Automatic delivery applies only to approved routes.':'Review mode keeps events in this workspace. Live delivery requires a secured workspace and delivery enabled on the server.'} <a href="/?conversion_view=destinations#ad-delivery">Manage conversion rules →</a></p>}
           {info.rules.map((r) => (
             <article key={r.id}>
               <div className="cs-title">
@@ -226,7 +227,7 @@ export function ConversionSync({ demo }: { demo: boolean }) {
                       'Disconnected source'}{' '}
                     · {r.stage.toUpperCase()} → {labels[r.outcome]}
                   </h3>
-                  <p>All runs · {r.mode} mode</p>
+                  <p>All runs · {r.mode} mode{r.test_only?' · LinkedIn test only':''}</p>
                 </div>
                 <div className="cs-buttons">
                   {r.mode !== 'paused' && (
