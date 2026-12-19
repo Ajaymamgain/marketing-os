@@ -120,6 +120,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [configRevision, setConfigRevision] = useState(0);
   const [configLoading, setConfigLoading] = useState(false);
   const [surface, setSurface] = useState<PlaybookSurface>(readPlaybookSurface);
+  const [startLinkedIn, setStartLinkedIn] = useState(false);
   const marketo = surface==='preview' || surface==='setup' || surface==='guide';
   const surfaceNav = useRef<HTMLElement>(null);
 
@@ -630,7 +631,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           <h1>Strategies</h1>
           <p>{surface==='library'?'Choose a playbook to review its audience and next steps.':
             marketo?'Check who qualifies for nurture and choose the Marketo list.':
-            surface==='linkedin'?'Plan a campaign, check targeting and preview the creative.':
+            surface==='linkedin'?'Review the audience, image ad and conversion settings before saving a draft.':
             'Choose which CRM milestones to send to ad platforms.'}</p>
         </div>
         {(canEdit || demoMode) && surface==='library' && <button type="button" className="dm-button dm-button-primary" onClick={()=>strategyPicker.current?.showModal()}>
@@ -643,7 +644,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       <nav ref={surfaceNav} className="strategy-switch" aria-label="Strategy workspace">
         {channels.map(item=><button type="button" key={item.id}
           aria-current={(marketo?'preview':surface)===item.id?'page':undefined}
-          onClick={()=>setSurface(item.id)}>
+          onClick={()=>{setStartLinkedIn(false);setSurface(item.id)}}>
           {'logo' in item?<img src={'/assets/provider-logos/'+item.logo+'.png'} alt=""/>:<item.icon size={16} aria-hidden/>}
           {item.label}
         </button>)}
@@ -667,7 +668,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </p>
       )}
 
-      {surface==='linkedin' && <LinkedInPlaybook demo={demoMode}/>}
+      {surface==='linkedin' && <LinkedInPlaybook key={String(demoMode)} demo={demoMode} startBrief={startLinkedIn}/>}
       {surface==='sync' && <ConversionSync demo={demoMode}/> }
       {surface==='guide' && <MarketoGuide demo={demoMode} accounts={accounts} selected={selectedAccount}
           plan={plan?.demand_unit_key===selectedKey?plan:null} run={latestRun} error={error} runError={runError}
@@ -686,7 +687,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
         <h2 id="lp-title">Create strategy</h2>
         <p>What do you want to automate?</p>
-        <button onClick={()=>{strategyPicker.current?.close();setSurface('linkedin')}}>
+        <button onClick={()=>{strategyPicker.current?.close();setStartLinkedIn(true);setSurface('linkedin')}}>
           <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
           <span><strong>LinkedIn Ads</strong>Build an account audience, image ad and draft campaign with paused conversion sync.</span>
         </button>
