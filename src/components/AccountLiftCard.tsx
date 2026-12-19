@@ -97,8 +97,8 @@ export const AccountLiftCard: React.FC<AccountLiftCardProps> = ({
         </div>
         <a
           href={buildWorkspaceHref({
-            hash: 'playbooks',
-            params: { playbook_view: 'lift', account: domain },
+            hash: 'lift',
+            params: { account: domain },
           })}
           className="ci-lift-link"
         >

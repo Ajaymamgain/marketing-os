@@ -507,7 +507,7 @@ export const PlaybookLiftPanel: React.FC = () => {
 
   const [expanded, setExpanded] = useState(false);
   const board = data?.strategy_lift;
-  const pilotSetupHref = buildWorkspaceHref({ hash: 'email-pilots' });
+  const pilotSetupHref = buildWorkspaceHref({ hash: 'email-test' });
 
   const handleOpenPilotSetup = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (
@@ -569,7 +569,10 @@ export const PlaybookLiftPanel: React.FC = () => {
           {board?.updated && <section className="pl-panel lift-board" aria-label="Strategy experiments">
             <header>
               <div><h2>Strategy lift</h2><p>Randomized account holdouts · Qualified opportunities within 30 days</p></div>
-              <button type="button" className="pl-btn" disabled={loading} onClick={()=>loadLift()}><RefreshCw size={14}/> Refresh</button>
+              <div className="lift-tools">
+                <button type="button" className="pl-btn" disabled={loading} onClick={()=>loadLift()}><RefreshCw size={14}/> Refresh</button>
+                <a className="pl-btn" href={pilotSetupHref} onClick={handleOpenPilotSetup}>Marketo email test <ArrowUpRight size={14}/></a>
+              </div>
             </header>
             <div className="lift-banner"><strong>Paused</strong> Planning only. No ads, emails or conversion events sent by Lift.</div>
             {board.plans.map(plan=><article key={plan.id}>
@@ -632,15 +635,15 @@ export const PlaybookLiftPanel: React.FC = () => {
                     {explainLoading ? 'Explaining…' : 'Explain'}
                   </button>
                 )}
-                <a
+                {!board?.updated && <a
                   href={pilotSetupHref}
                   onClick={handleOpenPilotSetup}
                   className="pl-btn"
                   aria-label="Open Marketo email pilot setup in Playbooks"
                 >
-                  Pilot setup
+                  Marketo email test
                   <ArrowUpRight size={14} aria-hidden="true" />
-                </a>
+                </a>}
                 <button
                   type="button"
                   className="pl-btn"

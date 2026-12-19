@@ -279,7 +279,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
       setError(
         cause instanceof Error
           ? cause.message
-          : 'Marketo email pilots could not load.'
+          : 'Marketo email test could not load.'
       );
     } finally {
       if (mountedRef.current && !controller.signal.aborted) {
@@ -354,8 +354,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
   const salesforceTools = data?.salesforce_tools || [];
   const pilots = data?.pilots || [];
   const liftHref = buildWorkspaceHref({
-    hash: 'playbooks',
-    params: { playbook_view: 'lift' },
+    hash: 'lift',
   });
 
   const handleFillExample = () => {
@@ -383,7 +382,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
       return;
     }
     if (trimmedLabel.length > MAX_LABEL_LENGTH) {
-      setFormError(`Pilot label must be at most ${MAX_LABEL_LENGTH} characters.`);
+      setFormError(`Test name must be at most ${MAX_LABEL_LENGTH} characters.`);
       return;
     }
 
@@ -455,8 +454,8 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
 
       setActionNotice(
         mode === 'dry_run'
-          ? `Dry-run rehearsal "${pilot.label}" created. No external provider writes were made.`
-          : `Live pilot draft "${pilot.label}" saved. No emails were sent and no Marketo list writes were made.`
+          ? `Rehearsal "${pilot.label}" created. No external provider writes were made.`
+          : `Live test draft "${pilot.label}" saved. No emails were sent and no Marketo list writes were made.`
       );
       setLabel('');
       setCohortText('');
@@ -521,13 +520,13 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
               id="marketo-email-pilots-heading"
               className="text-base font-semibold text-[#0f172a]"
             >
-              Marketo email pilots
+              Marketo email test
             </h2>
             {data && !error && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">
-                  {pilots.length} {pilots.length === 1 ? 'pilot' : 'pilots'}
+                  {pilots.length} {pilots.length === 1 ? 'test' : 'tests'}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -541,7 +540,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
             )}
           </div>
           <p className="max-w-3xl text-xs leading-relaxed text-[#475569]">
-            Compare the usual campaign with one extra email sent only to the treatment group.
+            Measure whether one extra nurture email increases qualified opportunities. The holdout receives normal nurture.
           </p>
         </div>
 
@@ -551,7 +550,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
             onClick={(event) => navigateWorkspaceHref(event, liftHref)}
             className="dm-button whitespace-nowrap"
           >
-            Playbook Lift <ArrowUpRight size={14} aria-hidden="true" />
+            Back to Lift <ArrowUpRight size={14} aria-hidden="true" />
           </a>
 
           <button
@@ -559,7 +558,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
             className="dm-button whitespace-nowrap"
             onClick={() => void loadPilots(Boolean(data))}
             disabled={loading || refreshing}
-            aria-label="Refresh Marketo email pilots"
+            aria-label="Refresh Marketo email test"
           >
             <RefreshCw
               size={14}
@@ -585,7 +584,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
               ) : (
                 <Plus size={15} aria-hidden="true" />
               )}
-              {formOpen ? 'Close pilot form' : 'New pilot or rehearsal'}
+              {formOpen ? 'Close setup' : 'Set up email test'}
             </button>
           )}
         </div>
@@ -623,17 +622,17 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-0.5">
               <h3 className="text-sm font-semibold text-[#0f172a]">
-                Create pilot draft or dry-run rehearsal
+                Set up your email test
               </h3>
               <p className="text-xs text-[#475569]">
-                Draft creation and dry-run rehearsals make no external Marketo or Salesforce writes.
+                Rehearse with sample accounts or save a draft. Both options keep email delivery off.
               </p>
             </div>
 
             <div
               className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white p-1"
               role="group"
-              aria-label="Pilot creation mode"
+              aria-label="Email test mode"
             >
               <button
                 type="button"
@@ -648,7 +647,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                     : 'text-[#475569] hover:text-[#0f172a]'
                 }`}
               >
-                Dry-run rehearsal
+                Rehearsal
               </button>
               <button
                 type="button"
@@ -663,7 +662,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                     : 'text-[#475569] hover:text-[#0f172a]'
                 }`}
               >
-                Live pilot draft
+                Live test draft
               </button>
             </div>
           </div>
@@ -683,7 +682,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                 htmlFor="mep-label"
                 className="block text-xs font-semibold text-[#334155]"
               >
-                Pilot label
+                Test name
               </label>
               <input
                 id="mep-label"
@@ -915,7 +914,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                 ) : mode === 'dry_run' ? (
                   'Run dry-run rehearsal'
                 ) : (
-                  'Save live pilot draft'
+                  'Save test draft'
                 )}
               </button>
             </div>
@@ -930,7 +929,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
           aria-live="polite"
           className="mt-4 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-4 py-5 text-sm text-[#475569]"
         >
-          Loading Marketo email pilots…
+          Loading Marketo email test…
         </div>
       )}
 
@@ -943,7 +942,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
             <div>
-              <p className="font-semibold">Marketo email pilots are unavailable</p>
+              <p className="font-semibold">Marketo email tests are unavailable</p>
               <p className="mt-0.5 text-xs text-[#991b1b]">{error}</p>
             </div>
           </div>
@@ -992,13 +991,14 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
           )}
 
           {pilots.length === 0 ? (
-            <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-4 py-5 text-sm text-[#475569]">
-              <p className="font-medium text-[#0f172a]">No Marketo email pilots yet</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#64748b]">
-                {canManage
-                  ? 'Use "New pilot or rehearsal" above to test assignment with a dry-run rehearsal or save a live pilot draft. Drafts make no external writes until explicitly launched.'
-                  : 'Once a workspace owner creates a rehearsal or live pilot draft, cohort assignment, Marketo delivery, and CRM qualified counts will appear here.'}
-              </p>
+            !formOpen && <div className="email-design">
+              <h3>How the test works</h3>
+              <ol>
+                <li><strong>01 · Assign accounts</strong><p>Randomly split eligible accounts into two groups. Keep everyone from the same account together.</p></li>
+                <li><strong>02 · Compare emails</strong><p>Both groups receive the usual nurture. Only the treatment group gets the extra email.</p></li>
+                <li><strong>03 · Measure lift</strong><p>Compare qualified opportunities and opt-outs over 30 days. Rehearsals only test the split.</p></li>
+              </ol>
+              {canManage&&<p>No tests yet. Start with a rehearsal to check the groups without sending email.</p>}
             </div>
           ) : (
             <div className="divide-y divide-[#e2e8f0] rounded-lg border border-[#e2e8f0] bg-white">
@@ -1032,7 +1032,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                               pilot.mode === 'live' ? 'text-[#1d4ed8]' : 'text-[#475569]'
                             }`}
                           >
-                            {pilot.mode === 'live' ? 'Live pilot' : 'Dry-run rehearsal'}
+                            {pilot.mode === 'live' ? 'Live pilot' : 'Rehearsal'}
                           </span>
                           {pilot.mode === 'live' && <>
                           <span aria-hidden="true" className="text-xs text-[#94a3b8]">
@@ -1092,7 +1092,7 @@ export const MarketoEmailPilotsPanel: React.FC = () => {
                               );
                             }}
                           >
-                            Launch pilot
+                            Launch test
                           </button>
                           {!liveEnabled && (
                             <span className="text-[11px] text-[#64748b]">

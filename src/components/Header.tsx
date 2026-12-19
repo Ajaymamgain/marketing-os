@@ -163,7 +163,7 @@ export const Header: React.FC<HeaderProps> = ({
               section?.subtitle || 'Workspace'
             ) : (
               <>
-                {activeAccountCount.toLocaleString()} demand units
+                {activeAccountCount.toLocaleString()} {activeAccountCount===1?'demand unit':'demand units'}
                 {lastUpdated ? (
                   <>
                     {' '}

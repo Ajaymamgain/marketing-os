@@ -137,7 +137,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                   type="button"
                   key={id}
                   onClick={() => onSelectTab(id)}
-                  aria-current={activeTab === id ? 'page' : undefined}
+                  aria-current={activeTab === id || (activeTab === 'EMAIL_PILOTS' && id === 'LIFT') ? 'page' : undefined}
                 >
                   <PageIcon size={15} strokeWidth={1.7} aria-hidden="true" />
                   {label}

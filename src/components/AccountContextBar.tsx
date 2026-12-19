@@ -27,6 +27,15 @@ export const AccountContextBar: React.FC<{
   } = useAccountContext();
 
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const choose = () => {
+      containerRef.current?.scrollIntoView({block:'nearest'});
+      setQuery('');
+      setOpen(true);
+    };
+    window.addEventListener('dm:choose-account',choose);
+    return () => window.removeEventListener('dm:choose-account',choose);
+  }, []);
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -106,7 +115,7 @@ export const AccountContextBar: React.FC<{
         ? 'Checking workspace…'
         : 'Not in current list'
       : accounts.length
-        ? `${companies.length} companies`
+        ? `${companies.length} ${companies.length===1?'company':'companies'}`
         : 'No account focused';
 
   const handleSelectCompany = (company: CompanyOption) => {

@@ -516,7 +516,7 @@ function SetupGuide({
     [
       'Measure email and CRM outcomes',
       checks?.outcome || 'Checking pilot history…',
-      'Email pilots',
+      'Marketo email test',
       () => navigate?.('EMAIL_PILOTS'),
     ],
   ];

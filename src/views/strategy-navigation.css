@@ -1,0 +1,26 @@
+.hex-app main .strategy-switch,.hex-app main .strategy-steps{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.hex-app main .strategy-switch{padding-bottom:12px;border-bottom:1px solid #e1e4e9;margin-bottom:18px}
+.hex-app main .strategy-switch button,.hex-app main .strategy-steps button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:7px 14px;border:1px solid transparent;border-radius:8px;font-size:14px;font-weight:550;line-height:1.4;color:#50596c;cursor:pointer;white-space:nowrap;background:none}
+.strategy-switch img,.delivery-platform img{width:17px;height:17px;object-fit:contain}
+.hex-app main .strategy-switch button:hover,.hex-app main .strategy-steps button:hover{background:#eceef2;color:#141923}
+.hex-app main .strategy-switch button[aria-current]{background:white;color:#171a23;box-shadow:0 1px 3px #191f2d0d;border-color:#d7dce3}
+.hex-app main .strategy-steps{color:#8891a1;margin-bottom:16px}
+.hex-app main .strategy-steps button{padding-inline:10px;font-size:13px}
+.hex-app main .strategy-steps button[aria-current]{background:#fff1ea;color:#9f350e}
+.hex-app main .strategy-steps button:last-child{margin-left:auto}
+.hex-app main .strategy-switch button:focus-visible,.hex-app main .strategy-steps button:focus-visible{outline:2px solid #275cc9;outline-offset:2px}
+.hex-app main .pb-rail .pb-strategy-row .pb-strategy-row-top strong{font-weight:600;line-height:1.4}
+.hex-app main .pb-rail .pb-strategy-row .pb-strategy-row-meta{font-size:12px;color:#5c687b}
+.hex-app main .pb-rail .pb-strategy-row .pb-readiness-warn{color:#5c687b}
+.hex-app main .pb-inspector-head{flex-wrap:wrap}
+.hex-app main .pb-inspector-head>div:first-child{flex:1 1 320px}
+@media(max-width:700px){
+ .hex-app main .strategy-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ .hex-app main .strategy-switch button,.hex-app main .strategy-steps button{min-height:44px;padding-inline:5px;gap:5px;font-size:13px}
+ .hex-app main .strategy-steps{gap:2px}
+}
+.marketo-start{max-width:450px;text-align:center;margin:24px auto}
+.marketo-start img{display:block;margin:0 auto 12px;width:28px}
+.marketo-start h2{color:#171a23;font-size:19px;font-weight:640}
+.marketo-start p{font-size:14px;line-height:1.55;color:#586478;margin:8px 0 18px}
+.hex-app main .marketo-start .dm-button{margin:auto}

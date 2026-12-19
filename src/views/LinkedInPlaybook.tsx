@@ -86,17 +86,16 @@ export function LinkedInPlaybook({demo}:{demo:boolean}){
   <header><div><small>{demo?'Sample campaign · Read only':'Test advertiser · Draft only'}</small><h2>LinkedIn single image ad</h2></div>
   {!demo&&<button className="dm-button" disabled={busy} onClick={()=>load(p?.source)}><RefreshCw size={14}/> Recheck</button>}</header>
   {error&&<p role="alert">{error} <a href="/?demo=0&provider=linkedin-ads#connections">Check connection</a></p>}
-  {p&&<section className="lp-author">
-    <div><small>{demo?'Preview a sample strategy':'Create strategy · LinkedIn Ads'}</small>
-    <h3>{demo?'Explore targeting by buying need':'What should this campaign achieve?'}</h3>
-    {!demo&&<textarea className="dm-input" aria-label="Campaign goal" maxLength={180} value={goal} disabled={busy} onChange={e=>describe(e.target.value)} placeholder="Follow up with high-fit webinar attendees showing strong intent. Skip accounts already with sales."/>}
-    <p>{demo?'Sample scenarios only. No agent runs or account changes.':'Pi selects eligibility criteria and a creative template. Only approved companies qualify. No matching accounts means no ad.'}</p></div>
-    <div><label>Buying need<select className="dm-input" value={need} disabled={busy} onChange={e=>{choose(e.target.value);if(demo){show('all');set(example(e.target.value))}}}>
-      {demo? p.options.map(o=><option key={o.id} value={o.id}>{o.name}</option>):needs.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}
+  {!demo&&p&&<section className="lp-author">
+    <div><h3>What should this campaign achieve?</h3>
+    <textarea className="dm-input" aria-label="Campaign goal" maxLength={180} value={goal} disabled={busy} onChange={e=>describe(e.target.value)} placeholder="Follow up with high-fit webinar attendees showing strong intent. Skip accounts already with sales."/>
+    <p>Pi selects the eligibility criteria and creative template. Only approved companies qualify.</p></div>
+    <div><label>Buying need<select className="dm-input" value={need} disabled={busy} onChange={e=>choose(e.target.value)}>
+      {needs.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}
     </select></label>
-    {!demo&&<><p>Test account {p.account} · One draft image ad · Paused SQL sync only · No spend</p>
+    <p>Test account {p.account} · Paused conversion sync · No spend</p>
     <button className="dm-button dm-button-primary" disabled={busy||!ready||!need||!goal.trim()} onClick={create}>Create paused strategy</button>
-    {!ready&&<p>{note||'Pi is unavailable.'}</p>}</>}</div>
+    {!ready&&<p>{note||'Pi is unavailable.'}</p>}</div>
   </section>}
   {busy&&<p role="status">{progress}</p>}
   {!busy&&saved&&<p className="lp-block" role="status">{saved}</p>}

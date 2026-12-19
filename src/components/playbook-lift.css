@@ -1087,3 +1087,4 @@
 .lift-board footer{padding-top:20px}
 .lift-board footer div{flex:1;min-width:min(100%,240px);font-size:14px}
 @media(max-width:940px){.lift-board article{grid-template-columns:minmax(0,1fr);gap:14px}}
+.lift-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

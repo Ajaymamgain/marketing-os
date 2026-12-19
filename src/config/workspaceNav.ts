@@ -63,8 +63,8 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
     placement: 'primary',
     tabs: [
       { id: 'SIGNALS', label: 'Strategies' },
-      { id: 'EMAIL_PILOTS', label: 'Email pilots' },
       { id: 'CONVERSIONS', label: 'Ad delivery' },
+      { id: 'LIFT', label: 'Lift' },
     ],
   },
   {
@@ -77,7 +77,6 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
     tabs: [
       { id: 'OVERVIEW', label: 'Overview' },
       { id: 'FUNNEL', label: 'Demand funnel' },
-      { id: 'LIFT', label: 'Playbook lift' },
       { id: 'COMPETITOR_ADS', label: 'Competitor ads' },
     ],
   },
@@ -119,7 +118,7 @@ export const INDEPENDENT_TABS: ReadonlySet<ActiveNavTab> =
   ]);
 
 export const TAB_TO_HASH: Record<ActiveNavTab, string> = {
-  EMAIL_PILOTS: 'email-pilots',
+  EMAIL_PILOTS: 'email-test',
   LIFT: 'lift',
   LANDING: 'landing',
   OVERVIEW: 'overview',
@@ -148,6 +147,7 @@ export const HASH_TO_TAB: Record<string, ActiveNavTab> = {
   '': 'LANDING',
   inbox: 'DECISION_OPS',
   reports: 'OVERVIEW',
+  'email-test': 'EMAIL_PILOTS',
   'email-pilots': 'EMAIL_PILOTS',
   'email-diagnostics': 'EMAIL_PILOTS',
   lift: 'LIFT',
@@ -199,6 +199,7 @@ export function getWorkspaceSection(tab: ActiveNavTab): {
   section: WorkspaceSection | null;
   subTab: WorkspaceSubTab | null;
 } {
+  if (tab === 'EMAIL_PILOTS') return getWorkspaceSection('LIFT');
   for (const section of WORKSPACE_SECTIONS) {
     const match = section.tabs.find((item) => item.id === tab);
     if (match) {

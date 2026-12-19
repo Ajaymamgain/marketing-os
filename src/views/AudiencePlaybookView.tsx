@@ -21,7 +21,7 @@ import {
 import { AccountDemandUnit, ActiveNavTab, CustomPlaybook } from '../types';
 import { JevDecisionCard } from '../components/JevDecisionCard';
 import { PlaybookSkillPanel, PlaybookRunHistory } from './PlaybookSkillPanel';
-import { PlaybookLiftPanel } from '../components/PlaybookLiftPanel';
+import './strategy-navigation.css';
 import {
   StrategyDraftPanel,
   type PublishedStrategyRow,
@@ -75,15 +75,12 @@ type StrategySelection =
   | { kind: 'managed'; id: string; item: ManagedPlaybook }
   | { kind: 'custom'; id: string; item: CustomPlaybook };
 
-const surfaces: Array<{ id: PlaybookSurface; label: string }> = [
-  { id: 'library', label: 'Library' },
-  { id: 'preview', label: 'Eligibility' },
-  { id: 'setup', label: 'Delivery' },
-  { id: 'lift', label: 'Lift' },
-  { id:'linkedin',label:'LinkedIn ads' },
-  { id:'sync',label:'Conversion sync' },
-  { id: 'guide', label: 'Marketo guide' },
-];
+const channels = [
+  {id:'library',label:'Library', icon:Layers},
+  {id:'preview',label:'Marketo', logo:'marketo'},
+  {id:'linkedin',label:'LinkedIn Ads', logo:'linkedin_ads'},
+  {id:'sync',label:'Conversion sync', icon:RefreshCw},
+] as const;
 
 const readPlaybookSurface = (): PlaybookSurface => {
   const param = new URLSearchParams(window.location.search).get('playbook_view');
@@ -123,6 +120,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [configRevision, setConfigRevision] = useState(0);
   const [configLoading, setConfigLoading] = useState(false);
   const [surface, setSurface] = useState<PlaybookSurface>(readPlaybookSurface);
+  const marketo = surface==='preview' || surface==='setup' || surface==='guide';
   const surfaceNav = useRef<HTMLElement>(null);
 
   const [managed, setManaged] = useState<ManagedPlaybook[] | null>(null);
@@ -149,7 +147,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   useEffect(()=>{
     let active=true;
     setLatestRun(null);setRunError(false);
-    if(!selectedKey||!listId||surface==='library'||surface==='lift')return;
+    if(!selectedKey||!listId||!marketo)return;
     fetchPlaybookRuns(selectedKey).then(({runs})=>{
       if(active)setLatestRun(runs.find(r=>r.demand_unit_key===selectedKey&&String(r.marketo_list_id)===listId)??null);
     }).catch(()=>{if(active)setRunError(true)});
@@ -186,6 +184,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
   useEffect(() => {
     const url = new URL(window.location.href);
+    if (surface === 'lift') {
+      onNavigateTab?.('LIFT');
+      return;
+    }
     const desired = surface === 'library' ? null : surface;
     const current = url.searchParams.get('playbook_view');
     if (current === desired) return;
@@ -194,7 +196,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     } else {
       url.searchParams.delete('playbook_view');
     }
-    window.history.replaceState(window.history.state, '', url);
+    window.history.pushState(window.history.state, '', url);
   }, [surface]);
 
   useEffect(() => {
@@ -258,7 +260,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   useEffect(() => {
     setResult(null);
     setError(null);
-    if (!selectedKey) {
+    if (!selectedKey || !marketo) {
       setConfig(null);
       setPlan(null);
       setListId('');
@@ -289,10 +291,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedKey, playCode, configRevision]);
+  }, [selectedKey, playCode, configRevision, marketo]);
 
   useEffect(() => {
-    if (!selectedKey || configLoading || !config) {
+    if (!marketo || !selectedKey || configLoading || !config) {
       setPlan(null);
       setPreviewLoading(false);
       return;
@@ -321,7 +323,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedKey, listId, playCode, refreshVersion, configLoading, config]);
+  }, [selectedKey, listId, playCode, refreshVersion, configLoading, config, marketo]);
 
   useEffect(() => {
     if(surface!=='setup')return;
@@ -625,52 +627,40 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     <div className="dm-playbooks pb-workspace">
       <header className="dm-page-head pb-workspace-heading">
         <div>
-          <h1>Playbooks</h1>
-          <p>
-            Choose a strategy, check who qualifies and set up delivery.
-          </p>
+          <h1>Strategies</h1>
+          <p>{surface==='library'?'Choose a playbook to review its audience and next steps.':
+            marketo?'Check who qualifies for nurture and choose the Marketo list.':
+            surface==='linkedin'?'Plan a campaign, check targeting and preview the creative.':
+            'Choose which CRM milestones to send to ad platforms.'}</p>
         </div>
-        {surface!=='guide' && surface!=='sync' && (canEdit || demoMode) && (
-          <div className="pb-header-actions">
-            <button
-              type="button"
-              className="dm-button dm-button-secondary"
-              onClick={() => strategyPicker.current?.showModal()}
-            >
-              <Sparkles size={16} aria-hidden="true" /> Create strategy
-            </button>
-            {canEdit && (
-              <button
-                type="button"
-                className="dm-button dm-button-primary pb-create"
-                onClick={() => setIsModalOpen(true)}
-              >
-                <Plus size={18} aria-hidden="true" /> Create playbook
-              </button>
-            )}
-          </div>
-        )}
+        {(canEdit || demoMode) && surface==='library' && <button type="button" className="dm-button dm-button-primary" onClick={()=>strategyPicker.current?.showModal()}>
+          <Plus size={16} aria-hidden="true"/> Create strategy
+        </button>}
+        {(canEdit || demoMode) && marketo && <button type="button" className="dm-button dm-button-primary" onClick={()=>setIsStrategyDraftOpen(true)}>
+          <Sparkles size={16}/> Draft nurture strategy
+        </button>}
       </header>
-
-      <nav ref={surfaceNav} className="pb-workspace-nav" aria-label="Playbook workspace">
-        {surfaces.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            aria-current={surface === item.id ? 'page' : undefined}
-            onClick={() => {
-              if(item.id==='guide' && demoMode){
-                const unit=accounts.find(a=>a.id===demoNurtureKey);
-                if(unit)focusAccount(unit);
-                setPlayCode('*');
-              }
-              setSurface(item.id);
-            }}
-          >
-            {React.createElement({linkedin:Send,library:Layers,preview:ShieldCheck,setup:Send,lift:Activity,sync:RefreshCw,guide:CheckCircle2}[item.id],{size:15,'aria-hidden':true})} {item.label}
-          </button>
-        ))}
+      <nav ref={surfaceNav} className="strategy-switch" aria-label="Strategy workspace">
+        {channels.map(item=><button type="button" key={item.id}
+          aria-current={(marketo?'preview':surface)===item.id?'page':undefined}
+          onClick={()=>setSurface(item.id)}>
+          {'logo' in item?<img src={'/assets/provider-logos/'+item.logo+'.png'} alt=""/>:<item.icon size={16} aria-hidden/>}
+          {item.label}
+        </button>)}
       </nav>
+      {marketo && <nav className="strategy-steps" aria-label="Marketo workflow">
+        <button aria-current={surface==='preview'?'step':undefined} onClick={()=>setSurface('preview')}><ShieldCheck size={15}/> Eligibility</button>
+        <ArrowRight size={14} aria-hidden/>
+        <button aria-current={surface==='setup'?'step':undefined} onClick={()=>selectedKey?setSurface('setup'):window.dispatchEvent(new Event('dm:choose-account'))}><Send size={15}/> List setup</button>
+        <button aria-current={surface==='guide'?'page':undefined} onClick={()=>{
+          if(demoMode){
+            const unit=accounts.find(a=>a.id===demoNurtureKey);
+            if(unit)focusAccount(unit);
+            setPlayCode('*');
+          }
+          setSurface('guide');
+        }}>Marketo guide</button>
+      </nav>}
       {!canEdit && !demoMode && surface==='setup' && (
         <p className="pb-access-note">
           Only workspace owners can change rules or approve delivery tools.
@@ -681,7 +671,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       {surface==='sync' && <ConversionSync demo={demoMode}/> }
       {surface==='guide' && <MarketoGuide demo={demoMode} accounts={accounts} selected={selectedAccount}
           plan={plan?.demand_unit_key===selectedKey?plan:null} run={latestRun} error={error} runError={runError}
-          open={setSurface} navigate={onNavigateTab} recheck={()=>setConfigRevision(v=>v+1)} />}
+          open={next=>next==='lift'?onNavigateTab?.('LIFT'):setSurface(next)} navigate={onNavigateTab} recheck={()=>setConfigRevision(v=>v+1)} />}
       {(surface === 'preview' || surface === 'setup') && error && (
         <div role="alert" className="dm-notice dm-notice-warning">
           {error}
@@ -695,14 +685,20 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
       <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
         <h2 id="lp-title">Create strategy</h2>
-        <p>Where should this strategy run?</p>
+        <p>What do you want to automate?</p>
         <button onClick={()=>{strategyPicker.current?.close();setSurface('linkedin')}}>
           <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
           <span><strong>LinkedIn Ads</strong>Build an account audience, image ad and draft campaign with paused conversion sync.</span>
         </button>
         <button onClick={()=>{strategyPicker.current?.close();setIsStrategyDraftOpen(true)}}>
-          <Sparkles size={30}/><span><strong>Marketo nurture</strong>Plan email follow-up and review account eligibility.</span>
+          <img src="/assets/provider-logos/marketo.png" width="30" alt=""/><span><strong>Marketo nurture</strong>Plan email follow-up and review account eligibility.</span>
         </button>
+        <button onClick={()=>{strategyPicker.current?.close();setSurface('sync')}}>
+          <RefreshCw size={25}/><span><strong>Conversion sync</strong>Connect a CRM milestone to an ad conversion action.</span>
+        </button>
+        {canEdit&&!demoMode&&<button onClick={()=>{strategyPicker.current?.close();setIsModalOpen(true)}}>
+          <Layers size={25}/><span><strong>Custom rule</strong>Define your own fit, intent and routing criteria.</span>
+        </button>}
         <form method="dialog"><button className="dm-button">Cancel</button></form>
       </dialog>
 
@@ -738,7 +734,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           <aside className="dm-panel pb-rail" aria-label="Playbook strategies">
             <div className="pb-rail-head">
               <div className="pb-rail-title-row">
-                <h2>Strategies</h2>
+                <h2>Playbook library</h2>
                 <span className="pb-rail-count">
                   {visibleStrategies.length} of {managedRows.length + customRows.length}
                 </span>
@@ -831,7 +827,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         >
                           <span className="pb-strategy-row-top">
                             <strong>{pb.name}</strong>
-                            <span className="pb-strategy-kind">Managed</span>
+
                           </span>
                           <span className="pb-strategy-row-meta">
                             <span>{pb.is_active ? 'Enabled' : 'Paused'}</span>
@@ -839,7 +835,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                             <span className={ready ? 'pb-readiness-ready' : 'pb-readiness-warn'}>
                               {ready
                                 ? `${pb.enabled_mappings} ${pb.enabled_mappings === 1 ? 'mapping' : 'mappings'} active`
-                                : 'Mapping required'}
+                                : 'No list linked'}
                             </span>
                           </span>
                         </button>
@@ -913,7 +909,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
                     <dl className="pb-inspector-facts" aria-label="Strategy operating summary">
                       <div>
-                        <dt>Active list mappings</dt>
+                        <dt>Linked lists</dt>
                         <dd>{pb.enabled_mappings}</dd>
                       </div>
                       <div>
@@ -925,7 +921,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       <div>
                         <dt>Delivery readiness</dt>
                         <dd className={mapped ? 'pb-readiness-ready' : 'pb-readiness-warn'}>
-                          {mapped ? 'List mapped · gated by consent' : 'Unmapped · preview only'}
+                          {mapped ? 'List mapped · gated by consent' : 'Preview only'}
                         </dd>
                       </div>
                     </dl>
@@ -943,9 +939,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     <div className="pb-shortcuts">
                       <button type="button" className="dm-button" onClick={()=>{
                         if(!focusedDomain&&eligibleUnitsForManaged[0])focusAccount(eligibleUnitsForManaged[0]);
-                        setPlayCode(pb.id);setSurface('setup')
-                      }}>Review delivery <ArrowRight size={14}/></button>
-                      <button type="button" className="dm-button" onClick={()=>setSurface('lift')}>Measure lift</button>
+                        setPlayCode(pb.id);
+                        if (!selectedKey && !eligibleUnitsForManaged.length) {
+                          setSurface('preview');
+                          window.dispatchEvent(new Event('dm:choose-account'));
+                        } else setSurface('setup')
+                      }}>Set up Marketo list <ArrowRight size={14}/></button>
+                      <button type="button" className="dm-button" onClick={()=>onNavigateTab?.('LIFT')}>View lift</button>
                     </div>
                   </>
                 );
@@ -1098,17 +1098,17 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
       {surface === 'preview' && (
         <>
-          <div className="pb-preview-header">
+          {selectedKey && <div className="pb-preview-header">
             <div><h2>{selectedAccount?.accountName || 'Choose an account'}</h2>
             <p>{selectedAccount?.solutionTarget} {playCode!=='*'&&' · '+selectedPlayName}</p></div>
             <div className="flex flex-wrap gap-2">
               <button className="dm-button" disabled={busy!==null||previewLoading||configLoading}
                 onClick={()=>setRefreshVersion(v=>v+1)}><RefreshCw size={15}/>Refresh</button>
               <button type="button" className="dm-button dm-button-primary" onClick={() => setSurface('setup')}>
-                Review delivery <ArrowRight size={15} />
+                Set up Marketo list <ArrowRight size={15} />
               </button>
             </div>
-          </div>
+          </div>}
 
           {selection.status === 'loading' ? (
             <div className="dm-panel dm-loading" role="status">
@@ -1122,10 +1122,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             />
           ) : !selectedKey && !loading ? (
             <section className="dm-panel pb-empty">
-              <p>Choose an account above to see its recommended play and eligible contacts.</p>
-              <button type="button" className="dm-button" onClick={() => setSurface('library')}>
-                Return to library
-              </button>
+              <div className="marketo-start">
+                <img src="/assets/provider-logos/marketo.png" alt=""/>
+                <h2>{accounts.length?'Check an account for nurture':'No accounts to review'}</h2>
+                <p>{accounts.length?'Review consent, recent activity and buying group coverage before adding contacts to a list.':'Connect a source or import activity to check eligibility.'}</p>
+                {accounts.length?<button type="button" className="dm-button dm-button-primary" onClick={()=>window.dispatchEvent(new Event('dm:choose-account'))}>Choose account <ArrowRight size={15}/></button>:
+                  <button className="dm-button" onClick={()=>onNavigateTab?.('CONNECTORS')}>Review connections</button>}
+              </div>
             </section>
           ) : !plan && (selectedKey || loading) && !error ? (
             <div className="dm-panel dm-loading" role="status">
@@ -1990,7 +1993,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           );
         })()}
 
-      {surface === 'lift' && <PlaybookLiftPanel />}
+
 
       {isModalOpen && (
         <dialog
@@ -2001,12 +2004,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         >
           <div className="dm-section-heading">
             <div>
-              <h2 id="dm-rule-title">Create playbook</h2>
+              <h2 id="dm-rule-title">Create custom rule</h2>
             </div>
             <button
               type="button"
               className="dm-button dm-button-secondary"
-              aria-label="Close create playbook"
+              aria-label="Close custom rule"
               onClick={() => setIsModalOpen(false)}
             >
               <X size={18} />
@@ -2177,7 +2180,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 className="dm-button dm-button-primary"
                 disabled={!canEdit || isSavingCustom || !formName.trim() || !formAction.trim()}
               >
-                {isSavingCustom ? 'Saving…' : 'Save playbook'}
+                {isSavingCustom ? 'Saving…' : 'Save rule'}
               </button>
             </div>
           </form>

@@ -564,13 +564,43 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   );
 };
 
+// Keep saved links working after consolidating campaign and experiment editors.
+function workspaceRoute() {
+  const url = new URL(window.location.href);
+  const tab = HASH_TO_TAB[url.hash.slice(1).toLowerCase()];
+  const q = url.searchParams;
+  const legacy = q.get('conversion_view');
+  if (tab === 'SIGNALS' && q.get('playbook_view') === 'lift') {
+    url.hash = 'lift';
+    q.delete('playbook_view');
+  } else if (tab === 'CONVERSIONS' && (legacy === 'delivery' || legacy === 'audiences')) {
+    if (q.has('batch') || q.has('conversion_trace')) {
+      q.set('conversion_view', q.has('conversion_trace') ? 'trace' : 'history');
+    } else {
+      url.hash = 'playbooks';
+      const audience = legacy === 'audiences' || ['add','remove'].includes(q.get('operation') || '');
+      q.set('playbook_view', audience ? 'linkedin' : 'sync');
+      q.delete('conversion_view');
+      q.delete('operation');
+    }
+  }
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+  return HASH_TO_TAB[url.hash.slice(1).toLowerCase()];
+}
+
 export function App() {
   const [activeTab, setActiveTabState] = useState<ActiveNavTab>(
-    () => HASH_TO_TAB[window.location.hash.replace(/^#/, '').toLowerCase()] || 'LANDING'
+    () => workspaceRoute() || 'LANDING'
   );
   const [demoMode, setDemoMode] = useState<boolean>(() => isDemoMode());
 
   const setActiveTab = useCallback((tab: ActiveNavTab) => {
+    if(tab === 'SIGNALS' && window.location.hash === '#playbooks' && new URLSearchParams(location.search).has('playbook_view')){
+      const url = new URL(location.href);
+      url.searchParams.delete('playbook_view');
+      history.pushState(history.state,'',url);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
     setActiveTabState(tab);
     const nextHash = TAB_TO_HASH[tab];
     if (nextHash && window.location.hash !== `#${nextHash}`) {
@@ -653,10 +683,8 @@ export function App() {
   // URL hash, popstate, and explicit sample-mode toggle sync
   useEffect(() => {
     const syncLocation = () => {
-      const hash = window.location.hash.replace(/^#/, '').toLowerCase();
-      if (hash in HASH_TO_TAB) {
-        setActiveTabState(HASH_TO_TAB[hash]);
-      }
+      const route = workspaceRoute();
+      if (route) setActiveTabState(route);
       setDemoMode(isDemoMode());
     };
     const onDemoChange = () => {

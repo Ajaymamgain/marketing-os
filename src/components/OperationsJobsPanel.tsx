@@ -1654,9 +1654,9 @@ export function OperationsJobsPanel({
                 <button
                   type="button"
                   className="od-btn"
-                  onClick={() => navigateSettings('EMAIL_PILOTS', '#email-pilots')}
+                  onClick={() => navigateSettings('EMAIL_PILOTS', '#email-test')}
                 >
-                  Email pilots <ArrowRight size={13} aria-hidden="true" />
+                  Marketo email test <ArrowRight size={13} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
