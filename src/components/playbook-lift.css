@@ -1069,3 +1069,21 @@
     padding: 14px;
   }
 }
+
+.pl-root .lift-board{padding:clamp(16px,2.2vw,32px);color:#172237;line-height:1.45}
+.lift-board header,.lift-board footer,.lift-arms{display:flex;justify-content:space-between;gap:14px;align-items:center;flex-wrap:wrap}
+.lift-board h2,.lift-board h3,.lift-board p{margin:0}
+.lift-board h2{font-size:22px;letter-spacing:-.45px}
+.lift-board h3{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.lift-board p{font-size:13px;color:#536078;margin-top:5px}
+.lift-board .lift-banner{background:#fff8eb;color:#785012;border-radius:8px;margin:18px 0 2px;padding:12px 15px;font-size:13px}
+.lift-board .lift-banner strong{margin-right:10px}
+.lift-board article{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:clamp(18px,3vw,48px);align-items:center;border-bottom:1px solid #e5e9ee;padding:22px 0}
+.lift-board small{display:block;font-size:12px;font-weight:600;color:#475b77;margin-bottom:5px}
+.lift-board .lift-arms{font-size:13px;gap:6px}
+.lift-board .lift-track{display:flex;gap:2px;height:6px;border-radius:6px;overflow:hidden;background:#e6eaf0;margin:9px 0}
+.lift-track i{background:#8898b3}
+.lift-track i+i{background:#21776e}
+.lift-board footer{padding-top:20px}
+.lift-board footer div{flex:1;min-width:min(100%,240px);font-size:14px}
+@media(max-width:940px){.lift-board article{grid-template-columns:minmax(0,1fr);gap:14px}}

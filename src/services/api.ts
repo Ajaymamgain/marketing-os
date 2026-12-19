@@ -1218,7 +1218,15 @@ export interface PlaybookLiftAccountAction {
   reason: string;
 }
 
+export interface StrategyLiftBoard {
+  updated?: string;
+  benchmark?: {version?: string; trained: number; tested: number; scenarios: number; at?: string};
+  plans: Array<{id:string;source?:string;channel:string;label:string;design?:string;eligible:number;control:number;treatment:number;
+    status:string;advisor:string;recommendation:string;issues?:string[];forest?:{version:string;accounts:number;folds:number;median_predicted_pp:number};model_error?:boolean}>;
+}
+
 export interface PlaybookLiftResponse {
+  strategy_lift?: StrategyLiftBoard;
   simulation: PlaybookLiftSimulation | null;
   studies: PlaybookLiftStudy[];
   can_import: boolean;
@@ -1240,6 +1248,7 @@ export async function fetchPlaybookLift(
     : '/v1/playbook-lift';
   const data = await productGet(path, signal);
   return {
+    strategy_lift: data?.strategy_lift,
     simulation: data?.simulation ?? null,
     studies: Array.isArray(data?.studies) ? data.studies : [],
     can_import: Boolean(data?.can_import),

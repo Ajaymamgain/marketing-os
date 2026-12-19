@@ -505,6 +505,8 @@ export const PlaybookLiftPanel: React.FC = () => {
         ? `Live pilot (${savedStudies.length})`
         : `Live & imported (${savedStudies.length})`;
 
+  const [expanded, setExpanded] = useState(false);
+  const board = data?.strategy_lift;
   const pilotSetupHref = buildWorkspaceHref({ hash: 'email-pilots' });
 
   const handleOpenPilotSetup = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -564,6 +566,37 @@ export const PlaybookLiftPanel: React.FC = () => {
             </div>
           )}
 
+          {board?.updated && <section className="pl-panel lift-board" aria-label="Strategy experiments">
+            <header>
+              <div><h2>Strategy lift</h2><p>Randomized account holdouts · Qualified opportunities within 30 days</p></div>
+              <button type="button" className="pl-btn" disabled={loading} onClick={()=>loadLift()}><RefreshCw size={14}/> Refresh</button>
+            </header>
+            <div className="lift-banner"><strong>Paused</strong> Planning only. No ads, emails or conversion events sent by Lift.</div>
+            {board.plans.map(plan=><article key={plan.id}>
+              <div><small>{plan.channel} · {plan.status.replaceAll('_',' ')}</small>
+                <h3>{plan.label}</h3>
+                {plan.issues?.map(issue=><p key={issue}>{issue}</p>)}
+                {!plan.eligible&&!plan.issues?.length&&<p>No eligible accounts yet.</p>}
+              </div>
+              <div>
+                {plan.design&&<small>{plan.design==='paired'?'Randomized pairs':'Balanced randomization'}</small>}<div className="lift-arms"><span>Holdout <b>{plan.control}</b></span><span>Treatment <b>{plan.treatment}</b></span></div>
+                <div className="lift-track">{plan.eligible>0&&<><i style={{flex:plan.control}}/><i style={{flex:plan.treatment}}/></>}</div>
+                <p>{plan.control+plan.treatment} of {plan.eligible} assigned · {plan.control<100||plan.treatment<100?'Below reporting minimum':'Review outcome evidence'}</p>
+              </div>
+              <div><small>{plan.advisor} recommendation</small><p>{plan.recommendation}</p>
+                {plan.forest&&<p>Local forest · {plan.forest.accounts} accounts · {plan.forest.folds} folds · Median predicted effect {plan.forest.median_predicted_pp} pp</p>}
+                {plan.model_error&&<p>Local model unavailable for this cohort.</p>}
+              </div>
+            </article>)}
+            {!board.plans.length&&<p>Create a strategy to start planning a holdout.</p>}
+            <p>Updated {new Date(board.updated).toLocaleString()}. Reporting requires at least 100 fully observed accounts per group and 10 qualified opportunities in total.</p>
+            <footer>
+              <div><strong>{board.benchmark?.version?'Local CausalML '+board.benchmark.version:'Local benchmark pending'}</strong>
+              <p>{board.benchmark?.version&&<>Synthetic benchmark · {board.benchmark.scenarios} scenarios · {board.benchmark.trained.toLocaleString()} training and {board.benchmark.tested.toLocaleString()} test accounts per scenario. </>}No experimental effect is claimed for paused plans.</p></div>
+              <button className="pl-btn" type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Hide studies':'Studies & simulation'}</button>
+            </footer>
+          </section>}
+          {(!board?.updated||expanded)&&<>
           {/* Decision block at top */}
           <section className="pl-panel" aria-labelledby="pl-heading">
             <div className="pl-decision-head">
@@ -1369,6 +1402,7 @@ export const PlaybookLiftPanel: React.FC = () => {
               </div>
             </dl>
           </details>
+          </>}
         </>
       )}
     </div>
