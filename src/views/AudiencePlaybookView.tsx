@@ -159,6 +159,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [customLoadError, setCustomLoadError] = useState<string | null>(null);
   const [customPlaybooks, setCustomPlaybooks] = useState<CustomPlaybook[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const strategyPicker = useRef<HTMLDialogElement>(null);
   const [isStrategyDraftOpen, setIsStrategyDraftOpen] = useState(false);
   useEffect(() => {
     if (commandBrief && (canEdit || isDemoMode())) setIsStrategyDraftOpen(true);
@@ -634,9 +635,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             <button
               type="button"
               className="dm-button dm-button-secondary"
-              onClick={() => setIsStrategyDraftOpen(true)}
+              onClick={() => strategyPicker.current?.showModal()}
             >
-              <Sparkles size={16} aria-hidden="true" /> Draft strategy
+              <Sparkles size={16} aria-hidden="true" /> Create strategy
             </button>
             {canEdit && (
               <button
@@ -691,6 +692,19 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           {result}
         </div>
       )}
+
+      <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
+        <h2 id="lp-title">Create strategy</h2>
+        <p>Where should this strategy run?</p>
+        <button onClick={()=>{strategyPicker.current?.close();setSurface('linkedin')}}>
+          <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
+          <span><strong>LinkedIn Ads</strong>Build an account audience, image ad and draft campaign with paused conversion sync.</span>
+        </button>
+        <button onClick={()=>{strategyPicker.current?.close();setIsStrategyDraftOpen(true)}}>
+          <Sparkles size={30}/><span><strong>Marketo nurture</strong>Plan email follow-up and review account eligibility.</span>
+        </button>
+        <form method="dialog"><button className="dm-button">Cancel</button></form>
+      </dialog>
 
       <StrategyDraftPanel
         commandBrief={commandBrief}

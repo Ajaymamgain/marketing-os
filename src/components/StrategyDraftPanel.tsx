@@ -362,7 +362,7 @@ export function buildLocalSamplePreview(strategy: StrategyDraft): StrategyPrevie
   };
 }
 
-async function fetchStrategiesCatalog(signal?: AbortSignal): Promise<StrategyCatalogResponse> {
+export async function fetchStrategiesCatalog(signal?: AbortSignal): Promise<StrategyCatalogResponse> {
   const response = await workspaceFetch('/v1/playbook-strategies', {
     credentials: 'include',
     signal,
