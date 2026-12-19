@@ -211,7 +211,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
     <div className="score-studio" ref={topRef}>
       <header className="score-studio-head">
         <div>
-          <h1>Demand scoring</h1>
+          <h1>Account scores</h1>
           <p>
             See how fit, intent and buying group coverage affect routing.
           </p>
@@ -219,11 +219,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <a className="score-studio-config" href="#scoring-studio">
             <Settings2 size={16} aria-hidden="true" />
-            Configure scoring
-          </a>
-          <a className="dm-button dm-button-primary" href="#decisions">
-            Decision Inbox
-            <ArrowRight size={15} aria-hidden="true" />
+            Scoring models
           </a>
         </div>
       </header>
@@ -250,15 +246,6 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
           <small>Verified coverage is zero</small>
         </div>
       </section>
-
-      {selected?.domain.endsWith('.example') && (
-        <div className="dm-notice">
-          <CircleAlert size={16} className="mt-0.5 shrink-0 text-[#64748b]" />
-          <p>
-            Sample account. The score measures priority, not conversion probability.
-          </p>
-        </div>
-      )}
 
       {selected ? (
         <div className="score-studio-focus">
@@ -315,8 +302,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
           <section className="score-studio-breakdown" aria-label="Score calculation">
             <div className="score-studio-section-head">
               <div>
-                <p className="score-studio-overline">Score breakdown</p>
-                <h2>Where the score comes from</h2>
+                <h2>Score breakdown</h2>
               </div>
               <span>Weighted / 100</span>
             </div>
@@ -360,7 +346,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
               <p className="score-studio-stale">
                 <CircleAlert size={15} aria-hidden="true" className="shrink-0 mt-0.5" />
                 Stored score differs from the current formula. Review the timestamp or recalculate in
-                Scoring studio.
+                Scoring models.
               </p>
             )}
           </section>
@@ -389,8 +375,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
           <section className="score-studio-panel">
             <div className="score-studio-section-head">
               <div>
-                <p className="score-studio-overline">Explainability</p>
-                <h2>Evidence behind this score</h2>
+                <h2>Score evidence</h2>
               </div>
               <span>{audit?.signalsCount ?? 0} recorded events</span>
             </div>
@@ -423,7 +408,6 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
           <section className="score-studio-panel score-studio-next">
             <div className="score-studio-section-head">
               <div>
-                <p className="score-studio-overline">Operating decision</p>
                 <h2>What happens next</h2>
               </div>
               <span
@@ -499,8 +483,7 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
         <section className="score-studio-history" aria-label="Stored score history">
           <div className="score-studio-section-head">
             <div>
-              <p className="score-studio-overline">Score history</p>
-              <h2>Recorded changes</h2>
+              <h2>Score history</h2>
             </div>
             <span>{history.length ? `${history.length} recent snapshots` : 'Current score only'}</span>
           </div>
@@ -536,17 +519,8 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
         </section>
       )}
 
-      <section className="score-studio-portfolio" aria-label="Demand unit score portfolio">
-        <div className="score-studio-section-head">
-          <div>
-            <p className="score-studio-overline">Portfolio</p>
-            <h2>Review demand units</h2>
-          </div>
-          <span>
-            {filtered.length} shown of {accounts.length}
-          </span>
-        </div>
-
+      <details className="score-studio-portfolio work-disclosure">
+        <summary>Compare scores <span>{filtered.length} of {accounts.length} demand units</span></summary>
         <div className="score-studio-controls">
           <label className="score-studio-search">
             <Search size={16} aria-hidden="true" />
@@ -663,11 +637,10 @@ export const DemandUnitScoringView: React.FC<DemandUnitScoringViewProps> = ({
             Show 20 more <ChevronDown size={15} aria-hidden="true" />
           </button>
         )}
-      </section>
+      </details>
 
       <p className="score-studio-footnote">
-        Scores prioritize demand; they are not purchase probabilities. Campaign reporting without an
-        identified person does not increase buyer intent.
+        Scores indicate priority. Only identifiable buyer activity contributes to intent.
       </p>
     </div>
   );

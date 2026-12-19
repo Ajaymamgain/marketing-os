@@ -78,7 +78,7 @@ export const Navigation: React.FC<NavigationProps> = ({
   onToggleCompact,
   onHideSidebar,
 }) => {
-  const { section: activeSection } = getWorkspaceSection(activeTab);
+  const { section: activeSection, subTab } = getWorkspaceSection(activeTab);
 
   const linksRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -129,7 +129,7 @@ export const Navigation: React.FC<NavigationProps> = ({
               const count =
                 id === 'TASKS'
                   ? urgentTaskCount
-                  : id === 'COVERAGE'
+                  : id === 'COMMITTEES'
                     ? coverageHoldCount
                     : 0;
               return (
@@ -137,7 +137,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                   type="button"
                   key={id}
                   onClick={() => onSelectTab(id)}
-                  aria-current={activeTab === id || (activeTab === 'EMAIL_PILOTS' && id === 'LIFT') ? 'page' : undefined}
+                  aria-current={subTab?.id === id ? 'page' : undefined}
                 >
                   <PageIcon size={15} strokeWidth={1.7} aria-hidden="true" />
                   {label}

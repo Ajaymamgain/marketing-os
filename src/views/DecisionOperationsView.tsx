@@ -15,8 +15,7 @@ import {
   DecisionRecommendation,
 } from '../services/api';
 import { useAccountContext } from '../context/AccountContext';
-import { demoNurtureKey } from '../demo/demoFixtures';
-import { buildWorkspaceHref, isDemoMode } from '../demo/demoMode';
+import { buildWorkspaceHref } from '../demo/demoMode';
 
 interface Props {
   signals: TelemetrySignal[];
@@ -173,88 +172,28 @@ export const DecisionOperationsView: React.FC<Props> = ({
       });
   }, [matchingAccounts, filter, query, sort, accountById]);
 
-  const demo = isDemoMode();
   const hasFilters = filter !== 'all' || query.trim().length > 0;
 
   return (
     <div className="dm-queue mx-auto max-w-[1440px] space-y-6">
       <div className="dm-page-heading">
         <div>
-          <h1>Inbox</h1>
+          <h1>Decisions</h1>
           <p>Review recommended actions and resolve holds before delivery.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {onNavigateTab ? (
-            <>
-              <button
-                type="button"
-                className="dm-button"
-                onClick={() => onNavigateTab('OPERATIONS_DESK')}
-              >
-                Cases
-              </button>
-              <button
-                type="button"
-                className="dm-button dm-button-primary"
-                onClick={() => onNavigateTab('SIGNALS')}
-              >
-                Open Playbooks <ArrowRight size={15} />
-              </button>
-            </>
-          ) : (
-            <>
-              <a href="#operations-desk" className="dm-button">
-                Cases
-              </a>
-              <a href="#playbooks" className="dm-button dm-button-primary">
-                Open Playbooks <ArrowRight size={15} />
-              </a>
-            </>
-          )}
-        </div>
       </div>
-
-      <a
-        className="guide-entry"
-        href={buildWorkspaceHref({
-          hash: 'playbooks',
-          params: {
-            playbook_view: 'guide',
-            ...(demo
-              ? { account: 'atlas-cloud.example', unit: demoNurtureKey }
-              : { account: focusedDomain, unit: focusedUnitId }),
-          },
-        })}
-      >
-        <img src="/assets/provider-logos/marketo.png" alt="" />
-        <span>
-          <strong>
-            {demo
-              ? 'Walk through a Marketo campaign'
-              : 'Set up Marketo nurture'}
-          </strong>
-          <small>
-            {demo
-              ? 'Follow Atlas Cloud from first signal to delivery and CRM outcomes using sample data.'
-              : 'Connect a source, review scoring and verify your first audience.'}
-          </small>
-        </span>
-        <b>
-          {demo ? 'Start demo' : 'Open guide'} <ArrowRight size={15} />
-        </b>
-      </a>
       <div className="space-y-3">
         <div
           role="group"
           aria-label="Decision filters"
-          className="decision-stats"
+          className="work-filters"
         >
           {(
             [
               ['all', 'All decisions', matchingAccounts.length, Layers3],
               ['blocked', 'On hold', blockedCount, CirclePause],
               ['overdue', 'Overdue', overdueCount, Clock3],
-              ['ready', 'Ready to review', readyCount, CircleCheck],
+              ['ready', 'Ready for review', readyCount, CircleCheck],
             ] as const
           ).map(([id, label, count, Icon]) => (
             <button
@@ -271,16 +210,6 @@ export const DecisionOperationsView: React.FC<Props> = ({
                 {label}
               </span>
               <strong>{count.toLocaleString()}</strong>
-              <i aria-hidden="true">
-                <i
-                  style={{
-                    width:
-                      (matchingAccounts.length
-                        ? (count * 100) / matchingAccounts.length
-                        : 0) + '%',
-                  }}
-                />
-              </i>
             </button>
           ))}
         </div>
@@ -295,7 +224,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
               <input
                 type="search"
                 className="dm-input dm-search-input w-full"
-                placeholder="Find decisions…"
+                placeholder="Search by account, need or blocker"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);

@@ -8,6 +8,7 @@ import './focus.css';
 import './motion.css';
 import './workbenches.css';
 import './marketo-flow.css';
+import './workflow-layout.css';
 import {WorkspaceErrorBoundary} from './components/WorkspaceErrorBoundary';
 
 createRoot(document.getElementById('root')!).render(

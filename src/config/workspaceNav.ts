@@ -33,7 +33,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
     placement: 'primary',
     tabs: [
       { id: 'DECISION_OPS', label: 'Decisions' },
-      { id: 'OPERATIONS_DESK', label: 'Cases' },
+      { id: 'OPERATIONS_DESK', label: 'Operations desk' },
       { id: 'TASKS', label: 'Activity' },
     ],
   },
@@ -45,13 +45,12 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
     subtitle: 'Accounts and signals',
     placement: 'primary',
     tabs: [
-      { id: 'ACCOUNTS', label: 'Matrix' },
+      { id: 'ACCOUNTS', label: 'Directory' },
       { id: 'INTELLIGENCE', label: 'Intelligence' },
       { id: 'DEMAND_UNITS', label: 'Scores' },
       { id: 'SEGMENTS', label: 'Segments' },
       { id: 'JOURNEY', label: 'Journey' },
       { id: 'COMMITTEES', label: 'Buying groups' },
-      { id: 'COVERAGE', label: 'Coverage' },
     ],
   },
   {
@@ -89,7 +88,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
     placement: 'footer',
     tabs: [
       { id: 'CONNECTORS', label: 'Connections' },
-      { id: 'RULES', label: 'Scoring studio' },
+      { id: 'RULES', label: 'Scoring models' },
       { id: 'AUTOMATION', label: 'Automation' },
       { id: 'SIMULATOR', label: 'Imports & replay' },
       { id: 'TERMINAL', label: 'Workspace access' },
@@ -199,6 +198,7 @@ export function getWorkspaceSection(tab: ActiveNavTab): {
   section: WorkspaceSection | null;
   subTab: WorkspaceSubTab | null;
 } {
+  if (tab === 'COVERAGE') return getWorkspaceSection('COMMITTEES');
   if (tab === 'EMAIL_PILOTS') return getWorkspaceSection('LIFT');
   for (const section of WORKSPACE_SECTIONS) {
     const match = section.tabs.find((item) => item.id === tab);

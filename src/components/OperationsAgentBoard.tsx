@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { ActiveNavTab } from '../types';
 import {
   OperationsWorkflowVisualization,
   type JobDetailPayload,
@@ -161,8 +160,6 @@ interface OperationsAgentBoardProps {
   onSelectWorkflowForNewCase: (workflowId: string, skillId?: string) => void;
   onInspectJobInInbox: (jobId: string) => void;
   onFilterInboxByWorkflow: (workflowId: string) => void;
-  onOpenInstructions: (workflowId: string) => void;
-  onNavigateTab?: (tab: ActiveNavTab) => void;
   fetchJobDetail: (jobId: string) => Promise<JobDetailPayload>;
   isActive?: boolean;
   externalWorkflowId?: string | null;
@@ -204,8 +201,6 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
   onSelectWorkflowForNewCase,
   onInspectJobInInbox,
   onFilterInboxByWorkflow,
-  onOpenInstructions,
-  onNavigateTab,
   fetchJobDetail,
   isActive = true,
   externalWorkflowId,
@@ -221,6 +216,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
   const [skillStatusFilter, setSkillStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
 
   // Skill editor state
+  const skillsPanel = useRef<HTMLDetailsElement>(null);
   const [editorMode, setEditorMode] = useState<EditorMode>('closed');
   const [editorFocusTick, setEditorFocusTick] = useState(0);
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
@@ -309,6 +305,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
 
   const openCreateSkill = (initialWorkflow?: string) => {
     if (!canEditSkills || skillsUnavailable) return;
+    if (skillsPanel.current) skillsPanel.current.open = true;
     setEditorMode('create');
     setEditorFocusTick((n) => n + 1);
     setEditingSkillId(null);
@@ -345,6 +342,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
 
   const openDuplicateSkill = (skill: WorkspaceSkill) => {
     if (!canEditSkills || skillsUnavailable) return;
+    if (skillsPanel.current) skillsPanel.current.open = true;
     setEditorMode('create');
     setEditorFocusTick((n) => n + 1);
     setEditingSkillId(null);
@@ -534,13 +532,6 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
     return 'Manual';
   };
 
-  const handlePlaybooksLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (onNavigateTab) {
-      event.preventDefault();
-      onNavigateTab('SIGNALS');
-    }
-  };
-
   const isEditorReadOnly = editorMode === 'view' || !canEditSkills;
 
   return (
@@ -581,8 +572,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                 <p>{inspectedWorkflow.text}</p>
               </div>
               <div className="as-actions">
-                <button className="dm-button" onClick={()=>onOpenInstructions(inspectedWorkflow.id)}>Instructions</button>
-                <button className="dm-button" disabled={!canEditSkills || skillsUnavailable} onClick={()=>openCreateSkill(selectedWorkflowId)}>
+                <button className="dm-button" disabled={!canEditSkills || skillsUnavailable} onClick={()=>openCreateSkill(inspectedWorkflow.id)}>
                   <Plus size={14}/>Create skill
                 </button>
               </div>
@@ -619,6 +609,8 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
             />
           </div>
 
+          <details className="work-disclosure" key={inspectedWorkflow.id}>
+            <summary>Tools and latest case <span>{inspectedWorkflowJobs.length} recent {inspectedWorkflowJobs.length === 1 ? 'case' : 'cases'}</span></summary>
           <div className="grid grid-cols-1 divide-y divide-[#e2e8f0] bg-[#f8fafc]/60 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             <div className="p-4 lg:col-span-7">
             <div>
@@ -669,8 +661,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
           <div className="space-y-3 p-4 sm:p-5 lg:col-span-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-xs font-semibold text-[#334155]">
-                Latest case{' '}
-                <span className="font-normal text-[#64748b]">(inbox)</span>
+                Latest case
               </p>
               {wfCountLabel(inspectedWorkflowJobs.length)}
             </div>
@@ -741,7 +732,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                     className="inline-flex items-center gap-1 font-semibold text-[#1d4ed8] hover:underline"
                     onClick={() => onInspectJobInInbox(latestInspectedJob.id)}
                   >
-                    Open run evidence in Case Inbox <ArrowRight size={12} />
+                    Review case <ArrowRight size={12} />
                   </button>
                   {inspectedWorkflowJobs.length > 1 && (
                     <button
@@ -757,44 +748,22 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
             ) : (
               <div className="space-y-2 text-xs text-[#64748b]">
                 <p>
-                  No recorded run evidence for this workflow yet. Recorded check steps appear in
-                  Case Inbox once a case runs.
+                  No cases recorded yet. Choose New case to start with this workflow.
                 </p>
-                <button
-                  type="button"
-                  className="font-semibold text-[#1d4ed8] hover:underline"
-                  onClick={() => onSelectWorkflowForNewCase(inspectedWorkflow.id)}
-                >
-                  Open in New case →
-                </button>
               </div>
             )}
             </div>
           </div>
+          </details>
           </div>
         </div>
       </section>
 
       {/* SECTION 2: REUSABLE WORKSPACE SKILLS (List + Owner-Only Authoring Editor) */}
-      <section className="p-5 sm:p-6" aria-labelledby="ops-workspace-skills-heading">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <div>
-            <h3 id="ops-workspace-skills-heading" className="text-base font-semibold text-[#0f172a]">
-              Workspace skills
-            </h3>
-            <p className="mt-0.5 text-xs text-[#64748b]">
-              Reusable instruction sets attached to an exact built-in workflow. Tools are inherited
-              read-only from the workflow template. Creating or publishing a skill makes no model
-              calls and does not run a case.
-            </p>
-          </div>
-          {!skillsUnavailable && (
-            <span className="text-xs font-medium tabular-nums text-[#64748b]">
-              {skills.length} skill{skills.length === 1 ? '' : 's'}
-            </span>
-          )}
-        </div>
-
+      <details className="work-disclosure" ref={skillsPanel}>
+        <summary>Workspace skills <span>{skillsUnavailable ? 'Unavailable' : skillsLoading ? 'Loading…' : skills.length}</span></summary>
+        <div className="px-5 pb-5 sm:px-6">
+          <p className="text-[13px] text-[#475569]">Skills add reusable instructions to a workflow and inherit its read-only tools.</p>
         {!canEditSkills && !skillsUnavailable && !skillsLoading && (
           <p className="mt-3 text-xs text-[#475569]" role="status">
             Workspace owner permission is required to create, edit, duplicate, or publish workspace
@@ -848,10 +817,10 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
             <div className="flex items-start gap-2.5">
               <AlertTriangle size={15} className="mt-0.5 shrink-0 text-[#b45309]" />
               <div>
-                <p className="font-semibold text-[#0f172a]">Workspace skills API unavailable</p>
+                <p className="font-semibold text-[#0f172a]">Workspace skills unavailable</p>
                 <p className="mt-0.5 text-[#475569]">
                   {skillsError ||
-                    'Could not reach GET /v1/operations/skills. Skills are stored on the workspace server and are not cached in browser storage.'}
+                    'Could not load saved skills. Check the workspace connection and try again.'}
                 </p>
               </div>
             </div>
@@ -1327,29 +1296,8 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
             )}
           </>
         )}
-      </section>
-
-      {/* SECTION 3: COMPACT CROSS-LINK TO PLAYBOOKS */}
-      <section
-        className="flex flex-wrap items-center justify-between gap-3 bg-[#f8fafc] px-5 py-3.5 text-xs sm:px-6"
-        aria-label="Playbooks handoff"
-      >
-        <div className="min-w-0">
-          <p className="font-semibold text-[#0f172a]">Audience playbooks &amp; destination activation</p>
-          <p className="mt-0.5 text-[#475569]">
-            Create playbooks that evaluate stored decisions to plan eligible accounts. Verified
-            destination activation uses the separately approved Marketo skill and dedicated list
-            mapping.
-          </p>
         </div>
-        <a
-          href="#playbooks"
-          onClick={handlePlaybooksLink}
-          className="dm-button whitespace-nowrap shrink-0"
-        >
-          Open Playbooks <ArrowRight size={14} />
-        </a>
-      </section>
+      </details>
     </div>
   );
 };

@@ -1,0 +1,62 @@
+/* Shared controls for queues and portfolio views */
+.hex-app .work-filters {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px;
+  min-width:0;
+}
+.hex-app .work-filters button {
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  gap:7px;
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:8px;
+  padding:7px 11px;
+  font-size:13px;
+  font-weight:550;
+  line-height:20px;
+  min-height:36px;
+  color:#525967;
+  font-variant-numeric:tabular-nums;
+  cursor:pointer;
+}
+.hex-app .work-filters button:hover { background:#eef0f3; color:#15191f }
+.hex-app .work-filters button[aria-pressed=true] { background:#22262d; color:white; border-color:#22262d }
+.work-filters button > span,.desk-status {display:inline-flex;align-items:center;gap:7px}
+.hex-app .work-filters button :is(strong,b,.od-filter-count) {font:inherit;color:inherit;opacity:.88}
+.hex-app .directory-filters {padding:10px 16px;border-bottom:1px solid #e6e8ed}
+.hex-app .directory-score {display:inline-flex;align-items:center;gap:6px;text-align:left;min-height:36px;cursor:pointer}
+.directory-score svg {color:#687387}
+.directory-score:hover :is(svg,strong) {color:#ba4311}
+.hex-app .work-disclosure > summary {
+  padding:16px 20px;
+  cursor:pointer;
+  color:#222933;
+  font-size:14px;
+  font-weight:600;
+}
+.work-disclosure > summary span {margin-left:8px; color:#596476; font-size:12px; font-weight:500}
+.work-disclosure > summary::marker {color:#737b88;font-size:11px}
+.hex-app .desk-status {font-size:13px;font-weight:500}
+.hex-app main :is(.dm-page-heading,.am-heading,.score-studio-head,.dm-model-page-head,.od-header) h1 {
+  font-size:clamp(22px,2vw,27px);
+  line-height:1.25;
+  font-weight:650;
+  letter-spacing:-.035em;
+  color:#171c26;
+}
+.hex-app main :is(.dm-page-heading,.am-heading,.score-studio-head,.dm-model-page-head) p {
+  font-size:14px; line-height:1.5; color:#556173; margin-top:5px;
+}
+.hex-app main :is(.directory-score,.work-filters button,.work-disclosure summary):focus-visible {
+  outline:2px solid #c24412; outline-offset:2px;
+}
+@media(max-width:700px){
+  .hex-app .work-filters button {min-height:42px;padding-inline:9px}
+  .hex-app .directory-filters {padding:8px}
+  .hex-app .directory-filters button {font-size:12px;flex-grow:1}
+  .work-disclosure > summary span {display:block;margin:4px 0 0 12px}
+}

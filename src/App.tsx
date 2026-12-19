@@ -121,7 +121,7 @@ const ACCOUNT_CONTEXT_TABS = new Set<ActiveNavTab>([
 ]);
 
 // Keep account search local when the active view provides its own filters.
-const HEADER_SEARCH_TABS = new Set<ActiveNavTab>(['OVERVIEW','FUNNEL','COVERAGE','TASKS']);
+const HEADER_SEARCH_TABS = new Set<ActiveNavTab>(['OVERVIEW','FUNNEL']);
 
 interface WorkspaceShellProps {
   activeTab: ActiveNavTab;
@@ -241,7 +241,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       (t.priority === 'URGENT' || t.priority === 'URGENT_SURGE')
   ).length;
   const coverageHoldCount = visibleAccounts.filter((a) => a.committee.coverageScore === 0).length;
-  const { section: activeSection } = getWorkspaceSection(activeTab);
+  const { section: activeSection, subTab } = getWorkspaceSection(activeTab);
   const showAccountContextBar = ACCOUNT_CONTEXT_TABS.has(activeTab);
 
   return (
@@ -341,11 +341,11 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               {activeSection && activeSection.tabs.length > 1 && (
                 <WorkspaceSubNav
                   section={activeSection}
-                  activeTab={activeTab}
+                  activeTab={subTab?.id ?? activeTab}
                   onSelectTab={(tab) => setActiveTab(tab)}
                   counts={{
                     TASKS: urgentTaskCount,
-                    COVERAGE: coverageHoldCount,
+                    COMMITTEES: coverageHoldCount,
                   }}
                 />
               )}
@@ -455,6 +455,23 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                           onNavigateTab={(tab) => setActiveTab(tab)}
                         />
+                      )}
+
+                      {(activeTab === 'COMMITTEES' || activeTab === 'COVERAGE') && (
+                        <header className="dm-page-heading mx-auto mb-5 max-w-[1440px]">
+                          <div>
+                            <h1>Buying groups</h1>
+                            <p>{activeTab === 'COMMITTEES'
+                              ? 'Review who is involved and the evidence for each role.'
+                              : 'Check required roles and see what blocks sales routing.'}</p>
+                          </div>
+                          <div className="work-filters" role="group" aria-label="Buying group views">
+                            <button type="button" aria-pressed={activeTab === 'COMMITTEES'}
+                              onClick={() => setActiveTab('COMMITTEES')}>People &amp; roles</button>
+                            <button type="button" aria-pressed={activeTab === 'COVERAGE'}
+                              onClick={() => setActiveTab('COVERAGE')}>Coverage</button>
+                          </div>
+                        </header>
                       )}
 
                       {activeTab === 'COMMITTEES' && (

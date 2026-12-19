@@ -243,7 +243,7 @@ export function ScoringRulesStudioView({
   if (!catalog || !document)
     return (
       <div className="dm-scoring-studio">
-        <h1>Scoring studio</h1>
+        <h1>Scoring models</h1>
         <p role={error ? "alert" : "status"}>
           {error || "Loading your scoring models…"}
         </p>
@@ -263,7 +263,7 @@ export function ScoringRulesStudioView({
         <div>
           <h1>Scoring models</h1>
           <p>
-            Set the weight of fit, activity and buying roles in your score.
+            Set weights and activity rules, then test changes before publishing.
           </p>
         </div>
         <button
@@ -304,8 +304,8 @@ export function ScoringRulesStudioView({
           <div className="policy-mix" aria-label="Active weights">
             {(['fit','intent','coverage'] as const).map(key=><span key={key}>{key} <b>{catalog.workspace.document.weights[key]}%</b></span>)}
           </div>
-          <a href="#decisions" className="dm-text-button text-xs">
-            Decision Inbox <ArrowRight size={13} />
+          <a href="#demand-units" className="dm-text-button text-xs">
+            View account scores <ArrowRight size={13} />
           </a>
         </div>
       </div>

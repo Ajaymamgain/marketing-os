@@ -18,38 +18,13 @@ export const CommitteeCoverageInspectorView: React.FC<Props> = ({
   accounts,
   onSelectAccount,
 }) => {
-  const { accountsLoading, focusAccount, clearAccountContext, resolveSelection } =
+  const { accountsLoading, clearAccountContext, resolveSelection } =
     useAccountContext();
   const selection = resolveSelection(accounts, accountsLoading);
   const selected = selection.account;
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-6">
-      <div className="dm-page-heading">
-        <div>
-          <h1>Coverage checks</h1>
-          <p>See which roles are verified and what is blocking sales routing.</p>
-        </div>
-        <label className="dm-field w-full sm:w-auto">
-          Demand unit
-          <select
-            className="dm-input w-full sm:min-w-[340px] sm:max-w-[420px]"
-            value={selected?.id || ''}
-            onChange={(e) => {
-              const next = accounts.find((a) => a.id === e.target.value);
-              if (next) focusAccount(next);
-            }}
-          >
-            {!selected && <option value="">Select a demand unit</option>}
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.accountName} · {a.solutionTarget}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
       {selection.status === 'loading' ? (
         <div className="dm-card dm-empty" role="status">
           Loading coverage checks for {selection.requestedDomain || 'requested account'}…

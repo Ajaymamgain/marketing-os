@@ -469,7 +469,7 @@ function SetupGuide({
     [
       'Review scoring',
       'Fit, intent and coverage · ' + (checks?.weights || 'Checking policy…'),
-      'Scoring studio',
+      'Scoring models',
       () => navigate?.('RULES'),
     ],
     [

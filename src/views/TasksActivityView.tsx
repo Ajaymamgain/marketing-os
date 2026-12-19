@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Activity, Search, ShieldCheck, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ArrowRight, Search, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { OperationalTask, AccountDemandUnit } from '../types';
 
 interface Props {
@@ -31,7 +31,7 @@ export const TasksActivityView: React.FC<Props> = ({ tasks, accounts, onSelectAc
   const holds = system.filter(
     (record) => record.audit?.decision_kind === 'decision' && record.audit?.coverage === 0
   );
-  const deliveries = system.filter((record) => record.audit?.decision_kind === 'marketo_delivery');
+  const deliveries = tasks.filter((record) => !record.archived).filter((record) => record.audit?.decision_kind === 'marketo_delivery');
   const archived = tasks.filter((record) => record.archived);
 
   const records = tasks
@@ -77,60 +77,19 @@ export const TasksActivityView: React.FC<Props> = ({ tasks, accounts, onSelectAc
     <div className="mx-auto max-w-[1440px] space-y-6">
       <div className="dm-page-heading">
         <div>
-          <h1>Operational activity</h1>
-          <p>
-            Trace decisions and delivery attempts across your accounts.
-          </p>
+          <h1>Activity</h1>
+          <p>Trace automated decisions and delivery attempts. Check delivery records for provider confirmation.</p>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569]">
-          <Activity size={14} className="text-[#1d4ed8]" />
-          System generated
-        </span>
-      </div>
-
-      <div className="metric-ribbon three">
-        {(
-          [
-            ['system', 'System records', system.length, 'Decision and delivery records'],
-            ['holds', 'Coverage holds', holds.length, 'No audience addition from these decisions'],
-            ['delivery', 'Delivery records', deliveries.length, 'Inspect connector outcomes separately'],
-          ] as const
-        ).map(([targetFilter, label, value, note]) => (
-          <button
-            type="button"
-            key={label} aria-pressed={filter===targetFilter}
-            onClick={() => {
-              setFilter(targetFilter);
-              setPage(1);
-            }}
-            className={`dm-card dm-metric text-left transition-colors hover:border-[#cbd5e1] ${
-              filter === targetFilter ? 'border-[#1d4ed8]/40 bg-[#f8fafc]' : ''
-            }`}
-          >
-            <div>{label}</div>
-            <strong className="tabular-nums">{value.toLocaleString()}</strong>
-            <p>{note}</p>
-          </button>
-        ))}
-      </div>
-
-      <div className="dm-notice">
-        <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[#64748b]" />
-        <p>
-          This is an activity log, not a manual checklist. Each stable operating action keeps its
-          latest score snapshot. A decision record does not confirm a provider write; score history
-          and connector jobs retain separate evidence.
-        </p>
       </div>
 
       <section className="dm-card !p-0 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e2e8f0] px-6 py-4">
-          <div className="dm-segmented" role="group" aria-label="Activity filter">
+          <div className="work-filters" role="group" aria-label="Activity filter">
             {(
               [
-                ['system', `System decisions (${system.length})`],
+                ['system', `System (${system.length})`],
                 ['holds', `Coverage holds (${holds.length})`],
-                ['delivery', `Delivery records (${deliveries.length})`],
+                ['delivery', `Marketo delivery (${deliveries.length})`],
                 ['all', `All (${tasks.length})`],
                 ['archived', `Archived (${archived.length})`],
               ] as const

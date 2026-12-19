@@ -27,7 +27,7 @@ const quadrants = [
 
 const score = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const fit = (a: AccountDemandUnit) => score(a.scoreAudit?.fit ?? a.scores?.firmographicFit);
-const intent = (a: AccountDemandUnit) => score(a.scoreAudit?.intent ?? a.scores?.intentSurge);
+const intent = (a: AccountDemandUnit) => score(a.scoreAudit?.intent ?? a.scores?.behavioralEngagement);
 const coverage = (a: AccountDemandUnit) => score(a.scoreAudit?.coverage ?? a.committee?.coverageScore);
 const composite = (a: AccountDemandUnit) => score(a.scoreAudit?.composite ?? a.compositeScore);
 const display = (value: number | null) => value === null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
@@ -50,8 +50,30 @@ function AccountLane({ account }: { account: AccountDemandUnit }) {
 }
 
 export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelectAccount, onNavigateTab }) => {
-  const { focusedDomain, focusAccount } = useAccountContext();
+  const { focusedDomain, focusedUnitId, focusAccount } = useAccountContext();
   const [mode, setMode] = useState<'matrix' | 'table'>(() => window.location.hash.toLowerCase() === '#matrix' ? 'matrix' : 'table');
+  React.useEffect(() => {
+    const syncMode = () => setMode(location.hash.toLowerCase() === '#matrix' ? 'matrix' : 'table');
+    window.addEventListener('hashchange', syncMode);
+    return () => window.removeEventListener('hashchange', syncMode);
+  }, []);
+  function changeMode(next: 'table' | 'matrix') {
+    setMode(next);
+    const url = new URL(location.href);
+    url.hash = next === 'matrix' ? 'matrix' : 'accounts';
+    history.replaceState(history.state, '', url);
+  }
+  function scoreLink(account: AccountDemandUnit) {
+    return <button type="button" className="directory-score"
+      aria-label={`Review score ${display(composite(account))} for ${accountName(account)} · ${need(account)}`}
+      onClick={() => {
+        focusAccount(account, {replace:true});
+        onNavigateTab?.('DEMAND_UNITS');
+      }}>
+      <AccountScore value={composite(account)} />
+      <ArrowUpRight size={13} aria-hidden="true" />
+    </button>;
+  }
   const [cellId, setCellId] = useState('all');
   const [order, setOrder] = useState<SortKey>('composite');
   const [query, setQuery] = useState('');
@@ -115,7 +137,7 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
 
   return <div className="account-matrix">
     <header className="am-heading">
-      <div><h1>Accounts</h1><p>Compare fit and intent to find the next accounts to review.</p></div>
+      <div><h1>Account directory</h1><p>Open an account for details or select a score to see its evidence.</p></div>
       <button className="dm-button am-export" aria-label="Export CSV" type="button" onClick={exportCsv} disabled={!shown.length}>
         <Download size={17} aria-hidden="true" /> <span>Export CSV</span>
       </button>
@@ -154,25 +176,26 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
                   setLimit(PAGE_SIZE);
                 }}>{[35, 55, 75, 90].map(v => <option key={v} value={v}>{v} / 100</option>)}</select>
               </label>
-              <p>These thresholds group demand units in both views.</p>
+              <p>These filters only change how this directory groups accounts.</p>
               <button type="button" className="am-text-button" onClick={() => onNavigateTab?.('RULES')}>
-                Open Scoring studio <ArrowRight size={14} aria-hidden="true" />
+                Scoring models <ArrowRight size={14} aria-hidden="true" />
               </button>
             </div>
           </details>
           <div className="am-mode" role="group" aria-label="Account view">
-            <button type="button" aria-pressed={mode === 'table'} onClick={() => setMode('table')}><List size={16} aria-hidden="true" /> List</button>
-            <button type="button" aria-pressed={mode === 'matrix'} onClick={() => setMode('matrix')}><Grid2X2 size={16} aria-hidden="true" /> Matrix</button>
+            <button type="button" aria-pressed={mode === 'table'} onClick={() => changeMode('table')}><List size={16} aria-hidden="true" /> List</button>
+            <button type="button" aria-pressed={mode === 'matrix'} onClick={() => changeMode('matrix')}><Grid2X2 size={16} aria-hidden="true" /> Matrix</button>
           </div>
         </div>
 
         {mode === 'table' && (
-          <div className="portfolio-slices" role="group" aria-label="Filter by fit and intent">
-            {groups.map(group => <button type="button" key={group.id} aria-pressed={cellId===group.id} onClick={()=>selectGroup(group.id)}>
-              <span>{group.title}</span>
+          <div className="work-filters directory-filters" role="group" aria-label="Filter by fit and intent">
+            <button type="button" aria-pressed={cellId === 'all'} onClick={() => selectGroup('all')}>
+              All <b>{searched.length.toLocaleString()}</b>
+            </button>
+            {groups.map(group => <button type="button" key={group.id} title={group.title} aria-pressed={cellId===group.id} onClick={()=>selectGroup(group.id)}>
+              <span>{group.detail}</span>
               <b>{group.units.length.toLocaleString()}</b>
-              <small>{group.detail}</small>
-              <i aria-hidden="true"><i style={{width:(searched.length? group.units.length / searched.length * 100:0)+'%'}}/></i>
             </button>)}
             {!!incomplete.length && <button className="p-missing" type="button" aria-pressed={cellId==='incomplete'} onClick={()=>selectGroup('incomplete')}>Incomplete scores ({incomplete.length})</button>}
           </div>
@@ -221,9 +244,9 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
         {shown.length ? <>
           <div className="am-table-scroll">
             <table className="am-table">
-              <thead><tr><th scope="col">Account</th><th scope="col">Need</th><th scope="col">Composite</th><th scope="col">Fit</th><th scope="col">Intent</th><th scope="col">Coverage</th><th scope="col">Operating lane</th></tr></thead>
+              <thead><tr><th scope="col">Account</th><th scope="col">Need</th><th scope="col">Score</th><th scope="col">Fit</th><th scope="col">Intent</th><th scope="col">Coverage</th><th scope="col">Operating lane</th></tr></thead>
               <tbody>{visible.map(account => {
-                const isFocused = Boolean(focusedDomain && normalizeAccountDomain(account.domain) === focusedDomain);
+                const isFocused = Boolean(focusedUnitId ? account.id === focusedUnitId : focusedDomain && normalizeAccountDomain(account.domain) === focusedDomain);
                 return <tr key={account.id} aria-current={isFocused ? 'true' : undefined} className={isFocused ? 'bg-[#f8fbff]' : undefined}>
                 <td><div className="am-identity">
                   <span className="am-initial" aria-hidden="true">{accountName(account).slice(0, 1).toUpperCase()}</span>
@@ -231,7 +254,7 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
                   {accountName(account)}<ArrowUpRight size={13} aria-hidden="true" />
                 </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></div></div></td>
                 <td>{need(account)}</td>
-                <td><AccountScore value={composite(account)} /></td>
+                <td>{scoreLink(account)}</td>
                 <td>{display(fit(account))}</td>
                 <td>{display(intent(account))}</td>
                 <td>{display(coverage(account))}{coverage(account) !== null && '%'}</td>
@@ -241,13 +264,13 @@ export const AccountMatrixView: React.FC<Props> = ({ accounts, loading, onSelect
             </table>
           </div>
           <ul className="am-mobile-accounts">{visible.map(account => {
-            const isFocused = Boolean(focusedDomain && normalizeAccountDomain(account.domain) === focusedDomain);
+            const isFocused = Boolean(focusedUnitId ? account.id === focusedUnitId : focusedDomain && normalizeAccountDomain(account.domain) === focusedDomain);
             return <li key={account.id} className={isFocused ? 'border-[#93c5fd] bg-[#f8fbff]' : undefined}>
             <div className="am-mobile-top">
               <div><button type="button" className="am-account-link" onClick={() => { focusAccount(account); onSelectAccount(account); }}>
                 {accountName(account)}<ArrowUpRight size={13} aria-hidden="true" />
               </button><span className="am-account-subline">{account.domain || 'Domain unavailable'}</span></div>
-              <div className="am-mobile-score"><span>Composite</span><AccountScore value={composite(account)} /></div>
+              <div className="am-mobile-score"><span>Score</span>{scoreLink(account)}</div>
             </div>
             <div className="am-mobile-need"><span>{need(account)}</span><AccountLane account={account} /></div>
             <dl>

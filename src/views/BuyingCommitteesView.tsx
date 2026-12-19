@@ -44,6 +44,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
 }) => {
   const {
     accountsLoading,
+    hasExplicitAccount,
     focusAccount,
     clearAccountContext,
     resolveSelection,
@@ -71,7 +72,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
       active = false;
     };
   }, []);
-  const filtered = accounts.filter((a) => {
+  const matchingUnits = (query: string, filter: string) => accounts.filter((a) => {
     const matchesSearch = [a.accountName, a.domain, a.solutionTarget].some(
       (v) => v.toLowerCase().includes(query.toLowerCase()),
     );
@@ -82,13 +83,33 @@ export const BuyingCommitteesView: React.FC<Props> = ({
         : a.committee.missingRoles.includes(filter));
     return matchesSearch && matchesCoverage;
   });
+  const filtered = matchingUnits(query, filter);
   const selection = resolveSelection(accounts, accountsLoading);
+  function filterGroups(search: string, coverage: string) {
+    setQuery(search);
+    setFilter(coverage);
+    setLimit(12);
+    const matches = matchingUnits(search, coverage);
+    if (matches.length && (!hasExplicitAccount || !matches.some(unit => unit.id === selection.account?.id))) {
+      focusAccount(matches[0], { replace: true });
+    }
+  }
+  // A new selection from the workspace picker takes precedence over local filters.
+  useEffect(() => {
+    if (selection.status === "matched" && selection.account &&
+        !filtered.some(unit => unit.id === selection.account?.id)) {
+      setQuery("");
+      setFilter("all");
+    }
+  }, [selection.account?.id]);
   const selected =
     selection.status === "loading" || selection.status === "not_found"
       ? null
-      : selection.status === "matched" && selection.account
-        ? selection.account
-        : filtered[0] || accounts[0] || null;
+      : filtered.find((account) => account.id === selection.account?.id) ?? filtered[0] ?? null;
+  const selectedIndex = filtered.findIndex((unit) => unit.id === selected?.id);
+  const visibleGroups = selectedIndex >= limit && selected
+    ? [selected, ...filtered.slice(0, limit - 1)]
+    : filtered.slice(0, limit);
   useEffect(() => {
     setVerification(null);
     setConfirmed(false);
@@ -135,18 +156,6 @@ export const BuyingCommitteesView: React.FC<Props> = ({
   );
   return (
     <div className="mx-auto max-w-[1440px] space-y-6">
-      <div className="dm-page-heading">
-        <div>
-          <h1>Buying committees</h1>
-          <p>
-            Review the people and evidence behind each buying role.
-          </p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1d4ed8]">
-          <Sparkles size={14} />
-          Automatic role inference
-        </span>
-      </div>
       <div className="metric-ribbon three">
         {[
           [
@@ -240,8 +249,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
             placeholder="Account, domain, or need…"
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value);
-              setLimit(12);
+              filterGroups(e.target.value, filter);
             }}
           />
         </label>
@@ -251,8 +259,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
             className="dm-input"
             value={filter}
             onChange={(e) => {
-              setFilter(e.target.value);
-              setLimit(12);
+              filterGroups(query, e.target.value);
             }}
           >
             <option value="all">All buying groups</option>
@@ -268,11 +275,12 @@ export const BuyingCommitteesView: React.FC<Props> = ({
       <div className="grid gap-5 lg:grid-cols-[1fr_1.35fr]">
         <section className="space-y-2.5 order-2 lg:order-1 self-start lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
           <p className="dm-caption tabular-nums">{filtered.length} matching demand units</p>
-          {filtered.slice(0, limit).map((a) => (
+          {visibleGroups.map((a) => (
             <button
               key={a.id}
               type="button"
               className={`dm-committee-unit ${selected?.id === a.id ? "is-selected" : ""}`}
+              aria-pressed={selected?.id === a.id}
               onClick={() => focusAccount(a)}
             >
               <div className="flex justify-between items-start gap-3">
@@ -526,7 +534,7 @@ export const BuyingCommitteesView: React.FC<Props> = ({
             />
           ) : (
             <p className="dm-empty">
-              Select a demand unit to review its buying group.
+              Choose a matching group or clear your filters.
             </p>
           )}
         </section>

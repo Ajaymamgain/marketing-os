@@ -1,6 +1,5 @@
 import React from 'react';
 import { ActiveNavTab } from '../types';
-import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
 import { OperationsJobsPanel } from '../components/OperationsJobsPanel';
 
 interface OperationsDeskViewProps {
@@ -14,7 +13,6 @@ export const OperationsDeskView: React.FC<OperationsDeskViewProps> = ({
     <OperationsJobsPanel
       light
       onNavigateTab={onNavigateTab}
-      decisionSettingsSlot={<ApiDecisionsControl />}
     />
   );
 };

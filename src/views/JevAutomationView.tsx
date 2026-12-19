@@ -158,12 +158,12 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
               className="dm-button dm-button-primary"
               onClick={() => onNavigateTab('OPERATIONS_DESK')}
             >
-              Operations Desk
+              Operations desk
               <ArrowRight size={15} />
             </button>
           ) : (
             <a className="dm-button dm-button-primary" href="#operations-desk">
-              Operations Desk
+              Operations desk
               <ArrowRight size={15} />
             </a>
           )}
@@ -312,38 +312,6 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
           })}
         </div>
       </section>
-
-      {!embedded && (
-        <section
-          className="auto-surface flex flex-wrap items-center justify-between gap-4 px-6 py-4"
-          aria-label="Operations Desk handoff"
-        >
-          <div>
-            <h2 className="text-sm font-semibold text-[#0f172a]">
-              Investigations, checks &amp; review proposals
-            </h2>
-            <p className="mt-0.5 text-xs text-[#64748b]">
-              Run read-only operational workflows, inspect timestamped check evidence, and review
-              proposed changes in Operations Desk.
-            </p>
-          </div>
-          {onNavigateTab ? (
-            <button
-              type="button"
-              className="dm-button dm-button-secondary"
-              onClick={() => onNavigateTab('OPERATIONS_DESK')}
-            >
-              Open Operations Desk
-              <ArrowRight size={14} />
-            </button>
-          ) : (
-            <a href="#operations-desk" className="dm-button dm-button-secondary">
-              Open Operations Desk
-              <ArrowRight size={14} />
-            </a>
-          )}
-        </section>
-      )}
 
       <div className="auto-bottom-grid">
         <section className="auto-surface" aria-labelledby="recent-decisions-title">
@@ -495,7 +463,7 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
               </div>
             </dl>
             <a href="#scoring-studio" className="auto-text-link">
-              Open Scoring Studio
+              Scoring models
               <ArrowRight size={14} />
             </a>
           </section>

@@ -288,11 +288,9 @@ function formatOutcomeLabel(outcome?: string | null): string {
 export function OperationsJobsPanel({
   light,
   onNavigateTab,
-  decisionSettingsSlot,
 }: {
   light: boolean;
   onNavigateTab?: (tab: ActiveNavTab, source?: import('../components/StrategyDraftPanel').StrategyBrief) => void;
-  decisionSettingsSlot?: React.ReactNode;
 }) {
   const [state, setState] = useState<OperationsState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -317,13 +315,14 @@ export function OperationsJobsPanel({
   const [skillsUnavailable, setSkillsUnavailable] = useState(false);
   const [skillsError, setSkillsError] = useState('');
 
-  const [tab, setTab] = useState<DeskTab>(() =>
-    new URLSearchParams(location.search).get('desk') === 'board' ? 'board' : 'inbox'
-  );
+  const [tab, setTab] = useState<DeskTab>(() => {
+    const value = new URLSearchParams(location.search).get('desk');
+    return value === 'board' || value === 'triggers' || value === 'instructions' ? value : 'inbox';
+  });
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (tab === 'board') url.searchParams.set('desk', 'board');
-    else url.searchParams.delete('desk');
+    if (tab === 'inbox') url.searchParams.delete('desk');
+    else url.searchParams.set('desk', tab);
     if (url.href !== window.location.href) window.history.replaceState(history.state, '', url);
   }, [tab]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -764,6 +763,7 @@ export function OperationsJobsPanel({
 
   const handleInspectJobInInbox = (jobId: string) => {
     setSelectedJobId(jobId);
+    setShowAllRuns(true);
     setStatusFilter('all');
     setWorkflowFilter('all');
     setRunSearch('');
@@ -889,18 +889,9 @@ export function OperationsJobsPanel({
     setTab('board');
   };
 
-  const openAgentSettings = (focusDecision = false) => {
+  const openAgentSettings = () => {
     setNewCaseOpen(false);
     setSettingsOpen(true);
-    if (focusDecision) {
-      window.setTimeout(() => {
-        const el = document.getElementById('decision-service-settings');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          el.querySelector<HTMLElement>('button[role="switch"]')?.focus();
-        }
-      }, 60);
-    }
   };
 
   const navigateSettings = (targetTab: ActiveNavTab, hash: string) => {
@@ -911,9 +902,9 @@ export function OperationsJobsPanel({
     }
   };
 
-  const tabs: Array<{ id: DeskTab; label: string; count?: number }> = [
-    { id: 'inbox', label: 'Inbox', count: jobs.length },
-    { id: 'board', label: 'Agent board', count: SKILLS.length },
+  const tabs: Array<{ id: DeskTab; label: string }> = [
+    { id: 'inbox', label: 'Cases' },
+    { id: 'board', label: 'Agent board' },
     { id: 'triggers', label: 'Triggers' },
     { id: 'instructions', label: 'Instructions' },
   ];
@@ -1119,20 +1110,10 @@ export function OperationsJobsPanel({
           <div className="od-header-left">
             <h1 className="od-title">Operations desk</h1>
             <span className="od-header-divider" aria-hidden="true" />
-            <button
-              type="button"
-              className="od-readiness-trigger"
-              onClick={() => {
-                setNewCaseOpen(false);
-                setSettingsOpen((v) => !v);
-              }}
-              aria-expanded={settingsOpen}
-              aria-controls="ops-desk-agent-settings"
-              title="Inspect readiness checks, automatic decisions, and workspace links"
-            >
+            <span className="desk-status" role="status">
               <span className={`od-dot ${deskStatusDot}`} aria-hidden="true" />
               <span className={deskStatusTone}>{deskStatusLabel}</span>
-            </button>
+            </span>
           </div>
 
           <div className="od-header-actions">
@@ -1148,7 +1129,7 @@ export function OperationsJobsPanel({
               }}
             >
               <Settings2 size={14} aria-hidden="true" />
-              <span>Agent settings</span>
+              <span>Agent readiness</span>
               {state && !ready && !unavailable && (
                 <span className="od-attention-dot" aria-label="Setup attention needed" />
               )}
@@ -1175,7 +1156,7 @@ export function OperationsJobsPanel({
                 if (newCaseOpen) {
                   setNewCaseOpen(false);
                 } else {
-                  openNewCaseDrawer(tab === 'board' ? boardWorkflow : undefined);
+                  openNewCaseDrawer(tab === 'board' || tab === 'instructions' ? boardWorkflow : undefined);
                 }
               }}
             >
@@ -1420,15 +1401,7 @@ export function OperationsJobsPanel({
                 <div className="space-y-0.5">
                   {paused && (
                     <p className="text-[#b45309]">
-                      Runs paused — manual runs require the decision service enabled.{' '}
-                      <button
-                        type="button"
-                        className="font-semibold text-[#4338ca] hover:underline"
-                        onClick={() => openAgentSettings(true)}
-                      >
-                        Open Agent settings
-                      </button>
-                      . Owners can still Save draft with no model calls.
+                      Runs are paused. Owners can save drafts without running a case.
                     </p>
                   )}
                   {state && !ready && !paused && (
@@ -1438,9 +1411,9 @@ export function OperationsJobsPanel({
                       <button
                         type="button"
                         className="font-semibold text-[#4338ca] hover:underline"
-                        onClick={() => openAgentSettings(false)}
+                        onClick={() => openAgentSettings()}
                       >
-                        Agent settings
+                        Agent readiness
                       </button>
                       .
                     </p>
@@ -1477,6 +1450,7 @@ export function OperationsJobsPanel({
                   className="shrink-0 whitespace-nowrap font-medium text-[#4338ca] hover:underline"
                   onClick={() => {
                     setNewCaseOpen(false);
+                    setBoardWorkflow(workflow);
                     setTab('instructions');
                   }}
                 >
@@ -1487,7 +1461,7 @@ export function OperationsJobsPanel({
           </section>
         )}
 
-        {/* On-Demand Agent Settings Drawer (Readiness, Automatic Decisions, Summary, Links) */}
+        {/* Readiness checks and links to workspace settings */}
         {settingsOpen && (
           <section
             id="ops-desk-agent-settings"
@@ -1497,7 +1471,7 @@ export function OperationsJobsPanel({
             <div className="od-drawer-header">
               <div>
                 <h2 id="ops-desk-settings-title" className="od-drawer-title">
-                  Agent settings & readiness
+                  Agent readiness
                 </h2>
                 <p className="od-drawer-subtitle">
                   {state?.strategy_model_configured && !state.configured && !unavailable
@@ -1577,101 +1551,9 @@ export function OperationsJobsPanel({
               </div>
             )}
 
-            {/* Desk Summary Metrics */}
-            <div className="od-settings-grid" aria-label="Operations Desk summary">
-              <div className="od-settings-cell">
-                <div className="od-settings-cell-label">Trigger policy</div>
-                <div className={`od-settings-cell-value ${deskStatusTone}`}>
-                  {!state ? '—' : state.policy?.enabled ? 'Automatic' : 'Manual'}
-                </div>
-                <div className="od-settings-cell-detail">
-                  {unavailable
-                    ? 'Last snapshot shown'
-                    : paused
-                      ? 'Decision service off'
-                      : state?.policy?.enabled
-                        ? `${(state.policy.workflows || []).length} automatic triggers on`
-                        : 'Manual runs only'}
-                </div>
-              </div>
-
-              <div className="od-settings-cell">
-                <div className="od-settings-cell-label">Awaiting review</div>
-                <div
-                  className={`od-settings-cell-value ${
-                    reviewCount > 0 ? 'od-tone-warning' : ''
-                  }`}
-                >
-                  {state
-                    ? `${reviewCount.toLocaleString()} proposal${reviewCount === 1 ? '' : 's'}`
-                    : '—'}
-                </div>
-                <div className="od-settings-cell-detail">Changes never auto-apply</div>
-              </div>
-
-              <div className="od-settings-cell">
-                <div className="od-settings-cell-label">Failed or held</div>
-                <div
-                  className={`od-settings-cell-value ${
-                    attentionCount > 0 ? 'od-tone-danger' : ''
-                  }`}
-                >
-                  {state
-                    ? `${attentionCount.toLocaleString()} case${attentionCount === 1 ? '' : 's'}`
-                    : '—'}
-                </div>
-                <div className="od-settings-cell-detail">Requires operator inspection</div>
-              </div>
-
-              <div className="od-settings-cell">
-                <div className="od-settings-cell-label">Recent cases</div>
-                <div className="od-settings-cell-value">
-                  {state ? `${jobs.length.toLocaleString()} recorded` : '—'}
-                </div>
-                <div className="od-settings-cell-detail">
-                  {activeRunCount > 0
-                    ? `${activeRunCount} currently active`
-                    : 'Bounded Case Inbox history'}
-                </div>
-              </div>
-            </div>
-
-            {/* Automatic Decisions Control */}
-            {decisionSettingsSlot && (
-              <div
-                id="decision-service-settings"
-                tabIndex={-1}
-                className="scroll-mt-4 outline-none"
-              >
-                {decisionSettingsSlot}
-              </div>
-            )}
-
-            {/* Workspace Links */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] pt-3">
-              <span className="text-[12.5px] font-medium text-[#64748b]">Related workspace views</span>
-              <nav className="od-settings-links" aria-label="Related Operations views">
-                <button
-                  type="button"
-                  className="od-btn"
-                  onClick={() => navigateSettings('EMAIL_PILOTS', '#email-test')}
-                >
-                  Marketo email test <ArrowRight size={13} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="od-btn"
-                  onClick={() => navigateSettings('DECISION_OPS', '#decisions')}
-                >
-                  Decision Inbox
-                </button>
-                <button
-                  type="button"
-                  className="od-btn"
-                  onClick={() => navigateSettings('SIGNALS', '#playbooks')}
-                >
-                  Playbooks
-                </button>
+              <span className="text-[13px] text-[#475569]">Manage automatic decisions and provider access in Settings.</span>
+              <nav className="od-settings-links" aria-label="Workspace settings">
                 <button
                   type="button"
                   className="od-btn"
@@ -1721,9 +1603,6 @@ export function OperationsJobsPanel({
                   className="od-tab"
                 >
                   <span>{item.label}</span>
-                  {item.count != null && state ? (
-                    <span className="od-tab-count">{item.count.toLocaleString()}</span>
-                  ) : null}
                 </button>
               );
             })}
@@ -1748,11 +1627,11 @@ export function OperationsJobsPanel({
               {/* Compact Status Filters + Workflow + Search Toolbar */}
               <div className="od-filter-bar">
                 <div
-                  className="od-status-filters"
+                  className="work-filters"
                   role="group"
                   aria-label="Filter cases by status"
                 >
-                  {statusFilterItems.map((item) => {
+                  {statusFilterItems.filter((item) => item.id === 'all' || item.id === statusFilter || item.count > 0).map((item) => {
                     const active = statusFilter === item.id;
                     return (
                       <button
@@ -2285,7 +2164,7 @@ export function OperationsJobsPanel({
                               <p className="mt-0.5 text-[13px] text-[#334155]">
                                 {inspectedJob.status === 'draft'
                                   ? draftBlockReasons.length > 0
-                                    ? 'Resolve readiness checks in Agent settings before starting this draft.'
+                                    ? 'Resolve readiness checks in Agent readiness before starting this draft.'
                                     : 'Start this draft case to collect read-only evidence.'
                                   : inspectedJob.status === 'failed'
                                     ? 'Review the error details below, then re-run this workflow or inspect the target workspace view.'
@@ -2299,11 +2178,11 @@ export function OperationsJobsPanel({
                                 <button
                                   type="button"
                                   className="od-btn"
-                                  onClick={() => openAgentSettings(decisionServiceOn === false)}
+                                  onClick={() => decisionServiceOn === false ? navigateSettings('AUTOMATION', '#automation') : openAgentSettings()}
                                 >
                                   {decisionServiceOn === false
                                     ? 'Go to decision settings'
-                                    : 'Open Agent settings'}
+                                    : 'Open Agent readiness'}
                                 </button>
                               )}
                               {inspectedJob.status === 'failed' && SKILLS.some(s=>s.id===inspectedJob.workflow) &&
@@ -2605,11 +2484,6 @@ export function OperationsJobsPanel({
             onSelectWorkflowForNewCase={handleSelectWorkflowForNewCase}
             onInspectJobInInbox={handleInspectJobInInbox}
             onFilterInboxByWorkflow={handleFilterInboxByWorkflow}
-            onOpenInstructions={(wfId) => {
-              setWorkflow(wfId);
-              setTab('instructions');
-            }}
-            onNavigateTab={onNavigateTab}
             fetchJobDetail={(jobId) =>
               read<JobDetailPayload>(`/v1/operations/jobs/${encodeURIComponent(jobId)}`)
             }
@@ -2750,9 +2624,9 @@ export function OperationsJobsPanel({
               <button
                 type="button"
                 className="font-semibold text-[#4338ca] hover:underline"
-                onClick={() => openAgentSettings(decisionServiceOn === false)}
+                onClick={() => navigateSettings('AUTOMATION', '#automation')}
               >
-                Agent settings
+                Automation
               </button>{' '}
               before activating triggers.
             </p>
@@ -2778,8 +2652,8 @@ export function OperationsJobsPanel({
               <span className="sr-only">Choose workflow instructions</span>
               <select
                 className="od-input w-full"
-                value={workflow}
-                onChange={(e) => setWorkflow(e.target.value)}
+                value={boardWorkflow}
+                onChange={(e) => setBoardWorkflow(e.target.value)}
               >
                 {SKILLS.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -2791,12 +2665,12 @@ export function OperationsJobsPanel({
           </div>
 
           {state ? (
-            state.instructions?.[workflow] ? (
+            state.instructions?.[boardWorkflow] ? (
               <OperationsInstructions
-                key={workflow}
-                workflow={workflow}
-                label={WORKFLOW_NAMES[workflow] || workflow}
-                profile={state.instructions?.[workflow]}
+                key={boardWorkflow}
+                workflow={boardWorkflow}
+                label={WORKFLOW_NAMES[boardWorkflow] || boardWorkflow}
+                profile={state.instructions?.[boardWorkflow]}
                 owner={owner}
                 light={light}
                 expanded

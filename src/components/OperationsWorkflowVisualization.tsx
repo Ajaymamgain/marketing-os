@@ -211,7 +211,7 @@ function summarizeSafeStepResult(step: OperationStepReceipt): string {
   const result = step.result;
   if (!result || typeof result !== 'object' || Array.isArray(result)) {
     return normalizedStatus === 'failed'
-      ? `${statusSentence} Inspect Case Inbox for approved summary details.`
+      ? `${statusSentence} Open the case for the approved summary.`
       : `${statusSentence} Structured payload details are withheld from this visualization.`;
   }
 
@@ -249,7 +249,7 @@ function summarizeSafeStepResult(step: OperationStepReceipt): string {
   }
 
   if (normalizedStatus === 'failed') {
-    return `${statusSentence} Inspect Case Inbox for approved summary details.`;
+    return `${statusSentence} Open the case for the approved summary.`;
   }
   if (['running', 'queued', 'in_progress', 'pending'].includes(normalizedStatus)) {
     return statusSentence;
@@ -613,7 +613,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
             </h4>
           </div>
           <p className="text-xs text-[#64748b]">
-            {mode==='plan'?'Read-only template. Select a step to inspect it.':'Recorded steps from the selected case.'}
+            {mode==='plan'?'Select a step to inspect its inputs and checks.':'Recorded steps from the selected case.'}
           </p>
         </div>
         {/* Mode Toggle: Workflow plan | Recorded run */}
@@ -731,7 +731,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
                 className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-[#cbd5e1] bg-white px-2.5 text-xs font-semibold text-[#1d4ed8] hover:bg-[#eff6ff]"
                 onClick={() => onOpenCaseInInbox(activeJob.id)}
               >
-                Open in Case Inbox <ArrowRight size={12} aria-hidden="true" />
+                Open case <ArrowRight size={12} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -830,7 +830,7 @@ export const OperationsWorkflowVisualization: React.FC<OperationsWorkflowVisuali
                 className="mt-3 font-semibold text-[#1d4ed8] hover:underline"
                 onClick={() => onPreselectNewCase(workflow.id)}
               >
-                Preselect in New case →
+                Start a case →
               </button>
             </div>
           ) : loadingDetail && !jobDetail ? (
