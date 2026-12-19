@@ -163,23 +163,10 @@ function parseFormulaWeights(scoreFormula?: string): { fit: number; intent: numb
 }
 
 function extractScoreComponents(account: AccountDemandUnit) {
-  const fit = Math.round(
-    account.scoreAudit?.fit ?? account.scores?.firmographicFit ?? 0
-  );
-  const intent = Math.round(
-    account.scoreAudit?.intent ??
-      Math.max(
-        account.scores?.intentSurge ?? 0,
-        account.scores?.behavioralEngagement ?? 0,
-        account.scores?.productTelemetry ?? 0
-      )
-  );
-  const coverage = Math.round(
-    account.scoreAudit?.coverage ?? account.committee?.coverageScore ?? 0
-  );
-  const liveComposite = Math.round(
-    account.compositeScore ?? account.scoreAudit?.composite ?? 0
-  );
+  const fit = account.scoreAudit?.fit ?? account.scores?.firmographicFit ?? 0;
+  const intent = account.scoreAudit?.intent ?? account.scores?.behavioralEngagement ?? 0;
+  const coverage = account.scoreAudit?.coverage ?? account.committee?.coverageScore ?? 0;
+  const liveComposite = account.scoreAudit?.composite ?? account.compositeScore ?? 0;
   return { fit, intent, coverage, liveComposite };
 }
 
@@ -389,10 +376,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
           };
         }
 
-        const simScore = Math.round(
-          (fit * policy.fitWeight + intent * policy.intentWeight + coverage * policy.coverageWeight) /
-            totalWeight
-        );
+        const simScore = Math.round(10 * (fit * policy.fitWeight + intent * policy.intentWeight + coverage * policy.coverageWeight) / totalWeight) / 10;
         const coverageHold = policy.minCoverage > 0 && coverage < policy.minCoverage;
         const meetsThreshold = simScore >= policy.qualifyThreshold;
 
@@ -562,7 +546,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
             </h2>
             {isSimulated && (
               <span className="text-xs font-semibold text-[#1d4ed8]">
-                · What-if simulation active
+                · Preview active
               </span>
             )}
           </div>
@@ -978,7 +962,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
                     ? `Top accounts in ${focused.shortCode}`
                     : `Top accounts at ${focused.shortCode} or later`}
                 </span>
-                <span className="text-[#64748b]">Cov · Score</span>
+                <span className="text-[#64748b]">Score · Coverage</span>
               </div>
 
               {previewAccounts.length > 0 ? (
@@ -999,7 +983,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
                         </span>
                       </div>
                       <div className="shrink-0 text-right tabular-nums">
-                        <span className="font-semibold text-[#1d4ed8]">{item.score}</span>
+                        <span className="font-semibold text-[#1d4ed8]">{item.score}</span>{' '}
                         <span className="ml-1.5 text-[11px] text-[#64748b]">
                           {item.coverage}%
                         </span>
@@ -1029,15 +1013,17 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
                 className="dm-button"
                 onClick={() => onNavigateTab('ACCOUNTS')}
               >
-                Account matrix
+                Account directory
               </button>
             </div>
           )}
         </aside>
       </div>
 
-      {/* Bottom: Conversions-style Interactive Account Scoring & Threshold Simulator */}
       {enableScoringControls && (
+        <details className="work-disclosure border-t border-[#e2e8f0]"
+          onToggle={event => { if (!event.currentTarget.open) resetToLive(); }}>
+          <summary>Test qualification rules <span>Preview only · Close to reset</span></summary>
         <div
           className="border-t border-[#e2e8f0] bg-[#f8fafc]/80 px-6 py-5"
           aria-label="Account scoring and qualification simulator"
@@ -1047,11 +1033,11 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
               <SlidersHorizontal size={15} className="text-[#1d4ed8]" />
               <div>
                 <h3 className="text-sm font-semibold text-[#0f172a]">
-                  Account Scoring &amp; Gate Simulator
+                  Qualification preview
                 </h3>
                 <p className="text-xs text-[#64748b] tabular-nums">
-                  Active model: Fit {normalized.fitPct}% · Intent {normalized.intentPct}% · Coverage{' '}
-                  {normalized.coveragePct}% — adjust gates to model pipeline qualification live.
+                  Preview weights · Fit {normalized.fitPct}% · Intent {normalized.intentPct}% · Coverage{' '}
+                  {normalized.coveragePct}%
                 </p>
               </div>
             </div>
@@ -1289,7 +1275,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
                     onClick={() => onNavigateTab('RULES')}
                     className="mt-3 inline-flex items-center gap-1 border-t border-[#f1f5f9] pt-2 text-left text-[11px] font-semibold text-[#1d4ed8] hover:underline"
                   >
-                    Configure live rules <ArrowRight size={12} />
+                    Scoring models <ArrowRight size={12} />
                   </button>
                 ) : (
                   <p className="mt-3 border-t border-[#f1f5f9] pt-2 text-[11px] text-[#475569]">
@@ -1300,6 +1286,7 @@ export const DemandWaterfallFunnel: React.FC<DemandWaterfallFunnelProps> = ({
             </div>
           </div>
         </div>
+        </details>
       )}
     </section>
   );

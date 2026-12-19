@@ -62,16 +62,16 @@ export function ApiDecisionsControl() {
                 : current.enabled
                   ? 'On'
                   : 'Off'
-              : 'Checking'}
+              : error ? 'Unavailable' : 'Checking'}
           </span>
         </strong>
         <p>
-          {current?.enabled && current.credits_blocked
-            ? 'The decision provider is out of credits. Add credits before resuming. Imports and existing scores are still available.'
-            : current?.enabled
-              ? 'Automatic recommendations, research and segment classification are on.'
-              : 'Automatic recommendations, research and segment classification are off. Data sync, imports and recorded scores remain available.'}
+          {!current ? (error ? 'Saved settings could not be verified.' : 'Checking saved settings…')
+            : current.enabled && current.credits_blocked
+              ? 'Add credits before resuming. Imports and existing scores remain available.'
+              : 'Controls recommendations, research and segment classification. Data imports run separately.'}
         </p>
+        {current && !current.can_edit && <small>Only a workspace owner can change this setting.</small>}
         {draft !== current?.enabled && current && (
           <small>
             Unsaved change · Automatic decisions remain{' '}
@@ -96,7 +96,7 @@ export function ApiDecisionsControl() {
         >
           <span />
         </button>
-        {current?.can_edit && (
+        {current?.can_edit && (draft !== current.enabled || (draft && current.credits_blocked)) && (
           <button
             type="button"
             className="dm-button dm-button-primary"

@@ -121,19 +121,16 @@ const ACCOUNT_CONTEXT_TABS = new Set<ActiveNavTab>([
 ]);
 
 // Keep account search local when the active view provides its own filters.
-const HEADER_SEARCH_TABS = new Set<ActiveNavTab>(['OVERVIEW','FUNNEL']);
+
 
 interface WorkspaceShellProps {
   activeTab: ActiveNavTab;
   setActiveTab: (tab: ActiveNavTab) => void;
   accounts: AccountDemandUnit[];
-  visibleAccounts: AccountDemandUnit[];
   signals: TelemetrySignal[];
   playbooks: AutomationPlaybook[];
   connectors: DataConnector[];
   tasks: OperationalTask[];
-  searchFilter: string;
-  setSearchFilter: (q: string) => void;
   theme: 'dark' | 'light';
   handleToggleTheme: () => void;
   isSidebarHidden: boolean;
@@ -185,13 +182,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   activeTab,
   setActiveTab,
   accounts,
-  visibleAccounts,
   signals,
   playbooks,
   connectors,
   tasks,
-  searchFilter,
-  setSearchFilter,
   theme,
   handleToggleTheme,
   isSidebarHidden,
@@ -216,7 +210,21 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     openAccountDrawer,
     closeAccountDrawer,
     focusAccount,
+    focusedDomain,
+    focusedUnitId,
   } = useAccountContext();
+
+  const reportAccounts = React.useMemo(() => {
+    if (!focusedUnitId && !focusedDomain) return accounts;
+    return accounts.filter(a => (!focusedDomain || a.domain.toLowerCase() === focusedDomain)
+      && (!focusedUnitId || a.id === focusedUnitId));
+  }, [accounts, focusedDomain, focusedUnitId]);
+  // Source events often carry a domain without an individual demand unit.
+  const reportSignals = React.useMemo(() => {
+    if (!focusedUnitId && !focusedDomain) return signals;
+    const scope = new Set(reportAccounts.flatMap(a => [a.domain.toLowerCase(), a.id]));
+    return signals.filter(signal => scope.has(signal.accountId) || scope.has(signal.accountId.toLowerCase()));
+  }, [signals, reportAccounts, focusedDomain, focusedUnitId]);
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -240,7 +248,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       !t.archived &&
       (t.priority === 'URGENT' || t.priority === 'URGENT_SURGE')
   ).length;
-  const coverageHoldCount = visibleAccounts.filter((a) => a.committee.coverageScore === 0).length;
+  const coverageHoldCount = accounts.filter((a) => a.committee.coverageScore === 0).length;
   const { section: activeSection, subTab } = getWorkspaceSection(activeTab);
   const showAccountContextBar = ACCOUNT_CONTEXT_TABS.has(activeTab);
 
@@ -286,7 +294,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           <LandingPageView
             onNavigateTab={(tab) => setActiveTab(tab === "OVERVIEW" ? "DECISION_OPS" : tab)}
             onSelectAccount={(acc) => openAccountDrawer(acc)}
-            accounts={visibleAccounts}
+            accounts={accounts}
             theme={theme}
             onToggleTheme={handleToggleTheme}
           />
@@ -306,9 +314,6 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               demoMode ? 'dry_run' : runtime?.execution_policy.integration_mode
             }
             onRefresh={() => setRefreshNonce((current) => current + 1)}
-            showSearch={HEADER_SEARCH_TABS.has(activeTab)}
-            searchQuery={searchFilter}
-            onSearchAccount={(query) => setSearchFilter(query)}
             activeAccountCount={accounts.length}
             isSidebarHidden={isSidebarHidden}
             onToggleSidebar={() => setIsSidebarHidden((prev) => !prev)}
@@ -410,20 +415,17 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                       {activeTab === 'LIFT' && <LiftReport />}
                       {activeTab === 'OVERVIEW' && (
                         <DemandOverviewView
-                          accounts={visibleAccounts}
-                          signals={signals}
-                          tasks={tasks}
+                          accounts={reportAccounts}
+                          signals={reportSignals}
                           theme="light"
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                           onNavigateTab={(tab) => setActiveTab(tab)}
-                          scoreFormula={scoreFormula}
-                          runtime={runtime}
                         />
                       )}
 
                       {activeTab === 'DEMAND_UNITS' && (
                         <DemandUnitScoringView
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           theme="light"
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                           onNavigateTab={(tab) => setActiveTab(tab)}
@@ -433,14 +435,16 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
                       {activeTab === 'FUNNEL' && (
                         <DemandFunnelView
-                          accounts={visibleAccounts}
+                          scoreFormula={scoreFormula}
+                          onNavigateTab={setActiveTab}
+                          accounts={reportAccounts}
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                         />
                       )}
 
                       {activeTab === 'JOURNEY' && (
                         <CustomerJourneyView
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           signals={signals}
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                           onNavigateTab={(tab) => setActiveTab(tab)}
@@ -449,7 +453,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
                       {activeTab === 'ACCOUNTS' && (
                         <AccountMatrixView
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           loading={isLoading && !lastUpdated}
                           theme="light"
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
@@ -476,7 +480,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
                       {activeTab === 'COMMITTEES' && (
                         <BuyingCommitteesView
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                           onApplied={() => setRefreshNonce((value) => value + 1)}
                         />
@@ -484,7 +488,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
                       {activeTab === 'COVERAGE' && (
                         <CommitteeCoverageInspectorView
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                         />
                       )}
@@ -492,7 +496,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                       {activeTab === 'DECISION_OPS' && (
                         <DecisionOperationsView
                           signals={signals}
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                           onNavigateTab={(tab) => setActiveTab(tab)}
                         />
@@ -508,7 +512,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                       {activeTab === 'SIGNALS' && (
                         <AudiencePlaybookView
                           commandBrief={brief}
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           loading={isLoading}
                           onNavigateTab={(tab) => setActiveTab(tab)}
                         />
@@ -521,7 +525,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
                       {activeTab === 'RULES' && (
                         <ScoringRulesStudioView
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           onApplied={() => setRefreshNonce((value) => value + 1)}
                         />
                       )}
@@ -532,7 +536,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                         <CompanyIntelligenceView
                           key={refreshNonce}
                           signals={signals}
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           onOpenFullDrawer={(acc) => openAccountDrawer(acc)}
                         />
                       )}
@@ -547,20 +551,17 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                       {activeTab === 'TASKS' && (
                         <TasksActivityView
                           tasks={tasks}
-                          accounts={visibleAccounts}
+                          accounts={accounts}
                           onSelectAccount={(acc) => openAccountDrawer(acc)}
                         />
                       )}
 
                       {activeTab === 'TERMINAL' && (
-                        <WorkspaceTerminalView accounts={visibleAccounts} />
+                        <WorkspaceTerminalView />
                       )}
 
                       {activeTab === 'AUTOMATION' && (
-                        <JevAutomationView
-                          theme="light"
-                          onNavigateTab={(tab) => setActiveTab(tab)}
-                        />
+                        <JevAutomationView theme="light" />
                       )}
                     </>
                   )}
@@ -631,7 +632,6 @@ export function App() {
   const [connectors, setConnectors] = useState<DataConnector[]>([]);
   const [tasks, setTasks] = useState<OperationalTask[]>([]);
   const [drawerAccount, setDrawerAccount] = useState<AccountDemandUnit | null>(null);
-  const [searchFilter, setSearchFilter] = useState('');
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [isSidebarHidden, setIsSidebarHidden] = useState(
     () => window.matchMedia('(max-width: 767px)').matches
@@ -817,15 +817,6 @@ export function App() {
     };
   }, [refreshNonce, independentView, isLanding, demoMode, activeTab]);
 
-  const visibleAccounts = !searchFilter || !HEADER_SEARCH_TABS.has(activeTab) ? accounts : accounts.filter((a) => {
-    const query = searchFilter.toLowerCase();
-    return (
-      a.accountName.toLowerCase().includes(query) ||
-      a.domain.toLowerCase().includes(query) ||
-      a.solutionTarget.toLowerCase().includes(query)
-    );
-  });
-
   return (
     <AccountContextProvider
       accounts={accounts}
@@ -838,13 +829,10 @@ export function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         accounts={accounts}
-        visibleAccounts={visibleAccounts}
         signals={signals}
         playbooks={playbooks}
         connectors={connectors}
         tasks={tasks}
-        searchFilter={searchFilter}
-        setSearchFilter={setSearchFilter}
         theme={theme}
         handleToggleTheme={handleToggleTheme}
         isSidebarHidden={isSidebarHidden}

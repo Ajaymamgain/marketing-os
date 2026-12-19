@@ -51,8 +51,8 @@ export function SyncBridges(){
   };
   return <section className="bridge" aria-label="Data bridges">
     <header>
-      <h2><Workflow size={19}/> Data bridges</h2>
-      <span className="bridge-state" data-ok={!!data?.online}>{!data?'Status unknown':!route?'Setup required':data.online?'Worker online':'Worker offline'}</span>
+      <h2><Workflow size={19}/> Sync destinations</h2>
+      <span className="bridge-state" data-ok={!!data?.online}>{!data?'Status unknown':!route?'Setup required':data.online?'Sync service online':'Sync service offline'}</span>
       <button className="connection-button" aria-label="Refresh bridges" onClick={()=>reload(v=>v+1)}><RefreshCw size={15}/></button>
     </header>
     {error && <p role="alert">{error}</p>}

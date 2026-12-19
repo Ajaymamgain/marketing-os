@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { AccountDemandUnit, FunnelStage } from '../types';
+import { AccountDemandUnit, ActiveNavTab, FunnelStage } from '../types';
 import {
   DemandWaterfallFunnel,
   DEMAND_WATERFALL_STAGES,
 } from '../components/DemandWaterfallFunnel';
 
 interface Props {
+  scoreFormula: string;
+  onNavigateTab: (tab: ActiveNavTab) => void;
   accounts: AccountDemandUnit[];
   onSelectAccount: (account: AccountDemandUnit) => void;
 }
@@ -24,6 +26,8 @@ const count = (value: number) => value.toLocaleString();
 
 export const DemandFunnelView: React.FC<Props> = ({
   accounts,
+  scoreFormula,
+  onNavigateTab,
   onSelectAccount,
 }) => {
   const [selectedStage, setSelectedStage] =
@@ -58,10 +62,6 @@ export const DemandFunnelView: React.FC<Props> = ({
       : cohort === 'cumulative'
         ? selectedDef.label + ' or later'
         : selectedDef.label + ' cohort';
-  const fictionalSampleCount = accounts.filter((account) =>
-    account.domain.endsWith('.example'),
-  ).length;
-
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-6">
       <header className="dm-page-heading">
@@ -69,9 +69,6 @@ export const DemandFunnelView: React.FC<Props> = ({
           <h1>Demand funnel</h1>
           <p className="max-w-[70ch]">
             See how many demand units reached each stage or moved beyond it.
-            {fictionalSampleCount > 0
-              ? ` ${fictionalSampleCount} sample units.`
-              : ''}
           </p>
         </div>
       </header>
@@ -136,6 +133,8 @@ export const DemandFunnelView: React.FC<Props> = ({
       </section>
 
       <DemandWaterfallFunnel
+        scoreFormula={scoreFormula}
+        onNavigateTab={onNavigateTab}
         accounts={accounts}
         selectedStage={selectedStage}
         onSelectStage={(stage) => {
@@ -144,7 +143,7 @@ export const DemandFunnelView: React.FC<Props> = ({
         }}
         onSelectAccount={onSelectAccount}
         title="Volume by stage"
-        subtitle="Select a stage to inspect its scores and see the exact cohort below."
+        subtitle="Select a stage to see its accounts and score breakdown."
       />
 
       <section
@@ -157,7 +156,7 @@ export const DemandFunnelView: React.FC<Props> = ({
               id="live-units-heading"
               className="text-base font-semibold text-[#0f172a]"
             >
-              {cohortLabel}
+              {cohortLabel} · Recorded results
             </h2>
             <p className="dm-caption mt-0.5 tabular-nums" role="status">
               {count(visibleAccounts.length)}{' '}
@@ -213,10 +212,10 @@ export const DemandFunnelView: React.FC<Props> = ({
                     </td>
                     <td className="text-[#475569]">{account.solutionTarget}</td>
                     <td className="text-right">
-                      {account.committee.coverageScore}%
+                      {account.scoreAudit?.coverage ?? account.committee.coverageScore}%
                     </td>
                     <td className="text-right font-semibold text-[#0f172a]">
-                      {account.compositeScore}
+                      {account.scoreAudit?.composite ?? account.compositeScore}
                     </td>
                   </tr>
                 ))}

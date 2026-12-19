@@ -1,16 +1,13 @@
 import { DualMotionLogo } from './DualMotionLogo';
-import React, { useEffect, useRef } from 'react';
-import { PanelLeft, RefreshCw, Search, X, Sparkles } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { PanelLeft, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { ActiveNavTab } from '../types';
 import { getWorkspaceSection } from '../config/workspaceNav';
 
 interface HeaderProps {
   independentView?: boolean;
-  showSearch: boolean;
   activeTab: ActiveNavTab;
   onRefresh: () => void;
-  searchQuery?: string;
-  onSearchAccount: (query: string) => void;
   activeAccountCount: number;
   isSidebarHidden?: boolean;
   onToggleSidebar?: () => void;
@@ -22,11 +19,8 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   independentView,
-  showSearch,
   activeTab,
   onRefresh,
-  searchQuery = '',
-  onSearchAccount,
   activeAccountCount,
   isSidebarHidden,
   onToggleSidebar,
@@ -35,8 +29,6 @@ export const Header: React.FC<HeaderProps> = ({
   lastUpdated,
   integrationMode,
 }) => {
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const smallSearchRef = useRef<HTMLInputElement>(null);
   const { section, subTab } = getWorkspaceSection(activeTab);
   const hasMultipleSubTabs = (section?.tabs.length ?? 0) > 1;
 
@@ -58,11 +50,7 @@ export const Header: React.FC<HeaderProps> = ({
         !event.ctrlKey &&
         !event.altKey
       ) {
-        const input = showSearch
-          ? searchInputRef.current?.offsetWidth
-            ? searchInputRef.current
-            : smallSearchRef.current
-          : Array.from(
+        const input = Array.from(
               document.querySelectorAll<HTMLInputElement>(
                 'main input[type="search"], main input[placeholder^="Search"]',
               ),
@@ -70,28 +58,21 @@ export const Header: React.FC<HeaderProps> = ({
         if (input) {
           event.preventDefault();
           input.focus();
-        }
-      } else if (
-        event.key === 'Escape' &&
-        (document.activeElement === searchInputRef.current ||
-          document.activeElement === smallSearchRef.current)
-      ) {
-        if (searchQuery) {
-          onSearchAccount('');
-        } else {
-          if (target instanceof HTMLInputElement) target.blur();
+        } else if (activeTab === 'OVERVIEW' || activeTab === 'FUNNEL') {
+          event.preventDefault();
+          window.dispatchEvent(new Event('dm:choose-account'));
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showSearch, onSearchAccount, searchQuery]);
+  }, [activeTab]);
 
   const modeLabel =
     integrationMode === 'dry_run'
-      ? 'Dry run'
+      ? 'Preview only'
       : integrationMode === 'local'
-        ? 'Live execution'
+        ? 'Live delivery'
         : integrationMode?.replaceAll('_', ' ');
 
   return (
@@ -216,41 +197,6 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           )}
 
-          {showSearch && (
-            <label className="relative hidden lg:block">
-              <span className="sr-only">Search demand units</span>
-              <Search
-                size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]"
-              />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={searchQuery}
-                placeholder="Search accounts or domains…"
-                onChange={(e) => onSearchAccount(e.target.value)}
-                className="dm-input dm-search-input w-64"
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  onClick={() => onSearchAccount('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 flex h-6 w-6 min-h-6 -translate-y-1/2 items-center justify-center rounded text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a]"
-                >
-                  <X size={14} />
-                </button>
-              ) : (
-                <kbd
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 font-mono text-[11px] text-[#94a3b8]"
-                >
-                  /
-                </kbd>
-              )}
-            </label>
-          )}
-
           <button
             type="button"
             className="dm-icon-button"
@@ -264,35 +210,6 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {showSearch && (
-        <div className="border-t border-[#f1f5f9] px-4 py-2 lg:hidden">
-          <label className="relative block">
-            <span className="sr-only">Search demand units</span>
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]"
-            />
-            <input
-              ref={smallSearchRef}
-              type="search"
-              value={searchQuery}
-              placeholder="Search accounts or domains…"
-              onChange={(e) => onSearchAccount(e.target.value)}
-              className="dm-input dm-search-input w-full"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => onSearchAccount('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 flex h-6 w-6 min-h-6 -translate-y-1/2 items-center justify-center rounded text-[#64748b] hover:text-[#0f172a]"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </label>
-        </div>
-      )}
     </header>
   );
 };

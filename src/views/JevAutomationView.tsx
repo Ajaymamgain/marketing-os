@@ -13,12 +13,10 @@ import {
 import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
 import { OperationsAgentPanel } from '../components/OperationsAgentPanel';
 import { fetchJevAutomationStatus, type JevAutomationStatus } from '../services/api';
-import { ActiveNavTab } from '../types';
 
 interface JevAutomationViewProps {
   embedded?: boolean;
   theme?: 'dark' | 'light';
-  onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
 const timeLabel = (value?: string | null) => {
@@ -36,36 +34,36 @@ const pipeline = [
   {
     key: 'marketo_sync',
     title: 'Collect signals',
-    source: 'Marketo ingestion',
+    source: 'Marketo activity',
     href: '#connections',
-    action: 'Review Connections',
+    action: 'Check connections',
   },
   {
     key: 'audience_reconciliation',
     title: 'Plan audiences',
-    source: 'Audience reconciliation',
+    source: 'Add or remove eligible contacts',
     href: '#playbooks',
     action: 'Review playbooks',
   },
   {
     key: 'delivery',
     title: 'Deliver actions',
-    source: 'Job delivery',
+    source: 'Approved provider updates',
     href: '#tasks',
-    action: 'View operational activity',
+    action: 'Check delivery records',
   },
 ];
 
 const reasons: Record<string, string> = {
+  marketo_not_connected: 'Connect Marketo to start importing lead activity.',
   unverified_program_mappings: 'Verify the Marketo program mappings before importing signals.',
   dry_run_no_provider_writes:
-    'Dry run is enabled. Changes are prepared without sending them to providers.',
+    'Audience changes are held for preview.',
 };
 
 export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
   embedded = false,
   theme = 'dark',
-  onNavigateTab,
 }) => {
   const [status, setStatus] = useState<JevAutomationStatus | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -93,7 +91,10 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
   }, []);
 
   const automation = status?.automation;
-  const live = status?.execution_policy.integration_mode === 'local';
+  const mode = status?.execution_policy.integration_mode;
+  const live = mode === 'local';
+  const dryRun = mode === 'dry_run';
+
   const workersHealthy = Boolean(
     automation?.workers?.jev?.healthy && automation?.workers?.integration?.healthy
   );
@@ -102,9 +103,14 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
   );
   const problem = Boolean(automation?.last_error || automation?.failed_units);
   const operations = automation?.operations;
-  const blocked = Object.values(operations || {}).filter((step) =>
-    ['blocked', 'failed'].includes(step.status)
-  ).length;
+  const steps = pipeline.map(step => {
+    const run = operations?.[step.key];
+    const failed = Boolean(run?.status === 'failed' || run?.last_error || run?.result?.failed);
+    const preview = !failed && run?.result?.reason === 'dry_run_no_provider_writes';
+    const attention = failed || (!preview && run?.status === 'blocked');
+    return { ...step, run, preview, attention };
+  });
+  const blocked = steps.filter(step => step.attention).length;
 
   const allDecisions = automation?.recent_decisions || [];
   const filteredDecisions = useMemo(() => {
@@ -127,51 +133,12 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
 
   return (
     <section className="dm-automation" data-theme={theme} aria-label="Automation workspace">
-      <header className="auto-page-header">
+      <header className="dm-page-heading">
         <div>
           <h1>Automation</h1>
-          <p className="auto-subtitle">
-            {status?.decision_engine.provider === 'pi' ? 'Local decisions · scoring, delivery and worker health.' : 'Evaluation schedule, delivery and worker health.'}
-          </p>
+          <p>Manage automatic recommendations and check what reaches your marketing tools.</p>
         </div>
-        <div className="auto-header-actions">
-          <span
-            className={`auto-badge ${
-              working && !problem && !unavailable ? 'is-success' : 'is-neutral'
-            }`}
-          >
-            {!status
-              ? 'Checking services'
-              : unavailable
-                ? 'Connection interrupted'
-                : automation?.running
-                  ? 'Evaluation in progress'
-                  : status?.decision_engine.provider === 'paused'
-                    ? 'Automatic decisions off'
-                    : working && !problem
-                      ? 'Evaluation active'
-                      : 'Evaluation needs attention'}
-          </span>
-          {onNavigateTab ? (
-            <button
-              type="button"
-              className="dm-button dm-button-primary"
-              onClick={() => onNavigateTab('OPERATIONS_DESK')}
-            >
-              Operations desk
-              <ArrowRight size={15} />
-            </button>
-          ) : (
-            <a className="dm-button dm-button-primary" href="#operations-desk">
-              Operations desk
-              <ArrowRight size={15} />
-            </a>
-          )}
-          <a className="dm-button dm-button-secondary" href="#tasks">
-            View activity
-            <ArrowRight size={15} />
-          </a>
-        </div>
+        <a href="#operations-desk" className="dm-button">Operations desk <ArrowRight size={15}/></a>
       </header>
 
       <ApiDecisionsControl />
@@ -184,36 +151,93 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
           <ShieldCheck size={17} />
           <p>
             <strong>
-              {!status
-                ? unavailable
-                  ? 'Service status unavailable'
-                  : 'Loading service status'
-                : live
-                  ? 'Live delivery enabled'
-                  : 'Dry run enabled'}
+              {unavailable ? 'Status unavailable' : !status ? 'Checking delivery…'
+                : live ? 'Live delivery' : dryRun ? 'Preview only' : 'Delivery mode unknown'}
             </strong>
             <span>
-              {unavailable
-                ? status
-                  ? 'Connection lost. The last successful snapshot remains visible.'
-                  : 'Unable to connect. Service status will retry automatically.'
-                : !status
-                  ? 'Checking the latest workspace snapshot.'
-                  : live
-                    ? 'Approved actions can be sent to connected platforms.'
-                    : status?.decision_engine.provider === 'paused'
-                      ? 'Automatic decisions are off. External platforms receive no changes.'
-                      : 'Scoring and decisions continue. External platforms receive no changes.'}
+              {unavailable ? 'Updates have stopped. Displayed results may be out of date. Retrying automatically.'
+                : !status ? 'Checking your workspace.'
+                : live ? 'Approved changes can reach connected platforms.'
+                : dryRun ? 'No changes are sent to connected platforms.'
+                : 'Check workspace settings before approving changes.'}
             </span>
           </p>
         </div>
-        {blocked > 0 && (
-          <span className="auto-badge is-warning">
-            {blocked} delivery steps need attention
-          </span>
-        )}
+        {blocked > 0 && <span className="auto-badge is-warning">
+          {blocked === 1 ? '1 step needs attention' : blocked + ' steps need attention'}
+        </span>}
       </div>
 
+      <section className="auto-surface auto-pipeline" aria-labelledby="automation-pipeline-title">
+        <div className="auto-section-heading">
+          <div>
+            <h2 id="automation-pipeline-title">Delivery status</h2>
+            <p>Check the latest result for each step.</p>
+          </div>
+          <span className="auto-caption tabular-nums">
+            {lastRefresh
+              ? `Updated ${lastRefresh.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+              : 'Connecting…'}
+          </span>
+        </div>
+        <div className="auto-pipeline-grid">
+          {steps.map((step, index) => {
+            const { run: operation, attention, preview } = step;
+            const complete = !preview && operation?.status === 'completed';
+            const reason = operation?.result?.reason;
+            return (
+              <article key={step.key} className="auto-pipeline-step">
+                <div className="auto-step-top">
+                  <span className="auto-step-number tabular-nums">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span
+                    className={`auto-badge ${
+                      attention ? 'is-warning' : complete ? 'is-success' : 'is-neutral'
+                    }`}
+                  >
+                    {attention ? (
+                      <TriangleAlert size={12} />
+                    ) : complete ? (
+                      <CheckCircle2 size={12} />
+                    ) : (
+                      <Clock3 size={12} />
+                    )}
+                    {!operation ? 'No status' : attention ? 'Needs attention' : preview ? 'Preview only' : readable(operation.status)}
+                  </span>
+                </div>
+                <h3>{step.title}</h3>
+                <span className="auto-caption">{step.source}</span>
+                <p>
+                  {attention && reason === 'dry_run_no_provider_writes' ? 'Review the failed jobs before retrying.'
+                    : reason ? reasons[reason] || readable(reason)
+                    : attention ? 'Check the last attempt before retrying.'
+                    : operation?.last_completed_at ? 'Last completed ' + timeLabel(operation.last_completed_at)
+                    : operation ? 'No completed runs recorded.' : 'Waiting for the first update.'}
+                </p>
+                {!!operation?.result?.failed && (
+                  <p className="tabular-nums">{operation.result.failed} jobs need review.</p>
+                )}
+                <a href={step.href} className="auto-text-link">
+                  {reason === 'marketo_not_connected' ? 'Connect Marketo' : step.action}
+                  <ArrowRight size={14} />
+                </a>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="run-summary">
+        <h2>Latest evaluation</h2>
+        <span role="status">
+          {unavailable ? 'Status unavailable' : !status ? 'Checking…'
+            : problem ? 'Evaluation errors · Review history below'
+            : status.decision_engine.provider === 'paused' || !automation?.enabled ? 'Paused'
+            : automation.running ? 'Evaluating accounts'
+            : working ? 'Evaluation service ready' : 'Check service health below'}
+        </span>
+      </div>
       <div className="auto-metrics metric-ribbon">
         {[
           {
@@ -235,8 +259,8 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
             icon: Activity,
           },
           {
-            label: 'Evaluation cadence',
-            value: automation ? `${Math.round(automation.cadence_seconds / 60)} min` : undefined,
+            label: 'Review interval',
+            value: automation ? automation.cadence_seconds % 60 ? `${automation.cadence_seconds} sec` : `${automation.cadence_seconds / 60} min` : undefined,
             note: `Next: ${timeLabel(automation?.next_run_at)}`,
             icon: Clock3,
           },
@@ -252,67 +276,8 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
         ))}
       </div>
 
-      <section className="auto-surface auto-pipeline" aria-labelledby="automation-pipeline-title">
-        <div className="auto-section-heading">
-          <div>
-            <h2 id="automation-pipeline-title">Delivery pipeline</h2>
-            <p>Follow each step from incoming signals to platform actions.</p>
-          </div>
-          <span className="auto-caption tabular-nums">
-            {lastRefresh
-              ? `Updated ${lastRefresh.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-              : 'Connecting…'}
-          </span>
-        </div>
-        <div className="auto-pipeline-grid">
-          {pipeline.map((step, index) => {
-            const operation = operations?.[step.key];
-            const attention = operation && ['blocked', 'failed'].includes(operation.status);
-            const complete = operation?.status === 'completed';
-            const reason = operation?.result?.reason;
-            return (
-              <article key={step.key} className="auto-pipeline-step">
-                <div className="auto-step-top">
-                  <span className="auto-step-number tabular-nums">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span
-                    className={`auto-badge ${
-                      attention ? 'is-warning' : complete ? 'is-success' : 'is-neutral'
-                    }`}
-                  >
-                    {attention ? (
-                      <TriangleAlert size={12} />
-                    ) : complete ? (
-                      <CheckCircle2 size={12} />
-                    ) : (
-                      <Clock3 size={12} />
-                    )}
-                    {operation ? readable(operation.status) : 'Waiting'}
-                  </span>
-                </div>
-                <h3>{step.title}</h3>
-                <span className="auto-caption">{step.source}</span>
-                <p>
-                  {reason
-                    ? reasons[reason] || readable(reason)
-                    : operation?.last_error
-                      ? 'This step failed. Review its recorded outcome for details.'
-                      : `Last cycle completed: ${timeLabel(operation?.last_completed_at)}`}
-                </p>
-                {!!operation?.result?.failed && (
-                  <p className="tabular-nums">{operation.result.failed} jobs need review.</p>
-                )}
-                <a href={step.href} className="auto-text-link">
-                  {step.action}
-                  <ArrowRight size={14} />
-                </a>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
+      <details className="work-disclosure auto-surface automation-details">
+        <summary>Review history and checks <span>Recent decisions, service health and scoring rules</span></summary>
       <div className="auto-bottom-grid">
         <section className="auto-surface" aria-labelledby="recent-decisions-title">
           <div className="auto-section-heading">
@@ -325,14 +290,14 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
               </p>
             </div>
             <a href="#decisions" className="auto-text-link">
-              Decision Inbox
+              Open decisions
               <ArrowRight size={14} />
             </a>
           </div>
 
           {!embedded && allDecisions.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0] px-5 py-3">
-              <div className="dm-segmented" role="group" aria-label="Filter recent decisions">
+              <div className="work-filters" role="group" aria-label="Filter recent decisions">
                 {(
                   [
                     ['all', 'All'],
@@ -439,7 +404,7 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
           <section className="auto-surface auto-controls">
             <div className="auto-section-heading">
               <div>
-                <h2>Operating controls</h2>
+                <h2>Scoring and routing</h2>
                 <p>Applied to every evaluation.</p>
               </div>
               <ShieldCheck size={18} />
@@ -447,15 +412,11 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
             <dl>
               <div>
                 <dt>Score model</dt>
-                <dd>{status?.execution_policy.score_formula || '35% fit · 40% intent · 25% coverage'}</dd>
+                <dd>{status?.execution_policy.score_formula || 'Unavailable'}</dd>
               </div>
               <div>
                 <dt>Coverage gate</dt>
                 <dd>Zero coverage blocks Engaged, A1 and immediate sales routing.</dd>
-              </div>
-              <div>
-                <dt>Workspace access</dt>
-                <dd>Evidence and actions stay within the authenticated workspace.</dd>
               </div>
               <div>
                 <dt>Last cycle</dt>
@@ -469,6 +430,7 @@ export const JevAutomationView: React.FC<JevAutomationViewProps> = ({
           </section>
         </aside>
       </div>
+      </details>
     </section>
   );
 };

@@ -28,10 +28,9 @@ export function IntakeSources() {
     <section className="intake-box" aria-label="Data imports">
       <div className="connections-section-heading">
         <div>
-          <h2>Data imports</h2>
+          <h2>Recent syncs</h2>
           <p>
-            Latest source runs into this workspace. Audience delivery is
-            separate.
+            Check when each source last sent data to this workspace.
           </p>
         </div>
         <button

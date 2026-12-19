@@ -90,7 +90,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
       { id: 'CONNECTORS', label: 'Connections' },
       { id: 'RULES', label: 'Scoring models' },
       { id: 'AUTOMATION', label: 'Automation' },
-      { id: 'SIMULATOR', label: 'Imports & replay' },
+      { id: 'SIMULATOR', label: 'Data imports' },
       { id: 'TERMINAL', label: 'Workspace access' },
     ],
   },

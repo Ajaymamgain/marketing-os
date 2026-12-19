@@ -1,4 +1,3 @@
-import {ApiDecisionsControl} from '../components/ApiDecisionsControl';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,ChevronRight,Layers,Loader2,Plus,RefreshCw,Search,Settings2,X} from 'lucide-react';
 import {AccountSegmentRow,CampaignSegmentAsset,CampaignSegmentCatalog,SegmentAccountDetail,SegmentConfiguration,SegmentPortfolio,SegmentSources,fetchSegmentSources,fetchAccountSegments,fetchCampaignSegments,fetchSegmentAccount,fetchSegmentConfiguration,saveSegmentConfiguration} from '../services/api';
@@ -42,11 +41,10 @@ export function AccountSegmentsView(){
   async function save(){if(!config)return;setSaving(true);setError('');setNotice('');try{const data=await saveSegmentConfiguration(config);setConfig({...data,can_edit:owner});setNotice(sources?.api_enabled===false?'Definitions saved. Classification will refresh when automatic decisions resume.':'Definitions saved. Automatic evaluation will refresh matching accounts.');setRefresh(v=>v+1);}catch(cause){setError(cause instanceof Error?cause.message:'Definitions could not save');}finally{setSaving(false);}}
   return <div className="dm-connections dm-segments">
     <div className="connections-heading"><div><h1>Segments</h1><p>Organize accounts and marketing assets using recorded evidence.</p></div><button className="connection-button" disabled={loading||saving} onClick={()=>setRefresh(v=>v+1)}><RefreshCw size={15}/>Refresh</button></div>
-    <ApiDecisionsControl/>
     {sourceError&&<p className="connections-message" role="status">{sourceError}</p>}
     {sources&&<aside className="segment-source-status" aria-label="Marketo data status">
       <div className="segment-source-summary"><img src="/assets/provider-logos/marketo.png" alt="" width="28" height="28"/><div><strong>Marketo data</strong><span>{sources.marketo.mcp_verified?'MCP connection verified':'MCP connection needs verification'}</span></div><span className="segment-badge">{sources.marketo.catalog.stored_assets.toLocaleString()} assets synced</span><a href="#connectors" className="segment-row-link">View connections <ArrowUpRight size={14}/></a></div>
-      <p>Programs, smart campaigns, smart lists and static lists sync as source records. {sources.api_enabled?'Content classification uses the enabled decision service.':'Automatic classification is off; read-only catalog sync continues.'}</p>
+      <p>Programs, smart campaigns, smart lists and static lists sync as source records. {sources.api_enabled?'Automatic classification is on.':'Automatic classification is off. Catalog sync continues.'} <a className="segment-row-link" href="#automation">Automation settings <ArrowUpRight size={13}/></a></p>
       <small>Last successful catalog batch: {date(sources.marketo.catalog.last_success_at)} · {human(sources.marketo.catalog.status)} · Bounded batches, refreshed every 15 minutes by default.</small>
       {Object.keys(sources.marketo.catalog.errors||{}).length>0&&<details><summary>Catalog sync needs attention</summary><ul>{Object.entries(sources.marketo.catalog.errors||{}).map(([kind,message])=><li key={kind}>{types[kind]||human(kind)}: {message}</li>)}</ul></details>}
       <p>Accounts come from identified contacts and mapped activity, not list names. <a href="#simulator">Import historical customer data <ArrowUpRight size={13}/></a></p>

@@ -5,7 +5,6 @@ import { IntakeSources } from '../components/IntakeSources';
 import { SyncBridges } from '../components/SyncBridges';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronRight, Clock3, ExternalLink, Loader2, Plug, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
-import { ApiDecisionsControl } from '../components/ApiDecisionsControl';
 import { GoogleAdsConnectionModal, GoogleAdsOAuthNotice } from '../components/GoogleAdsConnectionModal';
 import { LinkedInAdsConnectionModal, LinkedInAdsOAuthNotice } from '../components/LinkedInAdsConnectionModal';
 import { DEMO_MODE_EVENT, isDemoMode } from '../demo/demoMode';
@@ -83,7 +82,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   const [loading, setLoading] = useState(true);
   const [owner, setOwner] = useState(false);
   const [demo, setDemo] = useState<boolean>(() => isDemoMode());
-  const [section, setSection] = useState<'providers'|'sync'|'settings'>('providers');
+  const [showSync, setShowSync] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All providers');
   const [busy, setBusy] = useState(false);
@@ -323,7 +322,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   const marketo = connectors.find(c => c.id === 'marketo');
   const hasApi = marketo?.status === 'configured';
   const hasTools = Boolean(marketo?.mcpConfigured && marketo?.mcpProbe?.ok);
-  const marketoLabel = loading ? 'Checking' : !marketo ? 'Unavailable' : hasTools && hasApi ? 'API + MCP' : hasTools ? 'MCP verified' : hasApi ? 'API configured' : marketo.mcpConfigured ? 'Verify MCP' : 'Not connected';
+  const marketoLabel = loading ? 'Checking' : !marketo ? 'Unavailable' : hasTools && hasApi ? 'Sync and tools' : hasTools ? 'Tools verified' : hasApi ? 'Sync configured' : marketo.mcpConfigured ? 'Verify tools' : 'Not connected';
   function showMarketo() {
     setSelected('marketo'); setError(''); setMessage(''); setModal('details');
     setMarketoForm(MARKETO_FORM); setHeaders([{name:'Authorization',value:''}]); setCustomHeaders(false);
@@ -334,7 +333,6 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     setEndpointForm({...ENDPOINT_FORM,server_url:marketo?.mcpServerUrl || '',documentation_url:provider.docs});
     setModal('endpoint');
   }
-  const savedCount = connectors.filter(configured).length;
   function openSetup(id: string) {
     setError(''); setSelected(id);
     const item = connectors.find(c => c.id === id);
@@ -366,7 +364,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
   function stateLabel(c?: DataConnector) {
     if (loading) return 'Checking';
     if (!c) return 'Unavailable';
-    return c.mcpConfigured ? c.mcpProbe?.ok ? 'Connected' : c.id==='parallel' ? 'Research configured' : 'Endpoint saved' : 'Not connected';
+    return c.mcpConfigured ? c.mcpProbe?.ok ? 'Connected' : c.id==='parallel' ? 'Research configured' : 'Verify tools' : 'Not connected';
   }
   function oauthCardState(
     conn: { status: string; audience: { id: string; name: string } | null } | null,
@@ -377,7 +375,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     if (demo) return { label: 'Sample preview', className: '', icon: 'clock' };
     if (loading || isLoadingState) return { label: 'Checking', className: '', icon: null };
     if (!owner || isRestricted) return { label: 'Owner setup', className: '', icon: 'clock' };
-    if (errText && !conn) return { label: 'Status error', className: 'is-warning', icon: 'warn' };
+    if (errText) return { label: 'Status error', className: 'is-warning', icon: 'warn' };
     const status = conn?.status;
     if (status === 'connected') {
       return {
@@ -406,32 +404,53 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
     return 'Connect';
   }
 
-  const isAdProvider = (id: string) => id === 'google_ads' || id === 'linkedin_ads' || id === 'meta_ads';
-  const visible = providers.filter(p => (category === 'All providers' || p.category === category) && `${p.name} ${p.description} ${p.category}`.toLowerCase().includes(query.toLowerCase().trim()))
-    .sort((a, b) => Number(isAdProvider(b.id)) - Number(isAdProvider(a.id)) || Number(b.id==='marketo') - Number(a.id==='marketo'));
+  // Prioritize existing connections that need a fix, then configured providers.
+  function providerRank(id: string) {
+    const item = connectors.find(c => c.id === id);
+    const status = id === 'google_ads' ? googleAdsConnection?.status
+      : id === 'linkedin_ads' ? linkedinAdsConnection?.status
+      : id === 'meta_ads' ? meta?.status : undefined;
+    if (status === 'reconnect_required' || status === 'unavailable' ||
+        (item?.mcpConfigured && item.mcpProbe?.ok === false)) return 0;
+    return status === 'connected' || configured(item) || (id === 'marketo' && hasApi) ? 1 : 2;
+  }
+  const visible = providers
+    .filter(p => (category === 'All providers' || p.category === category) &&
+      `${p.name} ${p.description} ${p.category}`.toLowerCase().includes(query.toLowerCase().trim()))
+    .sort((a,b) => providerRank(a.id) - providerRank(b.id) || a.name.localeCompare(b.name));
   const title = modal === 'add' ? 'Add a connection' : modal === 'disconnect' ? `Disconnect ${provider.name}?` : modal === 'marketo' ? 'Marketo data sync' : modal === 'tools' ? `${provider.name} tools` : modal === 'endpoint' ? selected==='custom' ? 'Add custom MCP server' : `${provider.name} MCP server` : selected === 'google_ads' ? 'Google Ads MCP server' : selected === 'linkedin_ads' ? 'LinkedIn Ads MCP server' : provider.name;
   return <div className="dm-connections provider-workspace">
-    <div className="connections-heading"><div><h1>Connections</h1><p>Connect a provider once. Dual Motion checks available tools without changing provider data.</p></div><button className="connection-button" onClick={() => void act(async () => { await Promise.all([loadGoogleAdsStatus(owner, demo), loadLinkedInAdsStatus(owner, demo)]); return 'Connection status refreshed.'; })} disabled={busy || loading}><RefreshCw size={15} className={busy ? 'animate-spin' : ''}/>Refresh</button></div>
+    <header className="dm-page-heading">
+      <div>
+        <h1>Connections</h1>
+        <p>Connect your marketing tools and verify the accounts and audiences your campaigns use.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {owner && !demo && <button className="dm-button" onClick={() => {setError('');setModal('add')}} disabled={busy}>
+          <Plus size={15}/>Add custom connection
+        </button>}
+      </div>
+    </header>
     {message && <div className="connections-message" role="status"><CheckCircle2 size={16}/><span>{message}</span><button aria-label="Dismiss message" onClick={() => setMessage('')}><X size={15}/></button></div>}
     {error && !modal && !googleAdsModalOpen && !linkedinAdsModalOpen && <div className="connections-message is-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError('')}><X size={15}/></button></div>}
-    {!owner && !loading && <p className="connections-footnote" role="status"><ShieldCheck size={16}/>Workspace owner permission is required to add connections, save credentials, or approve read tools.</p>}
-    <nav className="connect-tabs" aria-label="Connection views">
-      <button type="button" aria-current={section==='providers'?'page':undefined} onClick={()=>setSection('providers')}><Plug size={15}/>Providers</button>
-      {owner && !demo && <button type="button" aria-current={section==='sync'?'page':undefined} onClick={()=>setSection('sync')}><RefreshCw size={15}/>Imports &amp; sync</button>}
-      <button type="button" aria-current={section==='settings'?'page':undefined} onClick={()=>setSection('settings')}><ShieldCheck size={15}/>Controls &amp; access</button>
-    </nav>
-    {owner && !demo && <div hidden={section!=='sync'}><IntakeSources /><SyncBridges /></div>}
-    <div hidden={section==='settings'||(section==='sync' && owner && !demo)}>
-    <section aria-labelledby="data-providers-title">
-      <div className="connections-section-heading"><div><h2 id="data-providers-title">Providers <span className="provider-count">{visible.length}</span></h2></div>{owner && <button className="connection-button is-primary" onClick={() => { setError(''); setModal('add'); }} disabled={busy}><Plus size={15}/>Add custom MCP</button>}</div>
-      <div className="connections-filters"><label className="connections-search"><Search size={16}/><input type="search" aria-label="Search data providers" placeholder="Search data providers" value={query} onChange={e => setQuery(e.target.value)}/></label><div className="connections-categories" role="group" aria-label="Provider categories">{categories.map(item => <button key={item} aria-pressed={category===item} onClick={() => setCategory(item)}>{item}</button>)}</div></div>
+    {!owner && !loading && !demo && <p className="connections-footnote" role="status"><ShieldCheck size={16}/>Workspace owner permission is required to add connections, save credentials, or approve read tools.</p>}
+    <section aria-label="Providers" className="provider-directory">
+      <div className="connections-filters">
+        <label className="connections-search">
+          <Search size={16}/><input type="search" aria-label="Search providers" placeholder="Search providers" value={query} onChange={e => setQuery(e.target.value)}/>
+        </label>
+        <div className="work-filters provider-categories" role="group" aria-label="Provider categories">
+          {categories.map(item => <button key={item} aria-pressed={category===item}
+            onClick={() => setCategory(item)}>{item === 'All providers' ? 'All' : item}</button>)}
+        </div>
+      </div>
       <div className="connections-providers">{visible.map(p => {
         const item = connectors.find(c => c.id === p.id);
         if (p.id === 'marketo') {
           return <article key={p.id} className="connections-provider">
             <button className="connections-provider-info" onClick={showMarketo} aria-label="View Marketo Engage details">
               <span className="connections-provider-logo"><Logo id={p.id}/></span>
-              <span><strong>Marketo Engage</strong><span>{hasApi && item?.lastSync ? 'Last sync · '+ dateLabel(item.lastSync) : 'Lead activity, program sync and playbook tools.'}</span></span>
+              <span><strong>Marketo Engage</strong><span>{hasApi && item?.lastSync ? 'Last sync · '+ dateLabel(item.lastSync) : 'Import lead activity and manage nurture programs.'}</span></span>
             </button>
             <div className="connections-provider-action">
               <span className={'connections-state '+(hasTools || hasApi ? 'is-configured':'')}>{(hasTools || hasApi) && <CheckCircle2 size={14}/>}{marketoLabel}</span>
@@ -453,13 +472,13 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
                 <strong>{p.name}</strong>
                 <span>{!demo && googleAdsConnection?.customer_id
                   ? `Account ${googleAdsConnection.customer_id} · ${googleAdsConnection.audience?.name || 'Choose an audience'}`
-                  : 'Verify a customer account and Customer Match list.'}</span>
+                  : 'Choose an ad account and Customer Match list.'}</span>
               </span>
             </button>
             <div className="connections-provider-action">
               <span className={`connections-state ${gadsState.className}`}>
                 {gadsState.icon === 'check' ? <CheckCircle2 size={13}/> : gadsState.icon === 'warn' ? <AlertTriangle size={13}/> : gadsState.icon === 'clock' ? <Clock3 size={13}/> : null}
-                {gadsState.label}
+                {demo ? 'Workspace only' : gadsState.label}
               </span>
               <button className="connection-button" disabled={busy || loading} onClick={openGoogleAdsSetup}>
                 {demo?'Exit sample & open':oauthActionLabel(googleAdsConnection, googleAdsAccessRestricted)}
@@ -476,13 +495,13 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
             linkedinAdsError
           );
           return <article key={p.id} className="connections-provider">
-            <button className="connections-provider-info" onClick={openLinkedInAdsSetup} aria-label="Open LinkedIn Ads OAuth setup">
+            <button className="connections-provider-info" onClick={openLinkedInAdsSetup} aria-label="Open LinkedIn Ads setup">
               <span className="connections-provider-logo" style={{ color: p.color }}><Logo id={p.id}/></span>
               <span>
                 <strong>{p.name}</strong>
                 <span>{!demo && linkedinAdsConnection?.customer_id
                   ? `Account ${linkedinAdsConnection.customer_id} · ${linkedinAdsConnection.audience?.name || 'Choose an audience'}`
-                  : 'Verify an ad account and Matched Audience.'}</span>
+                  : 'Choose an ad account and Matched Audience.'}</span>
               </span>
             </button>
             <div className="connections-provider-action">
@@ -515,14 +534,13 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
       })}</div>
       {!visible.length && <div className="connections-empty"><Search size={23}/><h3>No providers found</h3><p>Try another name or category.</p><button className="connection-button" onClick={() => { setQuery(''); setCategory('All providers'); }}>Clear filters</button></div>}
     </section>
-    <p className="connections-footnote"><ShieldCheck size={16}/>Audience changes require verified identity, consent and coverage. A saved endpoint does not start a data sync.</p>
-
-    </div>
-    <div hidden={section!=='settings'}>
-    <h2 className="connections-settings-title">Workspace settings</h2>
-    <ApiDecisionsControl />
-    <section className="connections-owned" aria-label="Connection summary"><div><span className="connections-icon"><Plug size={20}/></span><div><h2>MCP connections</h2><p>{loading ? 'Checking saved connections…' : `${savedCount} configured · MCP endpoints stay private to your workspace`}</p></div></div><div className="flex flex-wrap items-center gap-4"><a href="#demand-units" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('DEMAND_UNITS'); } }}>Review Scoring<ArrowUpRight size={15}/></a><a href="#operations-desk" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('OPERATIONS_DESK'); } }}>Operations Desk<ArrowUpRight size={15}/></a><a href="#automation" className="connections-link" onClick={e => { if (onNavigateTab) { e.preventDefault(); onNavigateTab('AUTOMATION'); } }}>View Automation<ArrowUpRight size={15}/></a></div></section>
-    </div>
+    {owner && !demo && (
+      <details className="work-disclosure dm-card !p-0" onToggle={event => setShowSync(event.currentTarget.open)}>
+        <summary>Sync history and destinations <span>Check recent imports and field mappings</span></summary>
+        {showSync && <div className="px-4 pb-4"><IntakeSources /><SyncBridges /></div>}
+      </details>
+    )}
+    <p className="connections-footnote"><ShieldCheck size={16}/>Connecting a provider does not start a campaign. Audience changes require consent and eligibility checks.</p>
     <GoogleAdsConnectionModal
       open={googleAdsModalOpen}
       demo={demo}

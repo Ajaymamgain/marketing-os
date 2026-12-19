@@ -140,7 +140,7 @@ const MomentumTooltip: React.FC<CustomTooltipProps> = ({
                 }`}
                 aria-hidden="true"
               />
-              Telemetry signals
+              Activity signals
             </span>
             <strong className="font-semibold text-[#0f172a]">
               {point.signals.toLocaleString()}
@@ -441,11 +441,11 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
     const rangeText = `${shortFmt.format(days[0])} – ${shortFmt.format(days[days.length - 1])}`;
 
     const note = hasRecordedHistory
-      ? 'Score line uses recorded multi-day score snapshots; reference lines mark High Intensity telemetry peaks and significant day-over-day score increases.'
+      ? 'The score line uses recorded scores. Markers highlight unusual activity and score increases.'
       : Math.abs(explicitAvgDelta) >= 0.05
         ? 'Reference lines mark the High Intensity signal threshold, telemetry peaks, and significant day-over-day account score increases.'
         : inferredSignalLift > 0
-          ? 'Score trajectory estimates 7-day intent lift across recorded signal days; reference lines mark High Intensity peaks and significant score increases.'
+          ? 'The score trend is estimated from activity. Markers highlight unusually active days and score increases.'
           : 'Dashed reference lines mark the High Intensity signal threshold and the 75-point qualification score benchmark.';
 
     return {
@@ -581,7 +581,7 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
               </p>
             </div>
             <div>
-              <span className="text-xs text-[#64748b]">Telemetry signals (7d)</span>
+              <span className="text-xs text-[#64748b]">Activity signals (7d)</span>
               <p className="mt-0.5 text-lg font-semibold tabular-nums text-[#0f172a]">
                 {totalSignals.toLocaleString()}
               </p>
@@ -737,7 +737,7 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
                   <Bar
                     yAxisId="signals"
                     dataKey="signals"
-                    name="Telemetry signals"
+                    name="Activity signals"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={32}
                   >

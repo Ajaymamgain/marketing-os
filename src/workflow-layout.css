@@ -60,3 +60,50 @@
   .hex-app .directory-filters button {font-size:12px;flex-grow:1}
   .work-disclosure > summary span {display:block;margin:4px 0 0 12px}
 }
+
+/* Reports use a single, interactive breakdown of the current portfolio. */
+.hex-app .report-total {display:grid;gap:3px;flex:1;color:#d2d5dc;font-size:13px}
+.hex-app .report-total strong {color:white;font-size:19px;letter-spacing:-.03em;font-weight:600}
+.hex-app .report-split {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:3;gap:8px;min-width:0;
+}
+.hex-app .report-split button {
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;
+  border:1px solid #ffffff21;border-radius:10px;background:#ffffff09;
+  color:white;text-align:left;font-weight:500;cursor:pointer;
+  padding:13px 15px;font-size:13px;line-height:1.4;
+}
+.report-split button:first-child {--mark:#58d3ac}
+.report-split button:nth-child(2) {--mark:#ff8551}
+.report-split button:last-child {--mark:#9ca6b6}
+.report-split button span:before {content:'';display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--mark)}
+.hex-app .report-split strong {font-size:26px;font-weight:600;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:white}
+.hex-app .report-split small {font-size:12px;color:#c5c8d0;font-weight:400}
+.hex-app .report-split button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:var(--mark);background:#ffffff15}
+.hex-app .report-split button[aria-pressed=true] {box-shadow:inset 0 -3px var(--mark)}
+@container surface (max-width:910px) {
+  .report-split {grid-column:1/-1}
+}
+@container surface (max-width:600px) {
+  .hex-app .report-split {grid-template-columns:1fr;gap:5px}
+  .hex-app .report-split button {align-items:center;flex-direction:row;justify-content:space-between;padding:8px 12px}
+  .hex-app .report-split strong {font-size:18px}
+  .hex-app .report-split small {display:none}
+}
+.hex-app .provider-workspace .provider-directory {min-width:0}
+.hex-app .provider-workspace .connections-filters {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.hex-app .provider-workspace .connections-search {min-width:0;flex:1 1 235px}
+.hex-app .provider-workspace .work-disclosure {margin-top:16px}
+.hex-app .automation-details {padding:0;min-width:0}
+.hex-app .automation-details .auto-bottom-grid {padding:0 14px 14px}
+.hex-app .run-summary {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:center;font-size:13px;color:#495263}
+.hex-app .run-summary h2 {font-size:16px;color:#1e2430;font-weight:600;letter-spacing:-.02em}
+.hex-app .dm-automation .auto-metrics {margin-top:-6px}
+.hex-app .dm-automation .auto-pipeline-step p {overflow-wrap:anywhere}
+.hex-app .dm-automation .api-decision-control {margin:0}
+.hex-app .provider-workspace .provider-categories {gap:3px}
+@media(max-width:600px) {
+  .hex-app .provider-workspace .provider-categories button {font-size:12px;padding:6px;min-height:40px}
+  .hex-app .dm-automation .api-decision-control {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  .hex-app .dm-automation .api-decision-control>div:last-child {flex-direction:column}
+}

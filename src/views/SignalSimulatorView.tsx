@@ -71,6 +71,7 @@ function MetricCard({ label, value, detail }: { label: string; value: string; de
 
 export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () => {
   const [data, setData] = useState<HistoricalReplaySnapshot | null>(null);
+  const [replay, setReplay] = useState(false);
   const [dataset, setDataset] = useState<'actual' | 'synthetic'>('actual');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +81,7 @@ export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () =>
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
+    if (!replay) return;
     let active = true;
     setLoading(true);
     setError(null);
@@ -98,7 +100,7 @@ export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () =>
     return () => {
       active = false;
     };
-  }, [dataset]);
+  }, [dataset, replay]);
 
   const adsDays = useMemo(
     () => (data ? groupAds(data.ads.timeline, platform) : []),
@@ -171,18 +173,16 @@ export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () =>
     <div className="mx-auto max-w-[1440px] space-y-6">
       <div className="dm-page-heading">
         <div>
-          <h1>Data imports & replay</h1>
-          <p>
-            Preview and import historical activity or replay a sample timeline.
-          </p>
+          <h1>Data imports</h1>
+          <p>Check historical activity before adding it to account scores.</p>
         </div>
-        <a className="dm-button" href="#conversions">
-          Open conversion simulator <ArrowRight size={15} />
-        </a>
+        <div className="work-filters" role="group" aria-label="Import views">
+          <button aria-pressed={!replay} onClick={() => { setPlaying(false); setReplay(false); }}>Import files</button>
+          <button aria-pressed={replay} onClick={() => { setPlaying(false); setReplay(true); }}>Replay history</button>
+        </div>
       </div>
-
-      <HistoricalImportPanel />
-
+      <div hidden={replay}><HistoricalImportPanel /></div>
+      {replay && <>
       {loading && (
         <div className="dm-card space-y-4" role="status" aria-label="Loading historical source data">
           <div className="dm-skeleton h-6 w-52" />
@@ -200,7 +200,7 @@ export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () =>
         <div className="dm-card">
           <h2 className="text-lg font-semibold text-[#0f172a]">Historical chart replay</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#475569]">
-            No aggregate replay is available for this workspace. Use the historical import above to
+            No aggregate replay is available for this workspace. Use Import files to
             bring customer events into scoring.
           </p>
         </div>
@@ -239,7 +239,7 @@ export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () =>
                     {(
                       [
                         ['actual', 'Supplied exports'],
-                        ['synthetic', 'Synthetic full scale'],
+                        ['synthetic', 'Sample data'],
                       ] as const
                     ).map(([key, label]) => (
                       <button
@@ -646,6 +646,7 @@ export const SignalSimulatorView: React.FC<{ theme?: 'dark' | 'light' }> = () =>
           </section>
         );
       })()}
+      </>}
     </div>
   );
 };
