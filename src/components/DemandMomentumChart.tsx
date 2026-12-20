@@ -30,7 +30,8 @@ interface MomentumPoint {
   fullDate: string;
   signals: number;
   surgeSignals: number;
-  avgScore: number;
+  avgScore: number | null;
+  cohort: string;
   dayDelta: number;
   isHighIntensity: boolean;
   isSignificantScoreIncrease: boolean;
@@ -39,7 +40,7 @@ interface MomentumPoint {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SCORE_TARGET_THRESHOLD = 75;
+
 
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -117,7 +118,7 @@ const MomentumTooltip: React.FC<CustomTooltipProps> = ({
               Avg account score
             </span>
             <span className="font-semibold text-[#0f172a]">
-              {point.avgScore.toFixed(1)} / 100
+              {point.avgScore?.toFixed(1) ?? 'No record'}
               {point.dayDelta !== 0 && (
                 <span
                   className={`ml-1.5 font-semibold ${
@@ -174,7 +175,7 @@ const MomentumTooltip: React.FC<CustomTooltipProps> = ({
 
           {showScore && point.isSignificantScoreIncrease && (
             <div>
-              <p className="font-semibold text-[#15803d]">Significant account score increase</p>
+              <p className="font-semibold text-[#15803d]">Score increase of at least 1.5 points</p>
               <p className="mt-0.5 leading-relaxed text-[#64748b] tabular-nums">
                 Average composite score climbed +{point.dayDelta.toFixed(1)} pts day-over-day
                 {point.topAccountName ? ` led by ${point.topAccountName}` : ''}.
@@ -213,6 +214,7 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
       return;
     }
 
+    setHistoryByAccount({});
     let active = true;
     Promise.allSettled(
       ids.map(async (id) => ({
@@ -306,38 +308,19 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
     const avgDailySignals = totalWindowSignals / 7;
     const computedIntensityThreshold = Math.max(2, Math.ceil(avgDailySignals * 1.35));
 
-    // Check whether recorded multi-day score history exists from the backend
-    const snapshotEntries = Object.entries(historyByAccount).filter(
-      ([, snaps]) => snaps.length >= 2
-    );
-    const hasRecordedHistory = snapshotEntries.length > 0;
-
-    // Fallback delta: use explicit scoreDelta7d when available, or infer observed intent lift from 7d signal cadence
-    const explicitAvgDelta =
-      accounts.length > 0
-        ? accounts.reduce((sum, a) => sum + (Number(a.scoreDelta7d) || 0), 0) / accounts.length
-        : 0;
-
-    const avgIntentContribution =
-      accounts.length > 0
-        ? accounts.reduce(
-            (sum, a) => sum + (Number(a.scoreAudit?.intent ?? a.scores.intentSurge) || 0) * 0.4,
-            0
-          ) / accounts.length
-        : 0;
-
-    const inferredSignalLift =
-      Math.abs(explicitAvgDelta) < 0.05 && totalWindowSignals > 0 && avgIntentContribution > 0
-        ? Math.min(avgIntentContribution * 0.35, Math.max(2, totalWindowSignals * 0.6))
-        : 0;
-
-    const effectiveDelta = Math.abs(explicitAvgDelta) >= 0.05 ? explicitAvgDelta : inferredSignalLift;
-    const startScore = Math.max(0, Math.min(100, avgCurrent - effectiveDelta));
-
-    const totalWeight = dailyCounts.reduce(
-      (sum, count) => sum + (totalWindowSignals > 0 ? count + 0.5 : 1),
-      0
-    );
+    // Compare only like-for-like sets of demand units, using one observation per day.
+    const history = new Map<string, Map<string, ScoreSnapshot>>();
+    for (const id of topAccountIdsKey.split(',')) {
+      for (const snap of historyByAccount[id] ?? []) {
+        const date = new Date(snap.scored_at);
+        if (!Number.isFinite(date.getTime()) || !Number.isFinite(snap.composite_score)) continue;
+        const key = toDateKey(date);
+        const records = history.get(key) ?? new Map<string, ScoreSnapshot>();
+        const previous = records.get(id);
+        if (!previous || Date.parse(previous.scored_at) < date.getTime()) records.set(id, snap);
+        history.set(key, records);
+      }
+    }
 
     const shortFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
     const fullFmt = new Intl.DateTimeFormat(undefined, {
@@ -346,49 +329,14 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
       day: 'numeric',
     });
 
-    const topAccountOverall = [...accounts].sort(
-      (a, b) => (b.scoreDelta7d || b.compositeScore) - (a.scoreDelta7d || a.compositeScore)
-    )[0]?.accountName;
-
-    let cumulativeWeight = 0;
-
-    const points: MomentumPoint[] = days.map((day, idx) => {
+    const points: MomentumPoint[] = days.map((day) => {
       const key = toDateKey(day);
-      const dayEndMs = day.getTime() + DAY_MS - 1;
       const bucket = buckets.get(key) || { signals: 0, surgeSignals: 0 };
 
-      let score = avgCurrent;
-      if (hasRecordedHistory && accounts.length > 0) {
-        const dayScores: number[] = [];
-        for (const [, snaps] of snapshotEntries) {
-          const sorted = [...snaps].sort(
-            (a, b) => Date.parse(a.scored_at) - Date.parse(b.scored_at)
-          );
-          let latest: ScoreSnapshot | null = null;
-          for (const snap of sorted) {
-            const t = Date.parse(snap.scored_at);
-            if (!Number.isNaN(t) && t <= dayEndMs) latest = snap;
-          }
-          if (latest) dayScores.push(latest.composite_score);
-          else if (sorted[0]) dayScores.push(sorted[0].composite_score);
-        }
-        if (dayScores.length > 0) {
-          score = dayScores.reduce((s, v) => s + v, 0) / dayScores.length;
-        }
-      } else if (accounts.length > 0) {
-        if (idx === 0) {
-          score = startScore;
-        } else if (idx === days.length - 1) {
-          score = avgCurrent;
-        } else {
-          const dayWeight = totalWindowSignals > 0 ? bucket.signals + 0.5 : 1;
-          cumulativeWeight += dayWeight;
-          const progress = totalWeight > 0 ? cumulativeWeight / totalWeight : idx / 6;
-          score = Math.max(0, Math.min(100, startScore + effectiveDelta * progress));
-        }
-      }
-
-      const roundedScore = Math.round(score * 10) / 10;
+      const records = history.get(key);
+      const roundedScore = records?.size
+        ? Math.round(10 * [...records.values()].reduce((sum, r) => sum + r.composite_score, 0) / records.size) / 10
+        : null;
       const isHighIntensity =
         bucket.signals > 0 &&
         (bucket.surgeSignals > 0 || bucket.signals >= computedIntensityThreshold);
@@ -400,53 +348,32 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
         signals: bucket.signals,
         surgeSignals: bucket.surgeSignals,
         avgScore: roundedScore,
+        cohort: JSON.stringify([...(records?.keys() ?? [])].sort()),
         dayDelta: 0,
         isHighIntensity,
         isSignificantScoreIncrease: false,
         topSignalTitle: bucket.topSignalTitle,
-        topAccountName: bucket.topAccountName || topAccountOverall,
+        topAccountName: bucket.topAccountName,
       };
     });
 
-    let maxPositiveDelta = 0;
-    let maxPositiveIdx = -1;
+    function change(a: MomentumPoint, b: MomentumPoint) {
+      return a.avgScore == null || b.avgScore == null || a.cohort !== b.cohort
+        ? null : Math.round((b.avgScore - a.avgScore) * 10) / 10;
+    }
     for (let i = 1; i < points.length; i++) {
-      const delta = Math.round((points[i].avgScore - points[i - 1].avgScore) * 10) / 10;
-      points[i].dayDelta = delta;
-      if (delta > maxPositiveDelta) {
-        maxPositiveDelta = delta;
-        maxPositiveIdx = i;
-      }
+      points[i].dayDelta = change(points[i - 1], points[i]) ?? 0;
+      points[i].isSignificantScoreIncrease = points[i].dayDelta >= 1.5;
     }
-
-    const netDelta7d =
-      points.length >= 2
-        ? Math.round((points[points.length - 1].avgScore - points[0].avgScore) * 10) / 10
-        : 0;
-
-    const scoreJumpCutoff = Math.max(1.5, Math.round((Math.max(netDelta7d, 0) / 3.5) * 10) / 10);
-    let anyJumpFlagged = false;
-    for (let i = 1; i < points.length; i++) {
-      if (points[i].dayDelta >= scoreJumpCutoff) {
-        points[i].isSignificantScoreIncrease = true;
-        anyJumpFlagged = true;
-      }
-    }
-    if (!anyJumpFlagged && maxPositiveIdx >= 1 && maxPositiveDelta >= 0.8) {
-      points[maxPositiveIdx].isSignificantScoreIncrease = true;
-    }
+    const netDelta7d = change(points[0], points[points.length - 1]);
 
     const flaggedIntensity = points.filter((p) => p.isHighIntensity);
     const flaggedScoreJumps = points.filter((p) => p.isSignificantScoreIncrease);
     const rangeText = `${shortFmt.format(days[0])} – ${shortFmt.format(days[days.length - 1])}`;
 
-    const note = hasRecordedHistory
-      ? 'The score line uses recorded scores. Markers highlight unusual activity and score increases.'
-      : Math.abs(explicitAvgDelta) >= 0.05
-        ? 'Reference lines mark the High Intensity signal threshold, telemetry peaks, and significant day-over-day account score increases.'
-        : inferredSignalLift > 0
-          ? 'The score trend is estimated from activity. Markers highlight unusually active days and score increases.'
-          : 'Dashed reference lines mark the High Intensity signal threshold and the 75-point qualification score benchmark.';
+    const note = points.some(p => p.avgScore != null)
+      ? 'Daily scores use the latest recorded snapshot per unit among the top six. Gaps indicate missing history. Changes compare identical groups only.'
+      : 'No score snapshots for this period. Activity alone cannot establish a score trend.';
 
     return {
       data: points,
@@ -459,7 +386,7 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
       scoreJumpDays: flaggedScoreJumps,
       dataSourceNote: note,
     };
-  }, [accounts, signals, historyByAccount]);
+  }, [accounts, signals, historyByAccount, topAccountIdsKey]);
 
   const isEmpty = accounts.length === 0 && signals.length === 0;
   const maxSignals = Math.max(...data.map((d) => d.signals), intensityThreshold + 1, 4);
@@ -500,9 +427,9 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
     return markers;
   }, [data, showScore, showSignals]);
 
-  const deltaTone =
+  const deltaTone = avgDelta7d == null ? "text-slate-600" :
     avgDelta7d > 0 ? 'text-[#15803d]' : avgDelta7d < 0 ? 'text-[#b91c1c]' : 'text-[#64748b]';
-  const deltaText =
+  const deltaText = avgDelta7d == null ? "—" :
     avgDelta7d > 0
       ? `+${avgDelta7d.toFixed(1)} pts`
       : avgDelta7d < 0
@@ -517,7 +444,7 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
             7-day demand momentum
           </h2>
           <p className="mt-1 text-[13px] text-[#64748b]">
-            Daily telemetry signal volume alongside average composite account score ({windowLabel}).
+            Daily signals and scores for up to six top demand units ({windowLabel}).
           </p>
         </div>
 
@@ -568,14 +495,14 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
         <>
           <div className="mt-5 flex flex-wrap items-baseline gap-x-8 gap-y-3 border-y border-[#f1f5f9] py-3.5 text-sm">
             <div>
-              <span className="text-xs text-[#64748b]">Avg composite score</span>
+              <span className="text-xs text-[#64748b]">Current average · all units</span>
               <p className="mt-0.5 text-lg font-semibold tabular-nums text-[#0f172a]">
                 {currentAvgScore.toFixed(1)}
                 <span className="text-xs font-normal text-[#64748b]"> / 100</span>
               </p>
             </div>
             <div>
-              <span className="text-xs text-[#64748b]">7-day score change</span>
+              <span className="text-xs text-[#64748b]">7-day change · top units</span>
               <p className={`mt-0.5 text-lg font-semibold tabular-nums ${deltaTone}`}>
                 {deltaText}
               </p>
@@ -687,23 +614,6 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
                   />
                 )}
 
-                {showScore && (
-                  <ReferenceLine
-                    yAxisId="score"
-                    y={SCORE_TARGET_THRESHOLD}
-                    stroke="#15803d"
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.45}
-                    label={{
-                      value: `Score target (${SCORE_TARGET_THRESHOLD})`,
-                      position: 'insideTopRight',
-                      fill: '#15803d',
-                      fontSize: 11,
-                      fontWeight: 500,
-                    }}
-                  />
-                )}
-
                 {verticalMarkers.map((marker) => (
                   <ReferenceLine
                     key={marker.label}
@@ -770,7 +680,7 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
                       key={`jump-${point.dateKey}`}
                       yAxisId="score"
                       x={point.label}
-                      y={point.avgScore}
+                      y={point.avgScore!}
                       r={5.5}
                       fill="#15803d"
                       stroke="#ffffff"
@@ -795,7 +705,7 @@ export const DemandMomentumChart: React.FC<DemandMomentumChartProps> = ({
               )}
               {scoreJumpDays.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 text-[#475569]">
-                  <span className="font-semibold text-[#15803d]">Significant score increases:</span>
+                  <span className="font-semibold text-[#15803d]">Increases of at least 1.5 points:</span>
                   <span>
                     {scoreJumpDays
                       .map((d) => `${d.label} (+${d.dayDelta.toFixed(1)} pts)`)

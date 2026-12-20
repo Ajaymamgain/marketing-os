@@ -106,14 +106,14 @@ export function AdMetrics({workspace}:Props){
  }
  const score=([s,i,c]:number[])=>sort==='CTR'?(i?c/i:-1):sort==='Clicks'?c:sort==='Impressions'?i:s;
  const sorted=[...groups.entries()].sort((a,b)=>score(b[1])-score(a[1]));
- const maxSpend=Math.max(0,...sorted.map(x=>x[1][0]));
+ const maxSpend=sorted.reduce((max,row)=>Math.max(max,row[1][0]),0);
  const range=rows.length?[rows.map(x=>x.start).sort()[0],rows.map(x=>x.end).sort().at(-1)].join(' – '):'';
  return <section className="cv-pane dm-ad-report">
   <div className="dm-ad-head"><div><h2>Campaign performance</h2><p className="cv-caption">{account?'Sample data only · No provider connection':workspace?.ad_metrics?.length?'Historical import'+(range?' · '+range:''):'No historical workbook available'}</p></div>
    <select className="dm-input" aria-label="Report source" value={account} onChange={e=>{setAccount(e.target.value);setMonth('');setQuery('')}}>
     {!isDemoMode()&&<option value="">Workspace metrics</option>}{isDemoMode()&&samples.map(x=><option key={x} value={x}>Sample · {x}</option>)}</select></div>
-  <div className="dm-ad-controls">
-   {['linkedin','google'].map(p=><button key={p} className="dm-button" aria-pressed={p===platform} onClick={()=>{setPlatform(p);setMonth('');setQuery('')}}>{p==='linkedin'?'LinkedIn':'Google Ads'}</button>)}
+  <div className="dm-ad-controls" role="group" aria-label="Campaign filters">
+   {['linkedin','google'].map(p=><button key={p} className="dm-button" aria-pressed={p===platform} onClick={()=>{setPlatform(p);setMonth('');setQuery('')}}>{platform===p && <span aria-hidden="true">✓ </span>}{p==='linkedin'?'LinkedIn':'Google Ads'}</button>)}
    {!account&&<select aria-label="Month" className="dm-input" value={month} onChange={e=>setMonth(e.target.value)}><option value="">All months</option>{months.map(m=><option key={m}>{m}</option>)}</select>}
    <select aria-label="Rank campaigns by" className="dm-input" value={sort} onChange={e=>setSort(e.target.value)}>{labels.slice(0,4).map(x=><option key={x} value={x}>Highest {x}</option>)}</select>
    <input type="search" className="dm-input" aria-label="Search campaigns" placeholder="Search campaigns" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -122,7 +122,7 @@ export function AdMetrics({workspace}:Props){
   {!sorted.length?<p>No reported metrics for this selection.</p>:<>
   <div className="dm-ad-grid">{rates(spend,impressions,clicks).map((value,i)=><div key={i}><small>{labels[i]}</small><strong>{value}</strong></div>)}</div>
   <p className="cv-caption">{sorted.length} campaigns · {account?'Fictional accounts and metrics.':fmt(count-missing)+' rows with metrics · '+fmt(missing)+' blank rows excluded · Currency unspecified'}</p>
-  <div className="dm-ad-scroll"><table><thead><tr><th>Campaign</th>{labels.map(k=><th key={k}>{k}</th>)}</tr></thead>
+  <div className="dm-ad-scroll" tabIndex={0} role="region" aria-label="Campaign results"><table aria-label="Performance by campaign. Bars show spend relative to the largest spend."><thead><tr><th>Campaign</th>{labels.map(k=><th key={k}>{k}</th>)}</tr></thead>
   <tbody>{sorted.map(([name,[s,i,c]])=><tr key={name}><td>{name}<div style={{width:(maxSpend?100*s/maxSpend:0)+'%'}}/></td>{rates(s,i,c).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></>}
  </section>
 }

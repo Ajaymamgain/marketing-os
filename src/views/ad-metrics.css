@@ -2,7 +2,6 @@
 .dm-ad-head{justify-content:space-between}
 .cv-root .dm-ad-head select,.cv-root .dm-ad-controls select{width:auto;max-width:100%}
 .dm-ad-controls input{flex:1 1 180px}
-.dm-ad-controls button[aria-pressed=true]{color:white;background:#24282e}
 .dm-ad-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:1px;background:#e4e7ec;border:1px solid #e4e7ec;border-radius:10px;overflow:hidden;margin:14px 0}
 .dm-ad-grid>div{background:#fafbfc;padding:14px}
 .dm-ad-grid small,.dm-ad-log details{font-size:13px;color:#505e71}
@@ -28,3 +27,36 @@
 .dm-real-ads .dm-image-ad{grid-column:1/-1;border-color:#c6d9ee;background:#f8fbff}
 .dm-image-ad img{float:left;margin:0 18px 8px 0;border-radius:8px}
 .dm-real-ads .dm-image-ad h3{margin-top:6px}
+
+/* Maintain contrast against the shared workspace button rules. */
+.hex-app .dm-ad-report .dm-ad-controls .dm-button,
+.hex-app .dm-ad-report .dm-input {
+  min-height:42px; max-width:100%; background:#fff!important;
+  color:#243448!important; border:1px solid #bbc7d5!important;
+}
+.hex-app .dm-ad-report .dm-ad-controls .dm-button:hover {
+  background:#f1f6fb!important; border-color:#77889a!important;
+}
+.hex-app .dm-ad-report .dm-ad-controls .dm-button[aria-pressed=true],
+.hex-app .work-filters button[aria-pressed=true] {
+  background:#fff1e7!important; color:#89300c!important;
+  border-color:#d56837!important; font-weight:650;
+}
+.hex-app .dm-ad-report :is(button,select,input):focus-visible {
+  outline:3px solid #2165b0!important; outline-offset:2px;
+}
+.hex-app .dm-ad-report .dm-input::placeholder {color:#566579; opacity:1}
+.hex-app .dm-ad-report .dm-ad-grid>div,
+.hex-app .dm-ad-report .dm-ad-scroll :is(td,th) {background:#fff;color:#172b42}
+.hex-app .dm-ad-report .dm-ad-scroll th {background:#f2f6fa;color:#41546b}
+.hex-app .dm-ad-report .dm-ad-scroll tbody tr:hover td {background:#f4f9ff}
+.hex-app .dm-ad-report .dm-ad-scroll td div {height:6px;background:#2676ce}
+.hex-app .dm-ad-report .dm-ad-grid>div {border-top:3px solid #93c3ed}
+.hex-app .dm-ad-report .dm-ad-grid>div:nth-child(n+4) {border-color:#65c1ae}
+.hex-app .dm-ad-report .dm-ad-grid strong {font-size:21px;overflow-wrap:anywhere}
+@media(max-width:680px) {
+  .dm-ad-report .dm-ad-controls button {flex:1}
+  .dm-ad-report .dm-ad-controls :is(select,input),.dm-ad-report .dm-ad-head select {flex:1 1 100%;min-width:0}
+  .dm-ad-report .dm-ad-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dm-ad-report .dm-ad-scroll :is(th,td):first-child {min-width:140px}
+}
