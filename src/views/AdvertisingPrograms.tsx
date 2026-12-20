@@ -6,7 +6,7 @@ const sample={strategies:[{id:'demo',name:'Enterprise nurture'}],watches:[{domai
   scans:[{domain:'prism.example',platform:'linkedin',status:'checked',added:3,changed:1}],batches:[],sandbox:false};
 type Board = Omit<typeof sample,'batches'> & {batches:{id:string;strategy:string;total:number;status:string}[]};
 type Preview={id:string;companies:number;total:number;audiences:number;exclusions:Record<string,number>;sample:string[]};
-type Batch={id:string;status:string;total:number;offset:number;counts:Record<string,number>;items:{seq:number;copy:string;status:string;targets:string[][];receipt?:{creative?:string;sync?:string;step?:string;conversion?:string}}[]};
+type Batch={sync?:{status:string;added?:number;removed?:number;conversion?:string};id:string;status:string;total:number;offset:number;counts:Record<string,number>;items:{seq:number;copy:string;status:string;targets:string[][];receipt?:{creative?:string;sync?:string;step?:string;conversion?:string}}[]};
 
 export function AdvertisingPrograms({demo}:{demo:boolean}){
  const [board,set]=useState<Board|null>(demo?sample:null);
@@ -26,7 +26,7 @@ export function AdvertisingPrograms({demo}:{demo:boolean}){
      if(action==='authorize'){window.location.assign(data.url);return}
      if(action==='preview'){show(data);open(undefined)}
      if(['detail','stage','cancel'].includes(action)){open(data);show(undefined)}
-     if(action==='dispatch')open(await connectorPost(endpoint,{action:'detail',id:fields.id}));
+     if(action==='dispatch'||action==='sync')open(await connectorPost(endpoint,{action:'detail',id:fields.id}));
      set(action==='status'?data:await connectorPost(endpoint,{action:'status'}));
    }catch(e){warn(e instanceof Error?e.message:'Could not load this playbook.')}
    finally{wait(false)}
@@ -55,6 +55,8 @@ export function AdvertisingPrograms({demo}:{demo:boolean}){
  {board?.batches.map(b=><button key={b.id} className="dm-button" disabled={busy} style={{margin:'10px 8px 0 0'}} onClick={()=>call('detail',{id:b.id})}>{b.id.slice(0,8)} · {b.total} drafts · {b.status}</button>)}
  {batch&&<div><h3>Batch {batch.id.slice(0,8)}</h3>
  <p>{Object.entries(batch.counts).map(([k,v])=>v+' '+k).join(' · ')}</p>
+ <p>Hourly audience check · {batch.sync?.status??'pending'} · {batch.sync?.added??'—'} added · {batch.sync?.removed??'—'} removed · Conversion route {batch.sync?.conversion??'not verified'}</p>
+ <button className="dm-button" disabled={busy} onClick={()=>call('sync',{id:batch.id})}>Check audience and conversion route</button>
  <fieldset disabled={busy} style={{display:'flex',gap:10,flexWrap:'wrap'}}>
  {['Previous','Refresh','Next'].map((label,i)=>{const offset=batch.offset+(i-1)*25;return <button className="dm-button" key={label} disabled={offset<0||offset>=batch.total} onClick={()=>call('detail',{id:batch.id,offset})}>{label}</button>})}
  {batch.status==='paused'&&<button className="dm-button" onClick={()=>call('cancel',{id:batch.id})}>Cancel pending drafts</button>}
