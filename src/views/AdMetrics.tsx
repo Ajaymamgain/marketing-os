@@ -89,6 +89,9 @@ export function AdMetrics({workspace}:Props){
  const [month,setMonth]=useState('');
  const [sort,setSort]=useState('Spend');
  const [query,setQuery]=useState('');
+ const [page,setPage]=useState(0);
+ const pageSize=50;
+ useEffect(()=>setPage(0),[account,platform,month,query,sort]);
  const all:AdMetric[]=account?campaigns.map((campaign,i)=>{
    const k=(samples.indexOf(account)+1)*(platform==='linkedin'?7:13)*(i+1);
    return {platform,campaign,month:'Sample',start:'',end:'',rows:1,missing:0,spend:k*23+i*63,impressions:k*1821,clicks:k*(9+i*2)};
@@ -106,6 +109,9 @@ export function AdMetrics({workspace}:Props){
  }
  const score=([s,i,c]:number[])=>sort==='CTR'?(i?c/i:-1):sort==='Clicks'?c:sort==='Impressions'?i:s;
  const sorted=[...groups.entries()].sort((a,b)=>score(b[1])-score(a[1]));
+ const pages=Math.ceil(sorted.length/pageSize);
+ const current=Math.min(page, Math.max(0,pages-1));
+ const start=current*pageSize;
  const maxSpend=sorted.reduce((max,row)=>Math.max(max,row[1][0]),0);
  const range=rows.length?[rows.map(x=>x.start).sort()[0],rows.map(x=>x.end).sort().at(-1)].join(' – '):'';
  return <section className="cv-pane dm-ad-report">
@@ -121,8 +127,13 @@ export function AdMetrics({workspace}:Props){
   {!account && workspace?.ad_metrics && <AdPreview key={platform} platform={platform}/> }
   {!sorted.length?<p>No reported metrics for this selection.</p>:<>
   <div className="dm-ad-grid">{rates(spend,impressions,clicks).map((value,i)=><div key={i}><small>{labels[i]}</small><strong>{value}</strong></div>)}</div>
-  <p className="cv-caption">{sorted.length} campaigns · {account?'Fictional accounts and metrics.':fmt(count-missing)+' rows with metrics · '+fmt(missing)+' blank rows excluded · Currency unspecified'}</p>
-  <div className="dm-ad-scroll" tabIndex={0} role="region" aria-label="Campaign results"><table aria-label="Performance by campaign. Bars show spend relative to the largest spend."><thead><tr><th>Campaign</th>{labels.map(k=><th key={k}>{k}</th>)}</tr></thead>
-  <tbody>{sorted.map(([name,[s,i,c]])=><tr key={name}><td>{name}<div style={{width:(maxSpend?100*s/maxSpend:0)+'%'}}/></td>{rates(s,i,c).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></>}
+  <p className="cv-caption">{fmt(sorted.length)} {sorted.length===1?'campaign':'campaigns'} · {account?'Fictional accounts and metrics.':fmt(count-missing)+' rows with metrics · '+fmt(missing)+' blank rows excluded · Currency unspecified'}</p>
+  {pages>1 && <nav className="dm-ad-controls" aria-label="Campaign pages">
+    <button className="dm-button" disabled={!current} onClick={()=>setPage(current-1)}>Previous</button>
+    <span aria-live="polite">{fmt(start+1)}–{fmt(Math.min(start+pageSize,sorted.length))} of {fmt(sorted.length)}</span>
+    <button className="dm-button" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>Next</button>
+  </nav>}
+  <div key={current} className="dm-ad-scroll" tabIndex={0} role="region" aria-label="Campaign results"><table aria-label="Performance by campaign. Bars show spend relative to the largest spend."><thead><tr><th>Campaign</th>{labels.map(k=><th key={k}>{k}</th>)}</tr></thead>
+  <tbody>{sorted.slice(start,start+pageSize).map(([name,[s,i,c]])=><tr key={name}><td>{name}<div style={{width:(maxSpend?100*s/maxSpend:0)+'%'}}/></td>{rates(s,i,c).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></>}
  </section>
 }
