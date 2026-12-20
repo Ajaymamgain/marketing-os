@@ -1,3 +1,4 @@
+import {AdvertisingPrograms} from './AdvertisingPrograms';
 import {LinkedInPlaybook} from './LinkedInPlaybook';
 import {ConversionSync} from './ConversionSync';
 import {MarketoGuide} from './MarketoGuide';
@@ -59,7 +60,7 @@ interface Props {
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
-type PlaybookSurface = 'linkedin' | 'sync' | 'guide' | 'library' | 'preview' | 'setup' | 'lift';
+type PlaybookSurface = 'bulk' | 'linkedin' | 'sync' | 'guide' | 'library' | 'preview' | 'setup' | 'lift';
 type LibraryScope = 'all' | 'managed' | 'custom';
 
 type ManagedPlaybook = {
@@ -79,12 +80,13 @@ const channels = [
   {id:'library',label:'Library', icon:Layers},
   {id:'preview',label:'Marketo', logo:'marketo'},
   {id:'linkedin',label:'LinkedIn Ads', logo:'linkedin_ads'},
+  {id:'bulk',label:'Ad batches',icon:Layers},
   {id:'sync',label:'Conversion sync', icon:RefreshCw},
 ] as const;
 
 const readPlaybookSurface = (): PlaybookSurface => {
   const param = new URLSearchParams(window.location.search).get('playbook_view');
-  if (param === 'linkedin' || param === 'sync' || param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
+  if (param === 'bulk' || param === 'linkedin' || param === 'sync' || param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
   return 'library';
 };
 
@@ -631,6 +633,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           <h1>Strategies</h1>
           <p>{surface==='library'?'Choose a playbook to review its audience and next steps.':
             marketo?'Check who qualifies for nurture and choose the Marketo list.':
+            surface==='bulk'?'Prepare paused ads and monitor competitor activity.':
             surface==='linkedin'?'Review the audience, image ad and conversion settings before saving a draft.':
             'Choose which CRM milestones to send to ad platforms.'}</p>
         </div>
@@ -668,6 +671,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </p>
       )}
 
+      {surface==='bulk' && <AdvertisingPrograms key={String(demoMode)} demo={demoMode}/>}
       {surface==='linkedin' && <LinkedInPlaybook key={String(demoMode)} demo={demoMode} startBrief={startLinkedIn}/>}
       {surface==='sync' && <ConversionSync demo={demoMode}/> }
       {surface==='guide' && <MarketoGuide demo={demoMode} accounts={accounts} selected={selectedAccount}
