@@ -1,4 +1,5 @@
 import {MetaAccess} from '../components/ConnectionAccess';
+import {MetaAudiences} from '../components/MetaAudiences';
 import {connectorPost} from '../services/api';
 import './provider-workspace.css';
 import { IntakeSources } from '../components/IntakeSources';
@@ -607,7 +608,7 @@ export const DataConnectorsView: React.FC<Props> = ({ connectors: initial, onApp
       {selected==='marketo' && (modal==='marketo'||modal==='endpoint'||modal==='tools') && <button type="button" className="mk-back" disabled={busy} onClick={showMarketo}>← Back to Marketo</button>}
       {error && <p className="connections-dialog-error" role="alert">{error}</p>}
       {modal==='add' && <><p>Add the MCP URL and authentication header supplied by your provider. Verification discovers tools; it does not automatically grant writes or import records.</p><div className="connections-add-list">{providers.filter(p=>p.id!=='parallel' && !p.id.startsWith('custom_')).map(p => <button key={p.id} onClick={() => { setSelected(p.id); setEndpointForm({ ...ENDPOINT_FORM,server_url:connectors.find(c=>c.id===p.id)?.mcpServerUrl || '',documentation_url:p.docs }); setHeaders((connectors.find(c=>c.id===p.id)?.mcpHeaderNames?.length?connectors.find(c=>c.id===p.id)!.mcpHeaderNames:p.id==='marketo'?MARKETO_HEADERS:['Authorization'])!.map(name=>({name,value:''})));setModal('endpoint'); }}><span className="connections-provider-logo" style={{ color:p.color }}><Logo id={p.id}/></span><span><strong>{p.name}</strong><small>{'MCP server'}</small></span><ChevronRight size={16}/></button>)}<button className="connections-custom-button" onClick={()=>{setSelected('custom');setCustomName('');setHeaders([{name:'Authorization',value:''}]);setEndpointForm(ENDPOINT_FORM);setModal('endpoint');}}><Plus size={17}/>Add custom MCP server</button></div></>}
-      {modal==='details' && selected==='meta_ads' && owner && !demo ? <><MetaAccess initial={meta} onChange={setMeta}/><details><summary>Optional external MCP server</summary><button className="connection-button" onClick={()=>openSetup('meta_ads')}>Custom settings</button></details></> : modal==='details' && selected==='marketo' ? <div className="mk-hub">
+      {modal==='details' && selected==='meta_ads' && demo ? <MetaAudiences/> : modal==='details' && selected==='meta_ads' && owner && !demo ? <><MetaAccess initial={meta} onChange={setMeta}/><details><summary>Optional external MCP server</summary><button className="connection-button" onClick={()=>openSetup('meta_ads')}>Custom settings</button></details></> : modal==='details' && selected==='marketo' ? <div className="mk-hub">
         <p>Connect once for data sync and Adobe MCP. Choose which tools may read workspace data.</p>
         {message && <div role="status" className="mk-feedback">{message}</div>}
         <section>

@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {CheckCircle2, CircleAlert, RefreshCw, ShieldCheck} from 'lucide-react';
 import {connectorPost} from '../services/api';
+import {MetaAudiences} from './MetaAudiences';
 import './connection-access.css';
 
 type Checks = {checks: Record<string,boolean>, issues?:Record<string,string>,checked_at?:string};
@@ -59,8 +60,8 @@ export function MetaAccess({initial,onChange}:{initial:any,onChange:(v:any)=>voi
   }
   const connected=initial?.status==='connected';
   return <div className="mk-hub">
-    <section><header><h3>Facebook &amp; Instagram</h3><span>{connected?'Connected':'Read only'}</span></header>
-    <p>Connect Meta once to read campaigns and custom audiences. No ad edits or audience uploads.</p>
+    <section><header><h3>Facebook &amp; Instagram · Reporting</h3><span>{connected?'Connected':'Read only'}</span></header>
+    <p>Connect Meta once to read campaigns and reporting access. Separate from the custom audiences grant below. No ad edits or audience uploads.</p>
     {initial?.status==='setup_required'?<p>Ask your workspace administrator to configure the Meta app and OAuth callback.</p>:
     <div className="connections-dialog-actions">
       <button className="connection-button is-primary" disabled={busy} onClick={()=>act('connect')}>{connected?'Reconnect':'Connect Meta Ads'}</button>
@@ -73,5 +74,6 @@ export function MetaAccess({initial,onChange}:{initial:any,onChange:(v:any)=>voi
       {accounts?.length===0&&<p>No accessible advertisers found.</p>}</section>
       <ConnectionAccess key={initial.customer_id} account={initial.customer_id} provider="meta-ads"/></>}
     {error&&<p role="alert">{error}</p>}
+    <MetaAudiences/>
   </div>
 }
