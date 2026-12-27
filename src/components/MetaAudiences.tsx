@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ExternalLink,
   Loader2,
   RefreshCw,
   Search,
@@ -25,15 +26,33 @@ interface MetaSelectedAdAccount {
   name: string;
 }
 
+interface MetaSelectedPage {
+  id: string;
+  name: string;
+  category?: string | null;
+  about?: string | null;
+  website?: string | null;
+  link?: string | null;
+}
+
+interface MetaPageOption {
+  id: string;
+  name: string;
+}
+
 interface MetaAudiencesConnection {
   status: string;
   availableAdAccounts: MetaAdAccountOption[];
   selectedAdAccount: MetaSelectedAdAccount | null;
+  selectedPage?: MetaSelectedPage | null;
+  pageAccessActive?: boolean;
+  pageCheckedAt?: string | null;
 }
 
 interface MetaConnectionPayload {
   configured: boolean;
   connection: MetaAudiencesConnection | null;
+  pageCheckedAt?: string | null;
 }
 
 interface MetaApproximateCount {
@@ -65,6 +84,40 @@ const SAMPLE_CONNECTION: MetaAudiencesConnection = {
   selectedAdAccount: {
     id: 'act_000000101',
     name: 'Northwind Sample Demand (Fictional)',
+  },
+  selectedPage: {
+    id: '000000000901',
+    name: 'Northwind Sample Brand',
+    category: 'Software Company',
+    about: 'Fictional B2B demand platform Page metadata for local sample verification.',
+    website: 'https://northwind.example',
+    link: 'https://www.facebook.com/northwindsample',
+  },
+  pageAccessActive: false,
+  pageCheckedAt: '2026-12-20T18:30:00.000Z',
+};
+
+const SAMPLE_PAGES: MetaPageOption[] = [
+  { id: '000000000901', name: 'Northwind Sample Brand' },
+  { id: '000000000902', name: 'Northwind Sample Labs' },
+];
+
+const SAMPLE_PAGE_DETAILS: Record<string, MetaSelectedPage> = {
+  '000000000901': {
+    id: '000000000901',
+    name: 'Northwind Sample Brand',
+    category: 'Software Company',
+    about: 'Fictional B2B demand platform Page metadata for local sample verification.',
+    website: 'https://northwind.example',
+    link: 'https://www.facebook.com/northwindsample',
+  },
+  '000000000902': {
+    id: '000000000902',
+    name: 'Northwind Sample Labs',
+    category: 'Research & Development',
+    about: 'Fictional product research and community Page for local sample verification.',
+    website: 'https://labs.northwind.example',
+    link: 'https://www.facebook.com/northwindsamplelabs',
   },
 };
 
@@ -129,6 +182,46 @@ function formatSubtype(subtype?: string | null): string {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+function formatCheckedAt(value?: string | null): string {
+  if (!value || Number.isNaN(Date.parse(value))) return 'Not checked yet';
+  return new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function safeExternalUrl(raw?: string | null): string | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+class MetaAudienceHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function isPageAccessExpiredError(cause: unknown): boolean {
+  if (cause instanceof MetaAudienceHttpError && (cause.status === 401 || cause.status === 403)) {
+    return true;
+  }
+  const text = cause instanceof Error ? cause.message.toLowerCase() : '';
+  return (
+    text.includes('expired') ||
+    text.includes('reconnect') ||
+    text.includes('reauthoriz') ||
+    text.includes('inactive') ||
+    text.includes('page access')
+  );
+}
+
 function validateFacebookOAuthUrl(rawUrl: unknown): string {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
     throw new Error('Authorization URL was missing from server response.');
@@ -184,7 +277,7 @@ async function metaAudienceRequest<T>(
       (payload && typeof payload.error === 'string' && payload.error.trim()) ||
       (payload && typeof payload.message === 'string' && payload.message.trim()) ||
       `Request failed (${response.status})`;
-    throw new Error(message);
+    throw new MetaAudienceHttpError(message, response.status);
   }
   if (!payload || typeof payload !== 'object' || !('data' in payload)) {
     throw new Error('Unexpected response format from Meta audiences endpoint.');
@@ -225,6 +318,11 @@ export function MetaAudiences() {
   const [audienceError, setAudienceError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const [pages, setPages] = useState<MetaPageOption[] | null>(null);
+  const [loadingPages, setLoadingPages] = useState(false);
+  const [pageError, setPageError] = useState('');
+  const [pageNotice, setPageNotice] = useState('');
+
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -233,6 +331,7 @@ export function MetaAudiences() {
   const mountedRef = useRef(true);
   const connectionSeqRef = useRef(0);
   const audiencesSeqRef = useRef(0);
+  const pagesSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -297,6 +396,9 @@ export function MetaAudiences() {
         setLoadingConnection(false);
         setError('');
         setMessage('');
+        setPages(null);
+        setPageError('');
+        setPageNotice('');
         setConfirmDisconnect(false);
         setAudiences(SAMPLE_AUDIENCES);
         setAudiencesLoaded(true);
@@ -310,15 +412,32 @@ export function MetaAudiences() {
         const data = await metaAudienceRequest<MetaConnectionPayload>('/connection');
         if (!mountedRef.current || seq !== connectionSeqRef.current) return;
         const isConfigured = Boolean(data?.configured);
-        const nextConnection = data?.connection ?? null;
+        const rawConnection = data?.connection ?? null;
+        const nextConnection: MetaAudiencesConnection | null = rawConnection
+          ? {
+              ...rawConnection,
+              pageAccessActive: Boolean(rawConnection.pageAccessActive),
+              pageCheckedAt: rawConnection.pageCheckedAt ?? data?.pageCheckedAt ?? null,
+              selectedPage: rawConnection.selectedPage ?? null,
+            }
+          : null;
         setConfigured(isConfigured);
         setConnection(nextConnection);
+        if (!nextConnection?.pageAccessActive) {
+          pagesSeqRef.current += 1;
+          setPages(null);
+          setLoadingPages(false);
+        }
         if (!isConfigured || nextConnection?.status !== 'connected') {
           audiencesSeqRef.current += 1;
+          pagesSeqRef.current += 1;
           setAudiences([]);
           setAudiencesLoaded(false);
           setAudienceError('');
           setLoadingAudiences(false);
+          setPages(null);
+          setPageError('');
+          setLoadingPages(false);
         }
       } catch (cause) {
         if (!mountedRef.current || seq !== connectionSeqRef.current) return;
@@ -392,7 +511,19 @@ export function MetaAudiences() {
         }
       );
       if (!mountedRef.current) return;
-      setConnection(updated);
+      setConnection((prev) => ({
+        ...updated,
+        selectedPage:
+          updated.selectedPage !== undefined ? updated.selectedPage : (prev?.selectedPage ?? null),
+        pageAccessActive:
+          updated.pageAccessActive !== undefined
+            ? Boolean(updated.pageAccessActive)
+            : Boolean(prev?.pageAccessActive),
+        pageCheckedAt:
+          updated.pageCheckedAt !== undefined
+            ? updated.pageCheckedAt
+            : (prev?.pageCheckedAt ?? null),
+      }));
       setMessage(
         updated.selectedAdAccount
           ? `Audience ad account set to ${updated.selectedAdAccount.name}.`
@@ -411,20 +542,168 @@ export function MetaAudiences() {
     }
   };
 
+  const handleStartPageOAuth = async () => {
+    if (busyAction) return;
+    setPageError('');
+    setPageNotice('');
+    if (demo) {
+      setConnection((prev) =>
+        prev
+          ? {
+              ...prev,
+              pageAccessActive: true,
+              pageCheckedAt: new Date().toISOString(),
+            }
+          : prev
+      );
+      setPageNotice(
+        'Sample simulation: Page access is active locally. No OAuth redirect or network request ran.'
+      );
+      return;
+    }
+    setBusyAction('page-connect');
+    try {
+      const data = await metaAudienceRequest<{ authorizationUrl: string }>(
+        '/oauth/start?page=verify',
+        { method: 'POST' }
+      );
+      const safeUrl = validateFacebookOAuthUrl(data?.authorizationUrl);
+      window.location.assign(safeUrl);
+    } catch (cause) {
+      if (!mountedRef.current) return;
+      setPageError(
+        cause instanceof Error && cause.message.trim()
+          ? cause.message
+          : 'Unable to start Facebook Page verification.'
+      );
+      void loadConnection(false);
+    } finally {
+      if (mountedRef.current) setBusyAction(null);
+    }
+  };
+
+  const handleLoadPages = async () => {
+    if (loadingPages || busyAction) return;
+    setPageError('');
+    setPageNotice('');
+    if (demo) {
+      if (!connection?.pageAccessActive) {
+        setPageError('Connect Page access first to simulate loading Business Pages.');
+        return;
+      }
+      setPages(SAMPLE_PAGES);
+      return;
+    }
+    const seq = ++pagesSeqRef.current;
+    setLoadingPages(true);
+    try {
+      const list = await metaAudienceRequest<MetaPageOption[]>('/pages');
+      if (!mountedRef.current || seq !== pagesSeqRef.current) return;
+      setPages(Array.isArray(list) ? list : []);
+    } catch (cause) {
+      if (!mountedRef.current || seq !== pagesSeqRef.current) return;
+      setPages(null);
+      setPageError(
+        cause instanceof Error && cause.message.trim()
+          ? cause.message
+          : 'Unable to load Business Pages.'
+      );
+      if (isPageAccessExpiredError(cause)) {
+        setConnection((prev) => (prev ? { ...prev, pageAccessActive: false } : prev));
+        void loadConnection(false);
+      }
+    } finally {
+      if (mountedRef.current && seq === pagesSeqRef.current) {
+        setLoadingPages(false);
+      }
+    }
+  };
+
+  const handleSelectPage = async (pageId: string) => {
+    if (!pageId || busyAction) return;
+    setPageError('');
+    setPageNotice('');
+    if (demo) {
+      const samplePage = SAMPLE_PAGE_DETAILS[pageId];
+      if (!samplePage) return;
+      setConnection((prev) =>
+        prev
+          ? {
+              ...prev,
+              selectedPage: samplePage,
+              pageCheckedAt: new Date().toISOString(),
+            }
+          : prev
+      );
+      setPages(null);
+      setPageNotice(`Sample simulation: Verified details loaded for ${samplePage.name}.`);
+      return;
+    }
+    setBusyAction('page-select');
+    try {
+      const updated = await metaAudienceRequest<MetaAudiencesConnection>('/connection/page', {
+        method: 'PUT',
+        body: { pageId },
+      });
+      if (!mountedRef.current) return;
+      setConnection((prev) => ({
+        ...updated,
+        availableAdAccounts:
+          updated.availableAdAccounts ?? prev?.availableAdAccounts ?? [],
+        selectedAdAccount:
+          updated.selectedAdAccount !== undefined
+            ? updated.selectedAdAccount
+            : (prev?.selectedAdAccount ?? null),
+        pageAccessActive:
+          updated.pageAccessActive !== undefined
+            ? Boolean(updated.pageAccessActive)
+            : Boolean(prev?.pageAccessActive),
+        pageCheckedAt:
+          updated.pageCheckedAt !== undefined
+            ? updated.pageCheckedAt
+            : new Date().toISOString(),
+      }));
+      setPages(null);
+      setPageNotice(
+        updated.selectedPage
+          ? `Business Page verified: ${updated.selectedPage.name}.`
+          : 'Business Page details updated.'
+      );
+    } catch (cause) {
+      if (!mountedRef.current) return;
+      setPageError(
+        cause instanceof Error && cause.message.trim()
+          ? cause.message
+          : 'Unable to read selected Business Page details.'
+      );
+      if (isPageAccessExpiredError(cause)) {
+        setPages(null);
+        setConnection((prev) => (prev ? { ...prev, pageAccessActive: false } : prev));
+        void loadConnection(false);
+      }
+    } finally {
+      if (mountedRef.current) setBusyAction(null);
+    }
+  };
+
   const handleConfirmDisconnect = async () => {
     if (demo || busyAction) return;
     setBusyAction('disconnect');
     setError('');
     setMessage('');
+    setPageError('');
+    setPageNotice('');
     try {
       await metaAudienceRequest<unknown>('/connection', { method: 'DELETE' });
       if (!mountedRef.current) return;
       audiencesSeqRef.current += 1;
+      pagesSeqRef.current += 1;
       setConfirmDisconnect(false);
       setConnection(null);
       setAudiences([]);
       setAudiencesLoaded(false);
       setAudienceError('');
+      setPages(null);
       setSearchQuery('');
       setMessage(
         'Meta audiences grant disconnected. Your separate Meta reporting access was not changed.'
@@ -457,6 +736,11 @@ export function MetaAudiences() {
   const badge = statusBadge(demo, loadingConnection, configured, connection);
   const canDisconnect = !demo && (isConnected || connection?.status === 'reconnect_required');
   const adAccounts = connection?.availableAdAccounts || [];
+  const selectedPage = connection?.selectedPage ?? null;
+  const pageAccessActive = Boolean(connection?.pageAccessActive);
+  const pageCheckedAt = connection?.pageCheckedAt ?? null;
+  const pageWebsiteHref = safeExternalUrl(selectedPage?.website);
+  const pageLinkHref = safeExternalUrl(selectedPage?.link);
   const isBusy = busyAction !== null;
 
   return (
@@ -661,6 +945,213 @@ export function MetaAudiences() {
                 </select>
               </label>
             )}
+          </div>
+
+          <div className="ma-subpanel" aria-labelledby="ma-page-heading">
+            <div className="ma-subhead">
+              <div className="ma-subhead-title">
+                <h4 id="ma-page-heading">Business Page</h4>
+                <span className="ma-readonly-tag">Read-only</span>
+              </div>
+              <span
+                className={`ma-page-status ${pageAccessActive ? 'is-active' : selectedPage ? 'is-inactive' : ''}`}
+              >
+                {pageAccessActive ? (
+                  <>
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    Access active
+                  </>
+                ) : selectedPage ? (
+                  <>
+                    <AlertTriangle size={12} aria-hidden="true" />
+                    Access inactive
+                  </>
+                ) : (
+                  'Optional'
+                )}
+              </span>
+            </div>
+
+            <p className="ma-scope-note">
+              Independent of advertiser access. Verifies Page identity only—no publishing or
+              campaign changes, and never changes the selected ad account.
+            </p>
+
+            {selectedPage && (
+              <dl className="ma-facts" aria-label="Last verified Business Page">
+                <div>
+                  <dt>Page name</dt>
+                  <dd>
+                    <strong>{selectedPage.name}</strong>
+                  </dd>
+                </div>
+                {selectedPage.category && (
+                  <div>
+                    <dt>Category</dt>
+                    <dd>{selectedPage.category}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Page ID</dt>
+                  <dd className="ma-mono">{selectedPage.id}</dd>
+                </div>
+                <div>
+                  <dt>Last checked</dt>
+                  <dd>{formatCheckedAt(pageCheckedAt)}</dd>
+                </div>
+                {selectedPage.about && (
+                  <div>
+                    <dt>About</dt>
+                    <dd>{selectedPage.about}</dd>
+                  </div>
+                )}
+                {selectedPage.website && (
+                  <div>
+                    <dt>Website</dt>
+                    <dd>
+                      {pageWebsiteHref ? (
+                        <a href={pageWebsiteHref} target="_blank" rel="noopener noreferrer">
+                          {selectedPage.website} <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      ) : (
+                        selectedPage.website
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {selectedPage.link && (
+                  <div>
+                    <dt>Facebook Page</dt>
+                    <dd>
+                      {pageLinkHref ? (
+                        <a href={pageLinkHref} target="_blank" rel="noopener noreferrer">
+                          View on Facebook <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      ) : (
+                        selectedPage.link
+                      )}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+
+            {!selectedPage && (
+              <p className="ma-scope-note">
+                No Business Page verified yet. Last checked: {formatCheckedAt(pageCheckedAt)}.
+              </p>
+            )}
+
+            {!pageAccessActive && selectedPage && (
+              <div className="ma-notice is-warning" role="status">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <div className="ma-notice-body">
+                  Page access is inactive or expired. Showing the last verified Page identity above.
+                  Reconnect Page access to choose a Page or refresh details.
+                </div>
+              </div>
+            )}
+
+            {pageNotice && (
+              <div className="ma-notice is-success" role="status" aria-live="polite">
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <div className="ma-notice-body">{pageNotice}</div>
+                <button
+                  type="button"
+                  className="ma-dismiss"
+                  aria-label="Dismiss Page status message"
+                  onClick={() => setPageNotice('')}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {pageError && (
+              <div className="ma-notice is-error" role="alert">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <div className="ma-notice-body">{pageError}</div>
+                <button
+                  type="button"
+                  className="ma-dismiss"
+                  aria-label="Dismiss Page error message"
+                  onClick={() => setPageError('')}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            <div className="ma-actions">
+              <button
+                type="button"
+                className="connection-button"
+                disabled={isBusy || loadingConnection || (!demo && !configured)}
+                onClick={() => void handleStartPageOAuth()}
+              >
+                {busyAction === 'page-connect' ? (
+                  <>
+                    <Loader2 size={14} className="ma-spin" aria-hidden="true" />
+                    Redirecting to Meta…
+                  </>
+                ) : pageAccessActive ? (
+                  'Reconnect Page access'
+                ) : selectedPage ? (
+                  'Reconnect Page access'
+                ) : (
+                  'Connect Page access'
+                )}
+              </button>
+
+              {pageAccessActive && (
+                <button
+                  type="button"
+                  className="ma-inline-btn"
+                  disabled={loadingPages || isBusy}
+                  onClick={() => void handleLoadPages()}
+                >
+                  {loadingPages ? (
+                    <Loader2 size={13} className="ma-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw size={13} aria-hidden="true" />
+                  )}
+                  {pages !== null ? 'Refresh Pages' : 'Choose business Page'}
+                </button>
+              )}
+            </div>
+
+            {pageAccessActive &&
+              pages !== null &&
+              (pages.length === 0 ? (
+                <div className="ma-empty" role="status">
+                  No Business Pages were returned for this Page access grant. Confirm your Meta
+                  account manages a Page and approved Page read access, then refresh.
+                </div>
+              ) : (
+                <div className="ma-list" role="group" aria-label="Choose a Facebook Business Page">
+                  {pages.map((page) => {
+                    const isSelected = selectedPage?.id === page.id;
+                    return (
+                      <button
+                        key={page.id}
+                        type="button"
+                        className={`ma-page-option ${isSelected ? 'is-selected' : ''}`}
+                        aria-pressed={isSelected}
+                        disabled={isBusy}
+                        onClick={() => void handleSelectPage(page.id)}
+                      >
+                        <span className="ma-page-copy">
+                          <span>{page.name}</span>
+                          <small className="ma-mono">ID {page.id}</small>
+                        </span>
+                        <span className="ma-page-action">
+                          {isSelected ? 'Verified' : busyAction === 'page-select' ? 'Reading…' : 'Read details'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
           </div>
 
           <div className="ma-subpanel">

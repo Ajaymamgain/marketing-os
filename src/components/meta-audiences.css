@@ -212,6 +212,7 @@
 
 .ma-select:focus-visible,
 .ma-search input:focus-visible,
+.ma-page-option:focus-visible,
 .ma-dismiss:focus-visible {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
@@ -321,6 +322,138 @@
   line-height: 1.45;
 }
 
+.ma-subhead-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ma-readonly-tag {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 2px 7px;
+  line-height: 1.4;
+}
+
+.ma-page-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #52627a;
+}
+
+.ma-page-status.is-active {
+  color: #067256;
+}
+
+.ma-page-status.is-inactive {
+  color: #92400e;
+}
+
+.ma-facts {
+  margin: 0;
+  padding: 8px 0;
+  border-block: 1px solid #e8ecf3;
+  display: grid;
+  gap: 6px;
+}
+
+.ma-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.ma-facts dt {
+  color: #52627a;
+  flex: none;
+}
+
+.ma-facts dd {
+  margin: 0;
+  color: #0f172a;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ma-facts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ma-page-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  text-align: left;
+  background: #ffffff;
+  border: 0;
+  border-bottom: 1px solid #eef2f6;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ma-page-option:last-child {
+  border-bottom: 0;
+}
+
+.ma-page-option:hover:not(:disabled) {
+  background: #f0f6ff;
+}
+
+.ma-page-option.is-selected {
+  background: #eff6ff;
+  color: #1e40af;
+  font-weight: 600;
+}
+
+.ma-page-option:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.ma-page-copy {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.ma-page-copy small {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #52627a;
+}
+
+.ma-page-action {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d4ed8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ma-page-option.is-selected .ma-page-action {
+  color: #067256;
+}
+
 .ma-inline-btn {
   display: inline-flex;
   align-items: center;
@@ -371,6 +504,15 @@
   }
 
   .ma-estimate {
+    text-align: left;
+  }
+
+  .ma-facts > div {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ma-facts dd {
     text-align: left;
   }
 }
