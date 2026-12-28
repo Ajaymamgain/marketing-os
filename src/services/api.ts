@@ -243,7 +243,9 @@ export async function fetchJevAutomationStatus(): Promise<JevAutomationStatus | 
   try {
     const res = await workspaceFetch(`${API_BASE}/v1/automation/status`, { credentials: 'include' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    const status = await res.json();
+    if (!status?.execution_policy || !status?.decision_engine) return null;
+    return status;
   } catch (err) {
     console.warn('[API] Could not fetch Jev automation status:', err);
     return null;
@@ -810,7 +812,10 @@ export async function fetchJevDecision(demandUnitKey: string): Promise<JevDecisi
 export async function fetchCustomPlaybooks(): Promise<CustomPlaybook[]> {
   const response = await workspaceFetch(`${API_BASE}/v1/custom-playbooks`, {credentials: 'include'});
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Could not load custom rules');
+  if (!response.ok) throw new Error(data?.error || 'Could not load custom rules');
+  if (!Array.isArray(data) || data.some(row => !row || typeof row.id !== 'string' || typeof row.name !== 'string')) {
+    throw new Error('Custom strategies are unavailable. Retry to refresh the list.');
+  }
   return data;
 }
 
