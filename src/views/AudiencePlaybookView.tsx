@@ -615,6 +615,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const eligibleUnitsForManaged = accounts.filter(a => a.committee.coverageScore > 0 &&
     a.scoreAudit?.routingState !== 'HOLD' && a.scoreAudit?.recommendedPlay===selectedStrategy?.item.id);
 
+  const openConnections = () => {
+    if (onNavigateTab) {
+      onNavigateTab('CONNECTORS');
+    } else {
+      window.location.hash = 'connections';
+    }
+  };
+
   function previewPlaybook(code: string) {
     if (playCode !== code) {
       setPlayCode(code);
@@ -655,7 +663,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       {marketo && <nav className="strategy-steps" aria-label="Marketo workflow">
         <button aria-current={surface==='preview'?'step':undefined} onClick={()=>setSurface('preview')}><ShieldCheck size={15}/> Eligibility</button>
         <ArrowRight size={14} aria-hidden/>
-        <button aria-current={surface==='setup'?'step':undefined} onClick={()=>selectedKey?setSurface('setup'):window.dispatchEvent(new Event('dm:choose-account'))}><Send size={15}/> List setup</button>
+        <button type="button" aria-current={surface==='setup'?'step':undefined} onClick={()=>setSurface('setup')}><Send size={15}/> List setup</button>
         <button aria-current={surface==='guide'?'page':undefined} onClick={()=>{
           if(demoMode){
             const unit=accounts.find(a=>a.id===demoNurtureKey);
@@ -938,17 +946,27 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         onClick={()=>{focusAccount(a);setPlayCode(pb.id);setSurface('preview')}}>
                         <strong>{a.accountName}</strong><span>{a.solutionTarget}</span><b>{a.compositeScore.toFixed(1)}</b><ArrowRight size={14}/>
                       </button>)}
-                      {!eligibleUnitsForManaged.length && <p>No matching recommendations with buying group coverage.</p>}
+                      {!eligibleUnitsForManaged.length && <p>{!accounts.length && !loading ? 'No demand units exist yet.' : 'No matching recommendations with buying group coverage.'}</p>}
+                      {!accounts.length && !loading && (
+                        <div className="dm-notice" role="status">
+                          <p>
+                            <strong>Enabled</strong> means this playbook rule is active in the workspace.{' '}
+                            <strong>Preview only</strong> means no Marketo static list is linked yet; link one after syncing a scored account and buying need.
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <button type="button" className="dm-button" onClick={openConnections}>
+                              Open Connections (Marketo Sync now) <ArrowRight size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       {eligibleUnitsForManaged.length>5 && <small>Showing the first 5 matches. Select any account above to check it.</small>}
                     </div>
                     <div className="pb-shortcuts">
                       <button type="button" className="dm-button" onClick={()=>{
                         if(!focusedDomain&&eligibleUnitsForManaged[0])focusAccount(eligibleUnitsForManaged[0]);
                         setPlayCode(pb.id);
-                        if (!selectedKey && !eligibleUnitsForManaged.length) {
-                          setSurface('preview');
-                          window.dispatchEvent(new Event('dm:choose-account'));
-                        } else setSurface('setup')
+                        setSurface('setup');
                       }}>Set up Marketo list <ArrowRight size={14}/></button>
                       <button type="button" className="dm-button" onClick={()=>onNavigateTab?.('LIFT')}>View lift</button>
                     </div>
@@ -1087,10 +1105,18 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           ))}
                         </ul>
                       ) : (
-                        <p className="pb-meta-muted">
-                          No demand units currently satisfy this rule with a supported Decision
-                          evaluation.
-                        </p>
+                        <div className="space-y-2">
+                          <p className="pb-meta-muted">
+                            {!accounts.length && !loading
+                              ? 'No demand units exist yet. Enabled rules are active in the workspace, but stay preview only until scored accounts are synced.'
+                              : 'No demand units currently satisfy this rule with a supported Decision evaluation.'}
+                          </p>
+                          {!accounts.length && !loading && (
+                            <button type="button" className="dm-button" onClick={openConnections}>
+                              Open Connections (Marketo Sync now) <ArrowRight size={14} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </>
@@ -1129,10 +1155,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             <section className="dm-panel pb-empty">
               <div className="marketo-start">
                 <img src="/assets/provider-logos/marketo.png" alt=""/>
-                <h2>{accounts.length?'Check an account for nurture':'No accounts to review'}</h2>
-                <p>{accounts.length?'Review consent, recent activity and buying group coverage before adding contacts to a list.':'Connect a source or import activity to check eligibility.'}</p>
+                <h2>{accounts.length?'Check an account for nurture':'Scored account required'}</h2>
+                <p>{accounts.length?'Review consent, recent activity and buying group coverage before adding contacts to a list.':'A scored account and buying need are required to link a Marketo list and preview eligibility. Open Connections and run Marketo Sync now to import accounts.'}</p>
                 {accounts.length?<button type="button" className="dm-button dm-button-primary" onClick={()=>window.dispatchEvent(new Event('dm:choose-account'))}>Choose account <ArrowRight size={15}/></button>:
-                  <button className="dm-button" onClick={()=>onNavigateTab?.('CONNECTORS')}>Review connections</button>}
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button type="button" className="dm-button dm-button-primary" onClick={openConnections}>Open Connections (Marketo Sync now) <ArrowRight size={15} aria-hidden="true"/></button>
+                    <button type="button" className="dm-button" onClick={()=>setSurface('library')}>Return to Library</button>
+                  </div>}
               </div>
             </section>
           ) : !plan && (selectedKey || loading) && !error ? (
@@ -1433,12 +1462,45 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 <button
                   type="button"
                   className="dm-button dm-button-secondary"
-                  onClick={() => setSurface('preview')}
+                  onClick={() => setSurface(!accounts.length && !loading ? 'library' : 'preview')}
                 >
-                  {selectedKey ? 'Account preview' : 'Choose account'}
+                  {selectedKey ? 'Account preview' : !accounts.length && !loading ? 'Return to Library' : 'Choose account'}
                   <ArrowRight size={15} aria-hidden="true" />
                 </button>
               </div>
+
+              {!selectedKey && !loading && (
+                <section className="dm-panel" role="status" aria-label="List setup prerequisite">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3>{accounts.length ? 'Select a scored account to link a list' : 'Scored account and buying need required'}</h3>
+                      <p className="dm-footnote mt-1">
+                        {accounts.length
+                          ? `Selected play: ${selectedPlayName}. Choose an account and buying need before saving a dedicated Marketo static list.`
+                          : `Selected play: ${selectedPlayName}. A scored account and buying need are required to link a Marketo static list. Sync Marketo in Connections first, then return here.`}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {!accounts.length ? (
+                        <button type="button" className="dm-button dm-button-primary" onClick={openConnections}>
+                          Open Connections (Marketo Sync now) <ArrowRight size={14} aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="dm-button dm-button-primary"
+                          onClick={() => window.dispatchEvent(new Event('dm:choose-account'))}
+                        >
+                          Choose account <ArrowRight size={14} aria-hidden="true" />
+                        </button>
+                      )}
+                      <button type="button" className="dm-button" onClick={() => setSurface('library')}>
+                        Return to Library
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
 
               <nav className="pb-setup-guide" aria-label="Marketo setup steps">
                 <ol className="pb-setup-guide-list">
@@ -1573,23 +1635,39 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     ) : !accounts.length && !loading ? (
                       <>
                         <p>
-                          No demand units have been imported yet. You can complete Step 1 above and
-                          browse Marketo assets below now; import accounts to map a play and test
-                          eligibility.
+                          A scored account and buying need are required to link a Marketo static
+                          list. Open Connections to run Marketo Sync now, or finish Step 1 above and
+                          browse Marketo assets below first.
                         </p>
-                        {onNavigateTab ? (
+                        <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
                             className="dm-button dm-button-primary"
-                            onClick={() => onNavigateTab('SIMULATOR')}
+                            onClick={openConnections}
                           >
-                            Open data imports <ArrowRight size={15} aria-hidden="true" />
+                            Open Connections (Marketo Sync now) <ArrowRight size={15} aria-hidden="true" />
                           </button>
-                        ) : (
-                          <a href="#simulator" className="dm-button dm-button-primary">
-                            Open data imports <ArrowRight size={15} aria-hidden="true" />
-                          </a>
-                        )}
+                          <button
+                            type="button"
+                            className="dm-button"
+                            onClick={() => setSurface('library')}
+                          >
+                            Return to Library
+                          </button>
+                          {onNavigateTab ? (
+                            <button
+                              type="button"
+                              className="dm-button"
+                              onClick={() => onNavigateTab('SIMULATOR')}
+                            >
+                              Open data imports
+                            </button>
+                          ) : (
+                            <a href="#simulator" className="dm-button">
+                              Open data imports
+                            </a>
+                          )}
+                        </div>
                       </>
                     ) : loading || (selectedKey && (configLoading || previewLoading)) ? (
                       <p role="status">Loading playbook mapping and account evidence…</p>
