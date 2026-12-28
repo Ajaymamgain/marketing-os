@@ -109,8 +109,7 @@ export function AudienceReview({
     <div className="ar-panel">
       <h3>Audience sync</h3>
       <p>
-        Use this rule across one or more platforms. Each platform needs its own
-        audience list.
+        Choose one or more platforms for the same audience.
       </p>
       <div className="ar-platforms">
         {providers.map((p) => (

@@ -24,3 +24,90 @@
 .marketo-start h2{color:#171a23;font-size:19px;font-weight:640}
 .marketo-start p{font-size:14px;line-height:1.55;color:#586478;margin:8px 0 18px}
 .hex-app main .marketo-start .dm-button{margin:auto}
+
+/* Workspace test history stays separate from strategy-specific settings. */
+.pb-workspace .ac-box {
+  color:#26303d; background:white; border:1px solid #dce0e5; border-radius:12px;
+  font-size:13px; margin:0 0 16px; overflow:hidden;
+}
+.ac-box summary,.ac-states,.ac-state,.ac-state span,.pb-state-dot,.pb-skills-link {
+  display:flex; align-items:center; gap:7px;
+}
+.ac-box summary {list-style:none; cursor:pointer; padding:14px 18px; gap:24px}
+.ac-box summary::-webkit-details-marker {display:none}
+.ac-box summary:hover {background:#fafafa}
+.ac-box summary>svg {margin-left:auto; flex:none}
+.ac-box[open] summary>svg {transform:rotate(180deg)}
+.ac-box summary:focus-visible {outline:2px solid #2855a4; outline-offset:-3px}
+.ac-states {flex-wrap:wrap; gap:10px 26px}
+.ac-state {font-weight:600}
+.ac-state img {width:18px; height:18px; object-fit:contain}
+.ac-state span {font-weight:500; font-size:12px; gap:4px; color:#5a6574}
+.ac-state [data-tone=good] {color:#127052}
+.ac-state [data-tone=hold] {color:#945111}
+.ac-state [data-tone=bad] {color:#ae3023}
+.ac-info {padding:0 18px 4px; line-height:1.55}
+.ac-info>p {padding-bottom:12px}
+.ac-detail {display:grid; grid-template-columns:minmax(155px,22%) 1fr auto; gap:12px; padding:14px 0; border-top:1px solid #eaedf1; overflow-wrap:anywhere}
+.ac-detail small,.ac-detail time,.ac-info p,.ac-error {color:#536071}
+.ac-detail small,.ac-detail time {display:block; font-size:12px; margin-top:3px}
+.ac-error {font-size:13px; padding-bottom:12px}
+.ac-error button {text-decoration:underline}
+.hex-app main .pb-workspace .pb-skills-link {background:none;border:0; font-size:12px; color:#4c596b; font-weight:500; padding:6px 0}
+.hex-app main .pb-workspace .pb-skills-link:hover {color:#9d3616; text-decoration:underline}
+.pb-state-dot:before {content:""; height:6px; width:6px; background:#939da9; border-radius:50%}
+.pb-state-dot[data-active=true]:before {background:#258064}
+.pb-workspace .pb-inspector-head:has(+ .pb-match-band) {border:0; padding-bottom:0}
+.pb-match-band {display:flex; align-items:center; gap:16px; color:#526073; font-size:13px; flex-wrap:wrap}
+.pb-match-band strong {font-size:18px; font-weight:650; color:#1b2330; font-variant-numeric:tabular-nums}
+.pb-match-band progress {flex:1; min-width:80px; max-width:240px; border:0; height:6px; border-radius:6px; overflow:hidden; background:#edf0f3}
+.pb-match-band progress::-webkit-progress-bar {background:#edf0f3}
+.pb-match-band progress::-webkit-progress-value {background:#397969; border-radius:6px}
+.pb-match-band progress::-moz-progress-bar {background:#397969}
+.pb-workspace .ar-platforms label {background:#fff; padding:14px 12px; gap:8px; font-size:13px}
+.pb-workspace .ar-platforms img {height:21px; width:21px; object-fit:contain}
+.pb-workspace .ar-platforms input {order:2; margin-left:auto}
+.pb-workspace .ar-platforms label:hover {border-color:#9fa8b6}
+.pb-workspace .ar-platforms label.ar-picked {background:#fff5ef; border-color:#d44e1c}
+@media(min-width:1100px){
+  .pb-workspace .pb-workbench {grid-template-columns:clamp(312px,32%,366px) minmax(0,1fr)}
+}
+@media(max-width:980px){
+  .ac-box summary {display:grid; grid-template-columns:1fr auto; gap:10px}
+  .ac-states {grid-row:2; grid-column:1/-1; gap:10px 16px}
+}
+@media(max-width:700px){
+  .ac-states,.ac-detail {display:grid; grid-template-columns:1fr; gap:8px}
+  .ac-state span {margin-left:auto}
+  .pb-workspace .ar-platforms {grid-template-columns:1fr}
+  .pb-workspace .pb-skills-link {min-height:44px}
+  .pb-workspace .pb-match-band {gap:8px}
+}
+.pb-workspace .pb-back-library {display:none}
+@media(max-width:1023px){
+  .pb-workspace .pb-inspector {scroll-margin-top:86px}
+  .hex-app main .pb-workspace .pb-back-library {display:block; justify-self:start; color:#586373; font-size:13px; font-weight:600; padding:8px 0}
+  .pb-workspace .pb-strategy-list {max-height: min(42dvh, 320px); overflow-y:auto}
+}
+@media(max-width:700px){
+  .hex-app main .pb-workspace .strategy-switch {display:flex; flex-wrap:nowrap; overflow-x:auto; padding-bottom:6px; margin-bottom:6px}
+  .hex-app main .pb-workspace .strategy-switch button {flex:none; padding:0 12px}
+  .hex-app main .pb-workspace .pb-workspace-heading {display:flex; flex-direction:row; align-items:center; flex-wrap:nowrap; gap:6px}
+  .hex-app main .pb-workspace-heading>div:first-child p {display:none}
+  .hex-app main .pb-workspace .pb-workspace-heading .dm-button {white-space:nowrap}
+}
+.pb-workspace .pb-scope-tabs button {white-space:nowrap;padding-inline:3px}
+.pb-workspace .pb-create-dialog .dm-rule-form {gap:14px}
+.pb-workspace .pb-create-dialog .ar-wrap {padding:12px 0}
+.pb-workspace .pb-create-dialog .ar-platforms {margin-bottom:0}
+.pb-workspace .pb-create-dialog .pb-notes summary {font-size:13px; font-weight:600; cursor:pointer; color:#495567}
+.pb-workspace .pb-create-dialog .pb-notes label {margin-top:10px}
+.pb-workspace .pb-create-dialog fieldset {gap:12px}
+.pb-workspace .pb-create-dialog fieldset label:has(input[type=range]) {display:grid;grid-template-columns:1fr auto; gap:4px}
+.pb-workspace .pb-create-dialog input[type=range] {grid-column:1/-1; accent-color:#b13d16}
+.pb-workspace .pb-create-dialog .dm-rule-form strong {color:#212a39}
+@media(min-width:1024px) and (max-width:1199px){
+  .hex-app main .pb-workspace .pb-workbench {grid-template-columns: minmax(270px, 34%) minmax(0,1fr)}
+  .pb-workspace .ar-platforms label {padding-inline:8px;gap:6px}
+  .pb-workspace .pb-rail-title-row {flex-wrap:wrap}
+}

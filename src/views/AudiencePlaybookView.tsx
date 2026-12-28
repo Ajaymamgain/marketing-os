@@ -1,3 +1,4 @@
+import {AudienceChecks} from './AudienceChecks';
 import {AudienceReview} from './AudienceReview';
 import {AdvertisingPrograms} from './AdvertisingPrograms';
 import {LinkedInPlaybook} from './LinkedInPlaybook';
@@ -179,6 +180,16 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [startLinkedIn, setStartLinkedIn] = useState(false);
   const marketo = surface==='preview' || surface==='setup' || surface==='guide';
   const strategyFirstSetup = surface === 'setup' && !selectedKey && !loading && selection.status !== 'not_found';
+  const inspector = useRef<HTMLElement>(null);
+  function inspectStrategy(key: string) {
+    setSelectedStrategyKey(key);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => {
+        inspector.current?.focus({preventScroll:true});
+        inspector.current?.scrollIntoView({block:'start'});
+      });
+    }
+  }
   const surfaceNav = useRef<HTMLElement>(null);
 
   const [scopeNeeds, setScopeNeeds] = useState<StrategyNeedOption[]>([]);
@@ -270,7 +281,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [formAction, setFormAction] = useState('');
   const [formLane, setFormLane] = useState('MARKETING_LANE');
   const [formSlaHours, setFormSlaHours] = useState(24);
-  const [formNoulQuestion, setFormNoulQuestion] = useState('progress');
+  const formNoulQuestion = 'progress';
   const [formNoulThreshold, setFormNoulThreshold] = useState(0.7);
   const [formNoulOperator, setFormNoulOperator] = useState('>=');
   const [formMinFit, setFormMinFit] = useState(50);
@@ -654,7 +665,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
   const handleCreateCustom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEdit || !formName.trim()) return;
+    if (demoMode || !canEdit || isSavingCustom || !formName.trim()) return;
     setIsSavingCustom(true);
     setCustomError(null);
     try {
@@ -699,7 +710,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   }, [isModalOpen]);
 
   useEffect(() => {
-    if (!isModalOpen) return;
+    if (!isModalOpen || demoMode || !canEdit) return;
     let cancelled = false;
     setMatching(true);
     setPreviewMatches([]);
@@ -733,7 +744,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       window.clearTimeout(timer);
     };
   }, [
-    isModalOpen,
+    isModalOpen, demoMode, canEdit,
     formLane,
     formNoulQuestion,
     formNoulOperator,
@@ -1153,7 +1164,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       <AudienceReview code={code} selected={selected} saved={saved} disabled={disabled} edit={canEdit&&!demoMode}
         change={change} connect={buildConnectionsUrl}/>
       {managedRule&&<details open={selected.some(c=>!c.endsWith('_audience'))||undefined}>
-        <summary>Other actions</summary>
+        <summary>Campaigns and conversion sync</summary>
         {DESTINATION_OPTIONS.filter(o=>!o.value.endsWith('_audience')).map(o=>
           <div key={o.value} className="ar-line"><label><input type="checkbox" disabled={disabled} checked={selected.includes(o.value)}
             onChange={e=>change(e.target.checked?[...selected,o.value]:selected.filter(c=>c!==o.value))}/> {o.label}</label>
@@ -1179,7 +1190,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       <header className="dm-page-head pb-workspace-heading">
         <div>
           <h1>Strategies</h1>
-          <p>{surface==='library'?'Choose a rule, then select where to use its audience.':
+          <p>{surface==='library'?'Define who qualifies and choose where to sync the audience.':
             marketo?'Check who qualifies for nurture and choose the Marketo list.':
             surface==='bulk'?'Prepare paused ads and monitor competitor activity.':
             surface==='linkedin'?'Review the audience, image ad and conversion settings before saving a draft.':
@@ -1249,8 +1260,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
         <h2 id="lp-title">Create strategy</h2>
         <p>What would you like to do?</p>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('library');setLibraryQuery('');setLibraryScope('all');if(canEdit&&!demoMode)setIsModalOpen(true);else document.querySelector('.ar-wrap')?.scrollIntoView({block:'center'})}}>
-          <Layers size={25}/><span><strong>Sync an audience</strong>Choose an audience rule and one or more ad platforms.</span>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('library');setLibraryQuery('');setLibraryScope('all');if(canEdit||demoMode)setIsModalOpen(true)}}>
+          <Layers size={25}/><span><strong>Sync an audience</strong>Use one rule across Google Ads, LinkedIn and Meta.</span>
         </button>
         <button type="button" onClick={()=>{strategyPicker.current?.close();setStartLinkedIn(true);setSurface('linkedin')}}>
           <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
@@ -1302,19 +1313,18 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         onPublished={() => setRefreshVersion((value) => value + 1)}
       />
 
+      {surface === 'library' && canEdit && !demoMode && <AudienceChecks/>}
       {surface === 'library' && (
         <div className="pb-workbench">
           {/* Left rail: compact searchable strategy navigator */}
           <aside className="dm-panel pb-rail" aria-label="Playbook strategies">
             <div className="pb-rail-head">
-              <details className="text-sm text-slate-600 mb-2"><summary className="cursor-pointer">Advanced</summary>
-                <button className="dm-button" type="button" onClick={()=>{setSkillFeedback(null);setSkillReviewConfirmed(false);setIsSkillsOpen(true)}}>Manage drafting skills</button>
-              </details>
               <div className="pb-rail-title-row">
                 <h2>Playbook library</h2>
-                <span className="pb-rail-count">
-                  {visibleStrategies.length} of {managedRows.length + customRows.length}
-                </span>
+                <button className="pb-skills-link" type="button" aria-label="Manage drafting skills"
+                  onClick={()=>{setSkillFeedback(null);setSkillReviewConfirmed(false);setIsSkillsOpen(true)}}>
+                  <Sparkles size={14} aria-hidden/> Drafting skills
+                </button>
               </div>
               <label className="pb-search">
                 <Search size={16} aria-hidden="true" />
@@ -1401,16 +1411,16 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           role="option"
                           aria-selected={isSelected}
                           className={`pb-strategy-row ${isSelected ? 'is-selected' : ''}`}
-                          onClick={() => setSelectedStrategyKey(entry.id)}
+                          onClick={() => inspectStrategy(entry.id)}
                         >
                           <span className="pb-strategy-row-top">
                             <strong>{pb.name}</strong>
                           </span>
                           <span className="pb-strategy-row-meta">
-                            <span>{pb.is_active ? 'Enabled' : 'Paused'}</span>
+                            <span className="pb-state-dot" data-active={pb.is_active}>{pb.is_active ? 'Enabled' : 'Paused'}</span>
                             <span aria-hidden="true">·</span>
                             <span className={summary ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
-                              {summary || 'No channels selected'}
+                              {summary || 'Choose channels'}
                             </span>
                           </span>
                         </button>
@@ -1426,14 +1436,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         role="option"
                         aria-selected={isSelected}
                         className={`pb-strategy-row ${isSelected ? 'is-selected' : ''}`}
-                        onClick={() => setSelectedStrategyKey(entry.id)}
+                        onClick={() => inspectStrategy(entry.id)}
                       >
                         <span className="pb-strategy-row-top">
                           <strong>{cpb.name}</strong>
                           <span className="pb-strategy-kind">Custom</span>
                         </span>
                         <span className="pb-strategy-row-meta">
-                          <span>{cpb.is_active ? 'Enabled' : 'Paused'}</span>
+                          <span className="pb-state-dot" data-active={cpb.is_active}>{cpb.is_active ? 'Enabled' : 'Paused'}</span>
                           <span aria-hidden="true">·</span>
                           <span className="pb-readiness-muted">
                             {matchCount} qualifying {matchCount === 1 ? 'unit' : 'units'}
@@ -1448,7 +1458,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           </aside>
 
           {/* Right pane: working strategy inspector with ordered workflow */}
-          <section className="dm-panel pb-inspector" aria-label="Selected strategy details">
+          <section ref={inspector} tabIndex={-1} className="dm-panel pb-inspector" aria-label="Selected strategy details">
+            {selectedStrategy && <button className="pb-back-library" type="button" onClick={()=>{
+              const selected = inspector.current?.closest('.pb-workbench')?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+              selected?.focus({preventScroll:true});
+              selected?.scrollIntoView({block:'center'});
+            }}>← Back to strategies</button>}
             {!selectedStrategy ? (
               <div className="pb-empty">
                 <p>Select a strategy from the list to inspect its eligibility and delivery state.</p>
@@ -1464,7 +1479,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           <span>Managed strategy</span>
                           <span aria-hidden="true">·</span>
                           <span className={pb.is_active ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
-                            {pb.is_active ? 'Enabled in workspace' : 'Paused'}
+                            {pb.is_active ? 'Rule enabled' : 'Rule paused'}
                           </span>
                         </div>
                         <h2>{pb.name}</h2>
@@ -1472,20 +1487,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </div>
                     </div>
 
-                    <dl className="pb-inspector-facts" aria-label="Strategy eligibility summary">
-                      <div>
-                        <dt>Rule status</dt>
-                        <dd className={pb.is_active ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
-                          {pb.is_active ? 'Enabled' : 'Paused'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Matching recommendations</dt>
-                        <dd>
-                          {eligibleUnitsForManaged.length} of {accounts.length}
-                        </dd>
-                      </div>
-                    </dl>
+                    <div className="pb-match-band">
+                      <div><strong>{eligibleUnitsForManaged.length.toLocaleString()}</strong> of {accounts.length.toLocaleString()} demand units match</div>
+                      {accounts.length > 0 && <progress aria-label="Matching demand units" value={eligibleUnitsForManaged.length} max={accounts.length}/>}
+                    </div>
                     {routing(pb.id,true)}
 
                     <div className="pb-shortlist">
@@ -2768,7 +2773,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             </button>
           </div>
           <p className="dm-muted">
-            Define who qualifies. You can save this strategy before accounts arrive.
+            {demoMode ? 'Preview a strategy with sample data. Saving and delivery are off.' : 'You can save before accounts arrive. Saving enables matching only.'}
           </p>
           <form onSubmit={handleCreateCustom} className="dm-rule-form">
             {customError && (
@@ -2777,7 +2782,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               </p>
             )}
             <label>
-              Playbook name
+              Strategy name
               <input
                 required
                 autoFocus
@@ -2787,18 +2792,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 onChange={(e) => setFormName(e.target.value)}
               />
             </label>
-            <label>
-              Purpose
-              <textarea
-                rows={2}
-                placeholder="When should this playbook apply?"
-                value={formDescription}
-                onChange={(e) => setFormDescription(e.target.value)}
-              />
-            </label>
+            <div className="ar-wrap">
+              <AudienceReview code="" selected={formChannels} saved={[]} edit={false} disabled={isSavingCustom}
+                change={setFormChannels} connect={buildConnectionsUrl}/>
+            </div>
             <div className="dm-rule-columns">
               <label>
-                Operating lane
+                Route matching accounts to
                 <select value={formLane} onChange={(e) => setFormLane(e.target.value)}>
                   <option value="SALES_LANE">Sales follow-up</option>
                   <option value="MARKETING_LANE">Marketing nurture</option>
@@ -2806,7 +2806,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 </select>
               </label>
               <label>
-                Response target
+                Respond within
                 <select
                   value={formSlaHours}
                   onChange={(e) => setFormSlaHours(Number(e.target.value))}
@@ -2819,10 +2819,16 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 </select>
               </label>
             </div>
-            <div className="ar-wrap">
-              <AudienceReview code="" selected={formChannels} saved={[]} edit={false} disabled={isSavingCustom}
-                change={setFormChannels} connect={buildConnectionsUrl}/>
-            </div>
+            <details className="pb-notes"><summary>Purpose and follow-up notes</summary>
+            <label>
+              Purpose
+              <textarea
+                rows={2}
+                placeholder="When should this playbook apply?"
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+              />
+            </label>
             <label>
               Follow-up note (optional)
               <input
@@ -2832,25 +2838,17 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               />
               <small>Record the follow-up you want the team to take.</small>
             </label>
+            </details>
             <fieldset>
               <legend>
-                <Layers size={16} /> Entry criteria
+                Entry criteria
               </legend>
               <p className="dm-muted">
-                Eligibility requires a current evaluation, a matching lane, and coverage above zero.
+                Accounts need a current score, a matching route and verified buying group coverage.
               </p>
               <div className="dm-rule-columns">
                 <label>
-                  Progression estimate
-                  <select
-                    value={formNoulQuestion}
-                    onChange={(e) => setFormNoulQuestion(e.target.value)}
-                  >
-                    <option value="progress">Stage progression probability</option>
-                  </select>
-                </label>
-                <label>
-                  Condition
+                  Stage progression probability
                   <select
                     value={formNoulOperator}
                     onChange={(e) => setFormNoulOperator(e.target.value)}
@@ -2859,9 +2857,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     <option value="<=">At most</option>
                   </select>
                 </label>
-              </div>
               <label>
-                Progress threshold <strong>{Math.round(formNoulThreshold * 100)}%</strong>
+                Threshold <strong>{Math.round(formNoulThreshold * 100)}%</strong>
                 <input
                   type="range"
                   min={0}
@@ -2871,6 +2868,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   onChange={(e) => setFormNoulThreshold(Number(e.target.value))}
                 />
               </label>
+              </div>
               <div className="dm-rule-columns">
                 <label>
                   Minimum fit <strong>{formMinFit} / 100</strong>
@@ -2896,7 +2894,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 </label>
               </div>
             </fieldset>
-            <div className="dm-match-preview" aria-live="polite">
+            {!demoMode && <div className="dm-match-preview" aria-live="polite">
               <h3>
                 {matching
                   ? 'Checking stored decisions…'
@@ -2921,7 +2919,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   )}
                 </div>
               )}
-            </div>
+            </div>}
             <div className="dm-playbook-actions dm-dialog-footer">
               <button
                 type="button"
@@ -2933,7 +2931,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               <button
                 type="submit"
                 className="dm-button dm-button-primary"
-                disabled={!canEdit || isSavingCustom || !formName.trim()}
+                disabled={demoMode || !canEdit || isSavingCustom || !formName.trim()}
               >
                 {isSavingCustom ? 'Saving…' : 'Save strategy'}
               </button>
