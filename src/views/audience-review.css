@@ -1,0 +1,106 @@
+.ar-wrap {
+  padding: 18px 0;
+  border-block: 1px solid #e2e6ec;
+  color: #222937;
+  font-size: 14px;
+}
+.ar-wrap h3 {
+  font-weight: 650;
+  font-size: 16px;
+  margin: 0;
+}
+.ar-wrap p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #546071;
+  margin: 6px 0 12px;
+}
+.ar-platforms,
+.ar-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.ar-platforms label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  border: 1px solid #d8dde5;
+  border-radius: 9px;
+  padding: 13px 10px;
+  font-weight: 600;
+}
+.ar-wrap input[type="checkbox"] {
+  accent-color: #ac3b16;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.ar-platforms label.ar-picked {
+  background: #fff5ef;
+  border-color: #d44e1c;
+}
+.ar-fields label {
+  display: grid;
+  gap: 5px;
+  color: #485566;
+  font-size: 13px;
+  min-width: 0;
+}
+.ar-wrap select,
+.ar-fields input {
+  min-width: 0;
+  width: 100%;
+  background: white;
+  border: 1px solid #d8dde5;
+  border-radius: 7px;
+  padding: 9px;
+  color: #17202f;
+  font-size: 14px;
+}
+.ar-line,
+.ar-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 9px 0;
+}
+.ar-line strong {
+  min-width: 92px;
+}
+.ar-line select,
+.ar-line span {
+  flex: 1 1 130px;
+}
+.ar-line a,
+.ar-wrap summary {
+  cursor: pointer;
+  color: #91401c;
+  font-weight: 600;
+}
+.ar-wrap details {
+  margin: 12px 0;
+}
+.ar-result {
+  margin-top: 12px;
+  padding: 14px;
+  background: #f5f7fa;
+  border-radius: 8px;
+}
+.ar-result button {
+  margin-top: 10px;
+}
+.ar-wrap [role="alert"] {
+  color: #a32f13;
+}
+.dm-rule-form .ar-platforms label {
+  display: flex;
+}
+.dm-rule-form .ar-platforms input[type="checkbox"] {
+  width: 16px;
+  min-height: 16px;
+  padding: 0;
+}

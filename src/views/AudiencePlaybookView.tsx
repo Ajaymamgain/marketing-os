@@ -1,3 +1,4 @@
+import {AudienceReview} from './AudienceReview';
 import {AdvertisingPrograms} from './AdvertisingPrograms';
 import {LinkedInPlaybook} from './LinkedInPlaybook';
 import {ConversionSync} from './ConversionSync';
@@ -91,7 +92,8 @@ type PlaybookDestinationChannel =
 
 interface PlaybookDestinationRecord {
   play_code: string;
-  channel: string;
+  channels: string[];
+  channel?: string;
   revision: number;
 }
 
@@ -196,7 +198,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [selectedStrategyKey, setSelectedStrategyKey] = useState<string>('');
 
   const [savedDestinations, setSavedDestinations] = useState<Record<string, PlaybookDestinationRecord>>({});
-  const [destinationDrafts, setDestinationDrafts] = useState<Record<string, string>>({});
+  const [destinationDrafts, setDestinationDrafts] = useState<Record<string, string[]>>({});
   const [destinationsLoading, setDestinationsLoading] = useState(false);
   const [destinationsError, setDestinationsError] = useState<string | null>(null);
   const [destinationsRetry, setDestinationsRetry] = useState(0);
@@ -262,11 +264,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [demoMode, setDemoMode] = useState<boolean>(() => isDemoMode());
 
   // Custom playbook modal form state
+  const [formChannels,setFormChannels]=useState<string[]>([]);
   const [formName, setFormName] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formAction, setFormAction] = useState('');
-  const [formLane, setFormLane] = useState('SALES_LANE');
-  const [formSlaHours, setFormSlaHours] = useState(4);
+  const [formLane, setFormLane] = useState('MARKETING_LANE');
+  const [formSlaHours, setFormSlaHours] = useState(24);
   const [formNoulQuestion, setFormNoulQuestion] = useState('progress');
   const [formNoulThreshold, setFormNoulThreshold] = useState(0.7);
   const [formNoulOperator, setFormNoulOperator] = useState('>=');
@@ -365,10 +368,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         if (controller.signal.aborted || loadSeq !== destLoadSeqRef.current) return;
         const nextMap: Record<string, PlaybookDestinationRecord> = {};
         for (const row of rows) {
-          if (row && typeof row.play_code === 'string' && typeof row.channel === 'string') {
+          if (row && typeof row.play_code === 'string' && (Array.isArray(row.channels) || typeof row.channel === 'string')) {
             nextMap[row.play_code] = {
               play_code: row.play_code,
-              channel: row.channel,
+              channels: row.channels ?? (row.channel ? [row.channel] : []),
               revision: typeof row.revision === 'number' ? row.revision : 0,
             };
           }
@@ -655,10 +658,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     setIsSavingCustom(true);
     setCustomError(null);
     try {
-      await createCustomPlaybook({
+      const created = await createCustomPlaybook({
+        ...{channels:formChannels},
         name: formName,
         description: formDescription,
-        action: formAction,
+        action: formAction.trim() || 'Review eligible contacts before delivery',
         lane: formLane,
         sla_hours: Number(formSlaHours),
         noul_question: formNoulQuestion,
@@ -668,6 +672,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         min_intent: Number(formMinIntent),
         is_active: true,
       });
+      if(formChannels.length)setSavedDestinations(prev=>({...prev,[created.id]:{play_code:created.id,channels:formChannels,revision:1}}));
+      setFormChannels([]);
+      setSelectedStrategyKey('custom:'+created.id);
+      setCustomPlaybooks(prev=>[created,...prev.filter(p=>p.id!==created.id)]);
+      setLibraryScope('all');setLibraryQuery('');
       setIsModalOpen(false);
       setSurface('library');
       loadCustomPlaybooks();
@@ -944,10 +953,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const saveDestinationPlan = async (playId: string) => {
     if (!canEdit || demoMode || savingDestinationFor !== null || destinationsLoading) return;
     const saved = savedDestinations[playId];
-    const channel = destinationDrafts[playId] ?? saved?.channel ?? '';
-    if (!getDestinationOption(channel)) return;
-    if (saved && saved.channel === channel) return;
-
+    const channels = destinationDrafts[playId];
+    if (!channels || destinationsError) return;
     const expectedRevision = saved?.revision ?? 0;
     const saveSeq = (destSaveSeqRef.current[playId] = (destSaveSeqRef.current[playId] || 0) + 1);
     destLoadSeqRef.current += 1;
@@ -961,31 +968,17 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     try {
       const response = (await connectorPost('/v1/playbook-destinations', {
         play_code: playId,
-        channel,
-        revision: expectedRevision,
-      })) as Partial<PlaybookDestinationRecord>;
+        channels, revision: expectedRevision,
+      })) as PlaybookDestinationRecord;
       if (destSaveSeqRef.current[playId] !== saveSeq) return;
-      const savedChannel = typeof response?.channel === 'string' ? response.channel : channel;
-      const savedPlayCode = typeof response?.play_code === 'string' ? response.play_code : playId;
-      const nextRevision =
-        typeof response?.revision === 'number' ? response.revision : expectedRevision + 1;
-      setSavedDestinations((prev) => ({
-        ...prev,
-        [savedPlayCode]: {
-          play_code: savedPlayCode,
-          channel: savedChannel,
-          revision: nextRevision,
-        },
-      }));
-      setDestinationDrafts((prev) => ({
-        ...prev,
-        [savedPlayCode]: savedChannel,
-      }));
+      if (response.play_code!==playId || response.revision!==expectedRevision+1 || !Array.isArray(response.channels)) throw Error('Refresh this strategy to confirm the saved platforms.');
+      setSavedDestinations(prev=>({...prev,[playId]:response}));
+      setDestinationDrafts(prev=>{const copy={...prev};delete copy[playId];return copy});
       setDestinationFeedback((prev) => ({
         ...prev,
-        [savedPlayCode]: {
+        [playId]: {
           kind: 'ok',
-          text: 'Destination plan saved. Planning works before accounts arrive and does not activate or replace existing delivery.',
+          text: 'Strategy saved. Existing delivery settings are unchanged.',
         },
       }));
     } catch (cause) {
@@ -1146,12 +1139,47 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     }
   };
 
+  function routing(code:string,managedRule:boolean){
+    const saved=savedDestinations[code]?.channels||[];
+    const selected=destinationDrafts[code]??saved;
+    const changed=JSON.stringify([...selected].sort())!==JSON.stringify([...saved].sort());
+    const disabled=!!savingDestinationFor||destinationsLoading||!!destinationsError||(!demoMode&&!canEdit);
+    const feedback=destinationFeedback[code];
+    const change=(values:string[])=>{
+      setDestinationDrafts(d=>({...d,[code]:values}));
+      setDestinationFeedback(d=>{const next={...d};delete next[code];return next});
+    };
+    return <section className="ar-wrap" aria-label="Strategy channels" key={code}>
+      <AudienceReview code={code} selected={selected} saved={saved} disabled={disabled} edit={canEdit&&!demoMode}
+        change={change} connect={buildConnectionsUrl}/>
+      {managedRule&&<details open={selected.some(c=>!c.endsWith('_audience'))||undefined}>
+        <summary>Other actions</summary>
+        {DESTINATION_OPTIONS.filter(o=>!o.value.endsWith('_audience')).map(o=>
+          <div key={o.value} className="ar-line"><label><input type="checkbox" disabled={disabled} checked={selected.includes(o.value)}
+            onChange={e=>change(e.target.checked?[...selected,o.value]:selected.filter(c=>c!==o.value))}/> {o.label}</label>
+            {selected.includes(o.value)&&<button type="button" className="dm-button" onClick={()=>{
+              if(o.value==='marketo')openManagedMarketoSetup(code);
+              if(o.value==='conversion_sync')setSurface('sync');
+              if(o.value==='google_ads')setSurface('bulk');
+              if(o.value==='linkedin_ads'){setStartLinkedIn(true);setSurface('linkedin')}
+            }}>{o.setupLabel} →</button>}
+          </div>)}
+        <p>Each action has its own setup and delivery controls.</p>
+      </details>}
+      {changed&&<div className="ar-actions"><button type="button" className="dm-button dm-button-primary" disabled={disabled||demoMode}
+        onClick={()=>void saveDestinationPlan(code)}>{savingDestinationFor===code?'Saving…':'Save strategy'}</button>
+        <button type="button" className="dm-button" disabled={!!savingDestinationFor} onClick={()=>change(saved)}>Discard</button>
+        <small>{demoMode?'Sample only':'Saves channel choices only. No delivery.'}</small></div>}
+      {feedback&&<p role={feedback.kind==='err'?'alert':'status'}>{feedback.text}</p>}
+      {(destinationsError||feedback?.kind==='err')&&<p role="alert">{destinationsError} <button type="button" onClick={()=>{setDestinationDrafts(prev=>{const next={...prev};delete next[code];return next});setDestinationsRetry(v=>v+1)}}>Reload strategy</button></p>}
+    </section>
+  }
   return (
     <div className="dm-playbooks pb-workspace">
       <header className="dm-page-head pb-workspace-heading">
         <div>
           <h1>Strategies</h1>
-          <p>{surface==='library'?'Choose a playbook to review its audience and next steps.':
+          <p>{surface==='library'?'Choose a rule, then select where to use its audience.':
             marketo?'Check who qualifies for nurture and choose the Marketo list.':
             surface==='bulk'?'Prepare paused ads and monitor competitor activity.':
             surface==='linkedin'?'Review the audience, image ad and conversion settings before saving a draft.':
@@ -1159,17 +1187,6 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </div>
         {surface==='library' && (
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="dm-button dm-button-secondary"
-              onClick={() => {
-                setSkillFeedback(null);
-                setSkillReviewConfirmed(false);
-                setIsSkillsOpen(true);
-              }}
-            >
-              <Sparkles size={16} aria-hidden="true" /> Skills
-            </button>
             {(canEdit || demoMode) && (
               <button
                 type="button"
@@ -1231,7 +1248,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
       <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
         <h2 id="lp-title">Create strategy</h2>
-        <p>What do you want to plan or set up?</p>
+        <p>What would you like to do?</p>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('library');setLibraryQuery('');setLibraryScope('all');if(canEdit&&!demoMode)setIsModalOpen(true);else document.querySelector('.ar-wrap')?.scrollIntoView({block:'center'})}}>
+          <Layers size={25}/><span><strong>Sync an audience</strong>Choose an audience rule and one or more ad platforms.</span>
+        </button>
         <button type="button" onClick={()=>{strategyPicker.current?.close();setStartLinkedIn(true);setSurface('linkedin')}}>
           <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
           <span><strong>LinkedIn Ads</strong>Build an account audience, image ad and draft campaign with paused conversion sync.</span>
@@ -1243,24 +1263,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         <button type="button" onClick={()=>{strategyPicker.current?.close();setIsStrategyDraftOpen(true)}}>
           <img src="/assets/provider-logos/marketo.png" width="30" alt=""/><span><strong>Marketo nurture</strong>Plan email follow-up and review account eligibility.</span>
         </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();window.location.assign(buildConnectionsUrl('google-ads'))}}>
-          <img src="/assets/provider-logos/google_ads.png" width="30" alt="" />
-          <span><strong>Google Ads audience verification</strong>Open Connections to verify read-only account and audience access.</span>
-        </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();window.location.assign(buildConnectionsUrl('linkedin-ads'))}}>
-          <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
-          <span><strong>LinkedIn Ads audience verification</strong>Open Connections to verify read-only account and audience access.</span>
-        </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();window.location.assign(buildConnectionsUrl('meta-ads'))}}>
-          <img src="/assets/provider-logos/meta_ads.png" width="30" alt="" />
-          <span><strong>Meta Ads audience verification</strong>Open Connections to verify read-only advertiser and audience access.</span>
-        </button>
         <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('sync')}}>
           <RefreshCw size={25}/><span><strong>Conversion sync</strong>Connect a CRM milestone to an ad conversion action.</span>
         </button>
-        {canEdit&&!demoMode&&<button type="button" onClick={()=>{strategyPicker.current?.close();setIsModalOpen(true)}}>
-          <Layers size={25}/><span><strong>Custom rule</strong>Define your own fit, intent and routing criteria.</span>
-        </button>}
         <form method="dialog"><button className="dm-button">Cancel</button></form>
       </dialog>
 
@@ -1302,6 +1307,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           {/* Left rail: compact searchable strategy navigator */}
           <aside className="dm-panel pb-rail" aria-label="Playbook strategies">
             <div className="pb-rail-head">
+              <details className="text-sm text-slate-600 mb-2"><summary className="cursor-pointer">Advanced</summary>
+                <button className="dm-button" type="button" onClick={()=>{setSkillFeedback(null);setSkillReviewConfirmed(false);setIsSkillsOpen(true)}}>Manage drafting skills</button>
+              </details>
               <div className="pb-rail-title-row">
                 <h2>Playbook library</h2>
                 <span className="pb-rail-count">
@@ -1385,7 +1393,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   if (entry.kind === 'managed') {
                     const pb = entry.item;
                     const savedDest = savedDestinations[pb.id];
-                    const savedDestOption = getDestinationOption(savedDest?.channel);
+                    const summary = savedDest?.channels.map(c=>getDestinationOption(c)?.label.replace(' verification','')).join(' · ');
                     return (
                       <li key={entry.id}>
                         <button
@@ -1401,8 +1409,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           <span className="pb-strategy-row-meta">
                             <span>{pb.is_active ? 'Enabled' : 'Paused'}</span>
                             <span aria-hidden="true">·</span>
-                            <span className={savedDestOption ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
-                              {savedDestOption ? savedDestOption.label : 'No destination planned'}
+                            <span className={summary ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
+                              {summary || 'No channels selected'}
                             </span>
                           </span>
                         </button>
@@ -1448,81 +1456,6 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             ) : selectedStrategy.kind === 'managed' ? (
               (() => {
                 const pb = selectedStrategy.item;
-                const savedDest = savedDestinations[pb.id];
-                const savedDestOption = getDestinationOption(savedDest?.channel);
-                const draftChannel = destinationDrafts[pb.id] ?? savedDest?.channel ?? '';
-                const activeDestOption = getDestinationOption(draftChannel);
-                const hasUnsavedChange = Boolean(
-                  draftChannel && draftChannel !== (savedDest?.channel || '')
-                );
-                const feedback = destinationFeedback[pb.id];
-                const destSelectId = `pb-destination-${pb.id}`;
-
-                const renderSetupLink = () => {
-                  if (!activeDestOption) return null;
-                  if (activeDestOption.value === 'marketo') {
-                    return (
-                      <button
-                        type="button"
-                        className="dm-button dm-button-secondary"
-                        onClick={() => openManagedMarketoSetup(pb.id)}
-                      >
-                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
-                      </button>
-                    );
-                  }
-                  if (activeDestOption.value === 'google_ads') {
-                    return (
-                      <button
-                        type="button"
-                        className="dm-button dm-button-secondary"
-                        onClick={() => setSurface('bulk')}
-                      >
-                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
-                      </button>
-                    );
-                  }
-                  if (activeDestOption.value === 'linkedin_ads') {
-                    return (
-                      <button
-                        type="button"
-                        className="dm-button dm-button-secondary"
-                        onClick={() => {
-                          setStartLinkedIn(true);
-                          setSurface('linkedin');
-                        }}
-                      >
-                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
-                      </button>
-                    );
-                  }
-                  if (activeDestOption.value === 'conversion_sync') {
-                    return (
-                      <button
-                        type="button"
-                        className="dm-button dm-button-secondary"
-                        onClick={() => setSurface('sync')}
-                      >
-                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
-                      </button>
-                    );
-                  }
-                  const provider =
-                    activeDestOption.value === 'google_audience'
-                      ? 'google-ads'
-                      : activeDestOption.value === 'linkedin_audience'
-                        ? 'linkedin-ads'
-                        : 'meta-ads';
-                  return (
-                    <a
-                      href={buildConnectionsUrl(provider)}
-                      className="dm-button dm-button-secondary"
-                    >
-                      {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
-                    </a>
-                  );
-                };
-
                 return (
                   <>
                     <div className="pb-inspector-head">
@@ -1552,108 +1485,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           {eligibleUnitsForManaged.length} of {accounts.length}
                         </dd>
                       </div>
-                      <div>
-                        <dt>Planned destination</dt>
-                        <dd className={savedDestOption ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
-                          {savedDestOption ? savedDestOption.label : 'Not planned'}
-                        </dd>
-                      </div>
                     </dl>
-
-                    <div className="dm-notice" role="region" aria-label="Destination planning">
-                      <div className="flex flex-wrap items-end gap-3">
-                        <div className="dm-selector m-0 flex-1 flex-col items-stretch" style={{ minWidth: 220 }}>
-                          <label htmlFor={destSelectId} className="w-full">
-                            Destination
-                            <select
-                              id={destSelectId}
-                              value={draftChannel}
-                              disabled={savingDestinationFor === pb.id || destinationsLoading}
-                              onChange={(event) => {
-                                const nextChannel = event.target.value;
-                                setDestinationDrafts((prev) => ({
-                                  ...prev,
-                                  [pb.id]: nextChannel,
-                                }));
-                                setDestinationFeedback((prev) => {
-                                  const next = { ...prev };
-                                  delete next[pb.id];
-                                  return next;
-                                });
-                              }}
-                            >
-                              <option value="">Choose destination</option>
-                              {DESTINATION_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-                        <button
-                          type="button"
-                          className="dm-button dm-button-primary"
-                          disabled={
-                            !canEdit ||
-                            demoMode ||
-                            !draftChannel ||
-                            !hasUnsavedChange ||
-                            savingDestinationFor !== null ||
-                            destinationsLoading
-                          }
-                          onClick={() => void saveDestinationPlan(pb.id)}
-                        >
-                          {savingDestinationFor === pb.id ? 'Saving…' : 'Save destination plan'}
-                        </button>
-                        {renderSetupLink()}
-                      </div>
-                      <p className="dm-footnote mt-2">
-                        Planning works before accounts arrive. Saving a destination plan does not
-                        activate or replace existing delivery.
-                        {savedDestOption
-                          ? ` Saved plan: ${savedDestOption.label}.`
-                          : ''}
-                        {hasUnsavedChange ? ' Unsaved selection.' : ''}
-                        {demoMode ? ' Saving is disabled in read-only sample mode.' : !canEdit ? ' Only workspace owners can save destination plans.' : ''}
-                      </p>
-                      {!activeDestOption && (
-                        <p className="dm-footnote mt-1">
-                          Choose a destination to open its channel setup.
-                        </p>
-                      )}
-                      {destinationsError && (
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#991b1b]" role="alert">
-                          <span>{destinationsError}</span>
-                          <button
-                            type="button"
-                            className="dm-button dm-button-secondary"
-                            onClick={() => setDestinationsRetry((v) => v + 1)}
-                          >
-                            Refresh plans
-                          </button>
-                        </div>
-                      )}
-                      {feedback && (
-                        <div
-                          className={`mt-2 flex flex-wrap items-center gap-2 text-sm ${
-                            feedback.kind === 'err' ? 'text-[#991b1b]' : 'text-[#166534]'
-                          }`}
-                          role={feedback.kind === 'err' ? 'alert' : 'status'}
-                        >
-                          <span>{feedback.text}</span>
-                          {feedback.kind === 'err' && !demoMode && (
-                            <button
-                              type="button"
-                              className="dm-button dm-button-secondary"
-                              onClick={() => setDestinationsRetry((v) => v + 1)}
-                            >
-                              Refresh plans
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    {routing(pb.id,true)}
 
                     <div className="pb-shortlist">
                       <h3>Matching accounts</h3>
@@ -1676,7 +1509,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       {!eligibleUnitsForManaged.length && (
                         <p>
                           {!accounts.length && !loading
-                            ? 'Ready for future accounts. Choose a destination plan above now; matching account evidence appears once accounts are scored.'
+                            ? 'Ready for future accounts. Matching account evidence appears once accounts are scored.'
                             : 'No matching recommendations with buying group coverage.'}
                         </p>
                       )}
@@ -1700,7 +1533,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     <div className="pb-inspector-head">
                       <div>
                         <div className="pb-inspector-kicker">
-                          <span>Custom rule · Eligibility preview only</span>
+                          <span>Custom audience rule</span>
                           <span aria-hidden="true">·</span>
                           <span className={cpb.is_active ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
                             {cpb.is_active ? 'Enabled rule' : 'Paused rule'}
@@ -1754,6 +1587,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </div>
                     </dl>
 
+                    {routing(cpb.id,false)}
                     <div className="dm-notice" role="status">
                       <strong>Action note:</strong> {cpb.action}
                     </div>
@@ -2922,7 +2756,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         >
           <div className="dm-section-heading">
             <div>
-              <h2 id="dm-rule-title">Create custom rule</h2>
+              <h2 id="dm-rule-title">Create audience strategy</h2>
             </div>
             <button
               type="button"
@@ -2934,7 +2768,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             </button>
           </div>
           <p className="dm-muted">
-            Define who qualifies and preview the result against stored decisions.
+            Define who qualifies. You can save this strategy before accounts arrive.
           </p>
           <form onSubmit={handleCreateCustom} className="dm-rule-form">
             {customError && (
@@ -2985,10 +2819,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 </select>
               </label>
             </div>
+            <div className="ar-wrap">
+              <AudienceReview code="" selected={formChannels} saved={[]} edit={false} disabled={isSavingCustom}
+                change={setFormChannels} connect={buildConnectionsUrl}/>
+            </div>
             <label>
-              Action note
+              Follow-up note (optional)
               <input
-                required
                 placeholder="e.g. Ask the account owner to review recent activity"
                 value={formAction}
                 onChange={(e) => setFormAction(e.target.value)}
@@ -3096,9 +2933,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               <button
                 type="submit"
                 className="dm-button dm-button-primary"
-                disabled={!canEdit || isSavingCustom || !formName.trim() || !formAction.trim()}
+                disabled={!canEdit || isSavingCustom || !formName.trim()}
               >
-                {isSavingCustom ? 'Saving…' : 'Save rule'}
+                {isSavingCustom ? 'Saving…' : 'Save strategy'}
               </button>
             </div>
           </form>

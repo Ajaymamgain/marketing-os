@@ -1203,8 +1203,8 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                       </div>
                     )}
 
-                    <label className="sd-field" htmlFor="sr-review-skill">
-                      Authoring skill (optional)
+                    {skills.length>0 && <details className="sd-section-sub"><summary style={{cursor:'pointer'}}>Drafting instructions · {skills.find(item=>item.id===selectedSkillId)?.name || 'Built-in'}</summary><label className="sd-field" htmlFor="sr-review-skill">
+                      Use instructions from
                       <select
                         id="sr-review-skill"
                         value={selectedSkillId}
@@ -1212,7 +1212,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                         onChange={(event) => onSelectSkillId?.(event.target.value)}
                       >
                         <option value="">
-                          {skillsLoading ? 'Loading published skills…' : 'None (default instructions)'}
+                          {skillsLoading ? 'Loading published skills…' : 'Built-in instructions'}
                         </option>
                         {skills.map((skill) => (
                           <option key={skill.id} value={skill.id}>
@@ -1220,11 +1220,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                           </option>
                         ))}
                       </select>
-                    </label>
-                    <p className="sd-section-sub">
-                      Skills guide drafting and inherit allowed MCP tools. They do not grant
-                      delivery; the playbook sets eligibility and destination.
-                    </p>
+                    </label></details>}
                     {skillsError && (
                       <p className="sd-section-sub" role="alert">
                         {skillsError}{' '}
@@ -1317,8 +1313,8 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                         </div>
                       )}
 
-                      <label className="sd-field" htmlFor="sr-revise-skill">
-                        Authoring skill (optional)
+                      {skills.length>0 && <details className="sd-section-sub"><summary style={{cursor:'pointer'}}>Drafting instructions · {skills.find(item=>item.id===selectedSkillId)?.name || 'Built-in'}</summary><label className="sd-field" htmlFor="sr-revise-skill">
+                        Use instructions from
                         <select
                           id="sr-revise-skill"
                           value={selectedSkillId}
@@ -1326,7 +1322,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                           onChange={(event) => onSelectSkillId?.(event.target.value)}
                         >
                           <option value="">
-                            {skillsLoading ? 'Loading published skills…' : 'None (default instructions)'}
+                            {skillsLoading ? 'Loading published skills…' : 'Built-in instructions'}
                           </option>
                           {skills.map((skill) => (
                             <option key={skill.id} value={skill.id}>
@@ -1334,11 +1330,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                             </option>
                           ))}
                         </select>
-                      </label>
-                      <p className="sd-section-sub">
-                        Skills guide drafting and inherit allowed MCP tools. They do not grant
-                        delivery; the playbook sets eligibility and destination.
-                      </p>
+                      </label></details>}
                       {skillsError && (
                         <p className="sd-section-sub" role="alert">
                           {skillsError}{' '}
