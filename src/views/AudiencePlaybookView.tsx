@@ -24,8 +24,13 @@ import { JevDecisionCard } from '../components/JevDecisionCard';
 import { PlaybookSkillPanel, PlaybookRunHistory } from './PlaybookSkillPanel';
 import './strategy-navigation.css';
 import {
+  DEMO_SAMPLE_CATALOG,
   StrategyDraftPanel,
+  fetchPlaybookAuthoringSkills,
+  fetchStrategiesCatalog,
+  type AuthoringSkillRecord,
   type PublishedStrategyRow,
+  type StrategyNeedOption,
 } from '../components/StrategyDraftPanel';
 import {
   AccountContextNotFound,
@@ -40,12 +45,15 @@ import {
   MarketoPlaybookAssets,
   PlaybookRun,
   applyAudiencePlaybook,
+  connectorPost,
   fetchAudiencePlaybookConfig,
+  fetchAudiencePlaybookConfigByNeed,
   fetchPlaybookRuns,
   fetchMarketoPlaybookAssets,
   fetchMarketoStaticLists,
   previewAudiencePlaybook,
   saveAudiencePlaybookConfig,
+  savePausedAudiencePlaybookConfig,
   fetchCustomPlaybooks,
   createCustomPlaybook,
   previewCustomPlaybook,
@@ -71,6 +79,50 @@ type ManagedPlaybook = {
   enabled_mappings: number;
   is_custom?: boolean;
 };
+
+type PlaybookDestinationChannel =
+  | 'marketo'
+  | 'google_ads'
+  | 'linkedin_ads'
+  | 'google_audience'
+  | 'linkedin_audience'
+  | 'meta_audience'
+  | 'conversion_sync';
+
+interface PlaybookDestinationRecord {
+  play_code: string;
+  channel: string;
+  revision: number;
+}
+
+const DESTINATION_OPTIONS: Array<{
+  value: PlaybookDestinationChannel;
+  label: string;
+  setupLabel: string;
+}> = [
+  { value: 'marketo', label: 'Marketo', setupLabel: 'Open Marketo list setup' },
+  { value: 'google_ads', label: 'Google Ads', setupLabel: 'Open Google Ads setup' },
+  { value: 'linkedin_ads', label: 'LinkedIn Ads', setupLabel: 'Open LinkedIn Ads creation' },
+  {
+    value: 'google_audience',
+    label: 'Google Ads audience verification',
+    setupLabel: 'Verify Google Ads audience',
+  },
+  {
+    value: 'linkedin_audience',
+    label: 'LinkedIn Ads audience verification',
+    setupLabel: 'Verify LinkedIn Ads audience',
+  },
+  {
+    value: 'meta_audience',
+    label: 'Meta Ads audience verification',
+    setupLabel: 'Verify Meta Ads audience',
+  },
+  { value: 'conversion_sync', label: 'Conversion sync', setupLabel: 'Open Conversion sync' },
+];
+
+const getDestinationOption = (channel?: string | null) =>
+  DESTINATION_OPTIONS.find((opt) => opt.value === channel) || null;
 
 type StrategySelection =
   | { kind: 'managed'; id: string; item: ManagedPlaybook }
@@ -124,13 +176,55 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [surface, setSurface] = useState<PlaybookSurface>(readPlaybookSurface);
   const [startLinkedIn, setStartLinkedIn] = useState(false);
   const marketo = surface==='preview' || surface==='setup' || surface==='guide';
+  const strategyFirstSetup = surface === 'setup' && !selectedKey && !loading && selection.status !== 'not_found';
   const surfaceNav = useRef<HTMLElement>(null);
+
+  const [scopeNeeds, setScopeNeeds] = useState<StrategyNeedOption[]>([]);
+  const [scopeNeedsLoading, setScopeNeedsLoading] = useState(false);
+  const [scopeNeedsError, setScopeNeedsError] = useState<string | null>(null);
+  const [scopeNeedsRetry, setScopeNeedsRetry] = useState(0);
+  const [scopeNeedKey, setScopeNeedKey] = useState('');
+  const [scopeConfig, setScopeConfig] = useState<AudiencePlaybookConfig | null>(null);
+  const [scopeConfigLoading, setScopeConfigLoading] = useState(false);
+  const [scopeConfigError, setScopeConfigError] = useState<string | null>(null);
+  const scopeConfigReqRef = useRef(0);
 
   const [managed, setManaged] = useState<ManagedPlaybook[] | null>(null);
   const [managedError, setManagedError] = useState('');
   const [libraryQuery, setLibraryQuery] = useState('');
   const [libraryScope, setLibraryScope] = useState<LibraryScope>('all');
   const [selectedStrategyKey, setSelectedStrategyKey] = useState<string>('');
+
+  const [savedDestinations, setSavedDestinations] = useState<Record<string, PlaybookDestinationRecord>>({});
+  const [destinationDrafts, setDestinationDrafts] = useState<Record<string, string>>({});
+  const [destinationsLoading, setDestinationsLoading] = useState(false);
+  const [destinationsError, setDestinationsError] = useState<string | null>(null);
+  const [destinationsRetry, setDestinationsRetry] = useState(0);
+  const [savingDestinationFor, setSavingDestinationFor] = useState<string | null>(null);
+  const [destinationFeedback, setDestinationFeedback] = useState<
+    Record<string, { kind: 'ok' | 'err'; text: string }>
+  >({});
+  const destLoadSeqRef = useRef(0);
+  const destSaveSeqRef = useRef<Record<string, number>>({});
+
+  const [isSkillsOpen, setIsSkillsOpen] = useState(false);
+  const skillsDialogRef = useRef<HTMLDialogElement>(null);
+  const [authoringSkills, setAuthoringSkills] = useState<AuthoringSkillRecord[]>([]);
+  const [skillsCanEdit, setSkillsCanEdit] = useState(false);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  const [skillsRetry, setSkillsRetry] = useState(0);
+  const [skillsVersion, setSkillsVersion] = useState(0);
+  const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
+  const [skillName, setSkillName] = useState('');
+  const [skillDescription, setSkillDescription] = useState('');
+  const [skillInstructions, setSkillInstructions] = useState('');
+  const [skillReviewConfirmed, setSkillReviewConfirmed] = useState(false);
+  const [skillSaving, setSkillSaving] = useState(false);
+  const [skillPublishing, setSkillPublishing] = useState(false);
+  const [skillFeedback, setSkillFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const skillsLoadSeqRef = useRef(0);
+  const skillsMutSeqRef = useRef(0);
 
   const [customBusy, setCustomBusy] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -218,7 +312,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   }, []);
 
   useEffect(() => {
-    if (surface !== 'library') return;
+    if (surface !== 'library' && !strategyFirstSetup) return;
     const controller = new AbortController();
     workspaceFetch('/v1/playbooks', { credentials: 'include', signal: controller.signal })
       .then(async (response) => {
@@ -238,7 +332,103 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         }
       });
     return () => controller.abort();
-  }, [surface, refreshVersion]);
+  }, [surface, strategyFirstSetup, refreshVersion]);
+
+  useEffect(() => {
+    if (surface !== 'library') return;
+    if (demoMode) {
+      destLoadSeqRef.current += 1;
+      setSavedDestinations({});
+      setDestinationsLoading(false);
+      setDestinationsError(null);
+      return;
+    }
+    const controller = new AbortController();
+    const loadSeq = ++destLoadSeqRef.current;
+    setDestinationsLoading(true);
+    setDestinationsError(null);
+    workspaceFetch('/v1/playbook-destinations', {
+      credentials: 'include',
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(
+            (body && typeof body.error === 'string' && body.error.trim()) ||
+              `Could not load destination plans (${response.status}).`
+          );
+        }
+        const rows: PlaybookDestinationRecord[] = Array.isArray(body?.destinations)
+          ? body.destinations
+          : [];
+        if (controller.signal.aborted || loadSeq !== destLoadSeqRef.current) return;
+        const nextMap: Record<string, PlaybookDestinationRecord> = {};
+        for (const row of rows) {
+          if (row && typeof row.play_code === 'string' && typeof row.channel === 'string') {
+            nextMap[row.play_code] = {
+              play_code: row.play_code,
+              channel: row.channel,
+              revision: typeof row.revision === 'number' ? row.revision : 0,
+            };
+          }
+        }
+        setSavedDestinations(nextMap);
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted && loadSeq === destLoadSeqRef.current) {
+          setDestinationsError(
+            cause instanceof Error ? cause.message : 'Could not load destination plans.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted && loadSeq === destLoadSeqRef.current) {
+          setDestinationsLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [surface, demoMode, destinationsRetry]);
+
+  useEffect(() => {
+    if (!isSkillsOpen) return;
+    const dialog = skillsDialogRef.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [isSkillsOpen]);
+
+  useEffect(() => {
+    if (!isSkillsOpen) return;
+    const controller = new AbortController();
+    const loadSeq = ++skillsLoadSeqRef.current;
+    setSkillsLoading(true);
+    setSkillsError(null);
+    fetchPlaybookAuthoringSkills(controller.signal)
+      .then(({ skills, can_edit }) => {
+        if (controller.signal.aborted || loadSeq !== skillsLoadSeqRef.current) return;
+        setAuthoringSkills(skills);
+        setSkillsCanEdit(can_edit);
+        setSelectedSkillId((prev) => {
+          if (prev && skills.some((item) => item.id === prev)) return prev;
+          return prev === null ? null : skills[0]?.id ?? null;
+        });
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted && loadSeq === skillsLoadSeqRef.current) {
+          setSkillsError(cause instanceof Error ? cause.message : 'Could not load skills.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted && loadSeq === skillsLoadSeqRef.current) {
+          setSkillsLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [isSkillsOpen, demoMode, skillsRetry]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -266,7 +456,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     if (!selectedKey || !marketo) {
       setConfig(null);
       setPlan(null);
-      setListId('');
+      if (!strategyFirstSetup) setListId('');
       setLatestRun(null);
       setConfigLoading(false);
       return;
@@ -294,7 +484,81 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedKey, playCode, configRevision, marketo]);
+  }, [selectedKey, playCode, configRevision, marketo, strategyFirstSetup]);
+
+  useEffect(() => {
+    if (!strategyFirstSetup) return;
+    if (demoMode) {
+      setScopeNeeds(DEMO_SAMPLE_CATALOG.needs);
+      setScopeNeedsError(null);
+      setScopeNeedsLoading(false);
+      setScopeNeedKey((prev) =>
+        prev && DEMO_SAMPLE_CATALOG.needs.some((item) => item.id === prev)
+          ? prev
+          : DEMO_SAMPLE_CATALOG.needs[0]?.id || ''
+      );
+      return;
+    }
+    const controller = new AbortController();
+    setScopeNeedsLoading(true);
+    setScopeNeedsError(null);
+    fetchStrategiesCatalog(controller.signal)
+      .then((catalog) => {
+        if (controller.signal.aborted) return;
+        setScopeNeeds(catalog.needs);
+        setScopeNeedKey((prev) =>
+          prev && catalog.needs.some((item) => item.id === prev)
+            ? prev
+            : catalog.needs[0]?.id || ''
+        );
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) {
+          setScopeNeedsError(
+            cause instanceof Error ? cause.message : 'Could not load buying needs.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setScopeNeedsLoading(false);
+      });
+    return () => controller.abort();
+  }, [strategyFirstSetup, demoMode, scopeNeedsRetry]);
+
+  useEffect(() => {
+    if (!strategyFirstSetup || !scopeNeedKey || demoMode) {
+      scopeConfigReqRef.current += 1;
+      setScopeConfig(null);
+      setScopeConfigError(null);
+      setScopeConfigLoading(false);
+      if (strategyFirstSetup && demoMode) setListId('');
+      return;
+    }
+    const reqId = ++scopeConfigReqRef.current;
+    let cancelled = false;
+    setScopeConfig(null);
+    setScopeConfigError(null);
+    setScopeConfigLoading(true);
+    setListId('');
+    fetchAudiencePlaybookConfigByNeed(scopeNeedKey, playCode)
+      .then((next) => {
+        if (cancelled || reqId !== scopeConfigReqRef.current) return;
+        setScopeConfig(next);
+        setListId(next.marketo_list_id ? String(next.marketo_list_id) : '');
+      })
+      .catch((cause) => {
+        if (cancelled || reqId !== scopeConfigReqRef.current) return;
+        setScopeConfigError(
+          cause instanceof Error ? cause.message : 'Could not load mapping for this scope.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled && reqId === scopeConfigReqRef.current) setScopeConfigLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [strategyFirstSetup, scopeNeedKey, playCode, demoMode, configRevision]);
 
   useEffect(() => {
     if (!marketo || !selectedKey || configLoading || !config) {
@@ -528,6 +792,43 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     }
   };
 
+  const savePausedMapping = async () => {
+    if (
+      !canEdit ||
+      demoMode ||
+      !strategyFirstSetup ||
+      !scopeNeedKey ||
+      !validListId ||
+      busy ||
+      scopeConfigLoading ||
+      scopeConfig?.enabled ||
+      scopeConfig?.marketo_list_id
+    ) {
+      return;
+    }
+    const reqId = scopeConfigReqRef.current;
+    setBusy('config');
+    setError(null);
+    setScopeConfigError(null);
+    setResult(null);
+    try {
+      const next = await savePausedAudiencePlaybookConfig(scopeNeedKey, currentListId, playCode);
+      if (reqId !== scopeConfigReqRef.current) return;
+      setScopeConfig(next);
+      setListId(next.marketo_list_id ? String(next.marketo_list_id) : currentListId);
+      setRefreshVersion((value) => value + 1);
+      setResult(
+        `Paused mapping saved for ${next.need_key || scopeNeedKey} · ${selectedPlayName}. Delivery remains paused until explicitly enabled.`
+      );
+    } catch (cause) {
+      if (reqId === scopeConfigReqRef.current) {
+        setError(cause instanceof Error ? cause.message : 'Could not save paused mapping');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const trace = plan?.data_trace;
   const step = plan?.recommendation.operational_next_action;
   const delivery = !plan
@@ -615,24 +916,235 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const eligibleUnitsForManaged = accounts.filter(a => a.committee.coverageScore > 0 &&
     a.scoreAudit?.routingState !== 'HOLD' && a.scoreAudit?.recommendedPlay===selectedStrategy?.item.id);
 
-  const openConnections = () => {
-    if (onNavigateTab) {
-      onNavigateTab('CONNECTORS');
-    } else {
-      window.location.hash = 'connections';
+  const buildConnectionsUrl = (provider: 'google-ads' | 'linkedin-ads' | 'meta-ads') => {
+    const params = new URLSearchParams();
+    const currentParams = new URLSearchParams(window.location.search);
+    const currentDemo = currentParams.get('demo');
+    if (currentDemo) {
+      params.set('demo', currentDemo);
+    } else if (demoMode) {
+      params.set('demo', '1');
     }
+    params.set('provider', provider);
+    return `${window.location.pathname}?${params.toString()}#connections`;
   };
 
-  function previewPlaybook(code: string) {
-    if (playCode !== code) {
-      setPlayCode(code);
+  const openManagedMarketoSetup = (playId: string) => {
+    if (playCode !== playId) {
+      setPlayCode(playId);
       setConfig(null);
+      setScopeConfig(null);
+      setScopeConfigError(null);
       setListId('');
       setPlan(null);
     }
-    if(!focusedDomain && eligibleUnitsForManaged.length) focusAccount(eligibleUnitsForManaged[0]);
-    setSurface('preview');
-  }
+    setSurface('setup');
+  };
+
+  const saveDestinationPlan = async (playId: string) => {
+    if (!canEdit || demoMode || savingDestinationFor !== null || destinationsLoading) return;
+    const saved = savedDestinations[playId];
+    const channel = destinationDrafts[playId] ?? saved?.channel ?? '';
+    if (!getDestinationOption(channel)) return;
+    if (saved && saved.channel === channel) return;
+
+    const expectedRevision = saved?.revision ?? 0;
+    const saveSeq = (destSaveSeqRef.current[playId] = (destSaveSeqRef.current[playId] || 0) + 1);
+    destLoadSeqRef.current += 1;
+    setSavingDestinationFor(playId);
+    setDestinationFeedback((prev) => {
+      const next = { ...prev };
+      delete next[playId];
+      return next;
+    });
+
+    try {
+      const response = (await connectorPost('/v1/playbook-destinations', {
+        play_code: playId,
+        channel,
+        revision: expectedRevision,
+      })) as Partial<PlaybookDestinationRecord>;
+      if (destSaveSeqRef.current[playId] !== saveSeq) return;
+      const savedChannel = typeof response?.channel === 'string' ? response.channel : channel;
+      const savedPlayCode = typeof response?.play_code === 'string' ? response.play_code : playId;
+      const nextRevision =
+        typeof response?.revision === 'number' ? response.revision : expectedRevision + 1;
+      setSavedDestinations((prev) => ({
+        ...prev,
+        [savedPlayCode]: {
+          play_code: savedPlayCode,
+          channel: savedChannel,
+          revision: nextRevision,
+        },
+      }));
+      setDestinationDrafts((prev) => ({
+        ...prev,
+        [savedPlayCode]: savedChannel,
+      }));
+      setDestinationFeedback((prev) => ({
+        ...prev,
+        [savedPlayCode]: {
+          kind: 'ok',
+          text: 'Destination plan saved. Planning works before accounts arrive and does not activate or replace existing delivery.',
+        },
+      }));
+    } catch (cause) {
+      if (destSaveSeqRef.current[playId] !== saveSeq) return;
+      setDestinationFeedback((prev) => ({
+        ...prev,
+        [playId]: {
+          kind: 'err',
+          text:
+            cause instanceof Error
+              ? cause.message
+              : 'Could not save destination plan. Refresh plans and try again.',
+        },
+      }));
+    } finally {
+      if (destSaveSeqRef.current[playId] === saveSeq) {
+        setSavingDestinationFor(null);
+      }
+    }
+  };
+
+  const selectedSkill = selectedSkillId
+    ? authoringSkills.find((item) => item.id === selectedSkillId) || null
+    : null;
+  const isPublishedSkill = selectedSkill?.status === 'published';
+  const canEditSkills = Boolean(skillsCanEdit && canEdit && !demoMode);
+  const trimmedSkillName = skillName.trim();
+  const trimmedSkillInstructions = skillInstructions.trim();
+  const skillInstructionsValid =
+    trimmedSkillInstructions.length >= 1 && trimmedSkillInstructions.length <= 4000;
+  const hasUnsavedSkillChanges = selectedSkill
+    ? skillName !== selectedSkill.name ||
+      skillDescription !== selectedSkill.description ||
+      skillInstructions !== selectedSkill.instructions
+    : Boolean(skillName || skillDescription || skillInstructions);
+
+  const loadSkillIntoEditor = (skill: AuthoringSkillRecord | null) => {
+    setSelectedSkillId(skill ? skill.id : null);
+    setSkillName(skill ? skill.name : '');
+    setSkillDescription(skill ? skill.description : '');
+    setSkillInstructions(skill ? skill.instructions : '');
+    setSkillReviewConfirmed(false);
+    setSkillFeedback(null);
+  };
+
+  const handleSaveSkill = async () => {
+    if (!canEditSkills || isPublishedSkill || skillSaving || skillPublishing) return;
+    if (!trimmedSkillName) {
+      setSkillFeedback({ kind: 'err', text: 'Enter a skill name before saving.' });
+      return;
+    }
+    if (!skillInstructionsValid) {
+      setSkillFeedback({
+        kind: 'err',
+        text: 'Instructions must be between 1 and 4000 characters.',
+      });
+      return;
+    }
+    const seq = ++skillsMutSeqRef.current;
+    skillsLoadSeqRef.current += 1;
+    setSkillSaving(true);
+    setSkillFeedback(null);
+    try {
+      const payload: Record<string, unknown> = {
+        action: 'save',
+        workflow: 'playbook-authoring',
+        name: trimmedSkillName,
+        description: skillDescription.trim(),
+        instructions: trimmedSkillInstructions,
+      };
+      if (selectedSkill) {
+        payload.id = selectedSkill.id;
+        payload.revision = selectedSkill.revision;
+      }
+      const res = (await connectorPost('/v1/operations/skills', payload)) as {
+        skill?: AuthoringSkillRecord;
+      };
+      if (seq !== skillsMutSeqRef.current) return;
+      const saved = res?.skill;
+      if (!saved?.id) {
+        throw new Error('Could not confirm the saved skill.');
+      }
+      setAuthoringSkills((prev) => {
+        const exists = prev.some((item) => item.id === saved.id);
+        return exists
+          ? prev.map((item) => (item.id === saved.id ? saved : item))
+          : [saved, ...prev];
+      });
+      setSelectedSkillId(saved.id);
+      setSkillName(saved.name);
+      setSkillDescription(saved.description);
+      setSkillInstructions(saved.instructions);
+      setSkillReviewConfirmed(false);
+      setSkillsVersion((v) => v + 1);
+      setSkillFeedback({
+        kind: 'ok',
+        text: `Draft “${saved.name}” saved (rev ${saved.revision}). Review it before publishing.`,
+      });
+    } catch (cause) {
+      if (seq !== skillsMutSeqRef.current) return;
+      setSkillFeedback({
+        kind: 'err',
+        text: cause instanceof Error ? cause.message : 'Could not save skill draft.',
+      });
+    } finally {
+      if (seq === skillsMutSeqRef.current) setSkillSaving(false);
+    }
+  };
+
+  const handlePublishSkill = async () => {
+    if (
+      !canEditSkills ||
+      !selectedSkill ||
+      selectedSkill.status !== 'draft' ||
+      !skillReviewConfirmed ||
+      hasUnsavedSkillChanges ||
+      skillSaving ||
+      skillPublishing
+    ) {
+      return;
+    }
+    const seq = ++skillsMutSeqRef.current;
+    skillsLoadSeqRef.current += 1;
+    setSkillPublishing(true);
+    setSkillFeedback(null);
+    try {
+      const res = (await connectorPost('/v1/operations/skills', {
+        action: 'publish',
+        id: selectedSkill.id,
+        revision: selectedSkill.revision,
+      })) as { skill?: AuthoringSkillRecord };
+      if (seq !== skillsMutSeqRef.current) return;
+      const published = res?.skill;
+      if (!published?.id) {
+        throw new Error('Could not confirm the published skill.');
+      }
+      setAuthoringSkills((prev) =>
+        prev.map((item) => (item.id === published.id ? published : item))
+      );
+      setSelectedSkillId(published.id);
+      setSkillName(published.name);
+      setSkillDescription(published.description);
+      setSkillInstructions(published.instructions);
+      setSkillReviewConfirmed(false);
+      setSkillsVersion((v) => v + 1);
+      setSkillFeedback({
+        kind: 'ok',
+        text: `Published “${published.name}” (rev ${published.revision}). Published skills are immutable and now available for drafting.`,
+      });
+    } catch (cause) {
+      if (seq !== skillsMutSeqRef.current) return;
+      setSkillFeedback({
+        kind: 'err',
+        text: cause instanceof Error ? cause.message : 'Could not publish skill.',
+      });
+    } finally {
+      if (seq === skillsMutSeqRef.current) setSkillPublishing(false);
+    }
+  };
 
   return (
     <div className="dm-playbooks pb-workspace">
@@ -645,9 +1157,30 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             surface==='linkedin'?'Review the audience, image ad and conversion settings before saving a draft.':
             'Choose which CRM milestones to send to ad platforms.'}</p>
         </div>
-        {(canEdit || demoMode) && surface==='library' && <button type="button" className="dm-button dm-button-primary" onClick={()=>strategyPicker.current?.showModal()}>
-          <Plus size={16} aria-hidden="true"/> Create strategy
-        </button>}
+        {surface==='library' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="dm-button dm-button-secondary"
+              onClick={() => {
+                setSkillFeedback(null);
+                setSkillReviewConfirmed(false);
+                setIsSkillsOpen(true);
+              }}
+            >
+              <Sparkles size={16} aria-hidden="true" /> Skills
+            </button>
+            {(canEdit || demoMode) && (
+              <button
+                type="button"
+                className="dm-button dm-button-primary"
+                onClick={() => strategyPicker.current?.showModal()}
+              >
+                <Plus size={16} aria-hidden="true" /> Create strategy
+              </button>
+            )}
+          </div>
+        )}
         {(canEdit || demoMode) && marketo && <button type="button" className="dm-button dm-button-primary" onClick={()=>setIsStrategyDraftOpen(true)}>
           <Sparkles size={16}/> Draft nurture strategy
         </button>}
@@ -698,18 +1231,34 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
       <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
         <h2 id="lp-title">Create strategy</h2>
-        <p>What do you want to automate?</p>
-        <button onClick={()=>{strategyPicker.current?.close();setStartLinkedIn(true);setSurface('linkedin')}}>
+        <p>What do you want to plan or set up?</p>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setStartLinkedIn(true);setSurface('linkedin')}}>
           <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
           <span><strong>LinkedIn Ads</strong>Build an account audience, image ad and draft campaign with paused conversion sync.</span>
         </button>
-        <button onClick={()=>{strategyPicker.current?.close();setIsStrategyDraftOpen(true)}}>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('bulk')}}>
+          <img src="/assets/provider-logos/google_ads.png" width="30" alt="" />
+          <span><strong>Google Ads</strong>Prepare paused ad batches and monitor competitor activity.</span>
+        </button>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setIsStrategyDraftOpen(true)}}>
           <img src="/assets/provider-logos/marketo.png" width="30" alt=""/><span><strong>Marketo nurture</strong>Plan email follow-up and review account eligibility.</span>
         </button>
-        <button onClick={()=>{strategyPicker.current?.close();setSurface('sync')}}>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();window.location.assign(buildConnectionsUrl('google-ads'))}}>
+          <img src="/assets/provider-logos/google_ads.png" width="30" alt="" />
+          <span><strong>Google Ads audience verification</strong>Open Connections to verify read-only account and audience access.</span>
+        </button>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();window.location.assign(buildConnectionsUrl('linkedin-ads'))}}>
+          <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
+          <span><strong>LinkedIn Ads audience verification</strong>Open Connections to verify read-only account and audience access.</span>
+        </button>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();window.location.assign(buildConnectionsUrl('meta-ads'))}}>
+          <img src="/assets/provider-logos/meta_ads.png" width="30" alt="" />
+          <span><strong>Meta Ads audience verification</strong>Open Connections to verify read-only advertiser and audience access.</span>
+        </button>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('sync')}}>
           <RefreshCw size={25}/><span><strong>Conversion sync</strong>Connect a CRM milestone to an ad conversion action.</span>
         </button>
-        {canEdit&&!demoMode&&<button onClick={()=>{strategyPicker.current?.close();setIsModalOpen(true)}}>
+        {canEdit&&!demoMode&&<button type="button" onClick={()=>{strategyPicker.current?.close();setIsModalOpen(true)}}>
           <Layers size={25}/><span><strong>Custom rule</strong>Define your own fit, intent and routing criteria.</span>
         </button>}
         <form method="dialog"><button className="dm-button">Cancel</button></form>
@@ -720,13 +1269,20 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         open={isStrategyDraftOpen}
         onClose={() => setIsStrategyDraftOpen(false)}
         showPublished={surface === 'library'}
+        skillsRefreshKey={skillsVersion}
         onOpenMarketoSetup={(row: PublishedStrategyRow) => {
           const targetCode = row.template || '*';
           if (playCode !== targetCode) {
             setPlayCode(targetCode);
             setConfig(null);
+            setScopeConfig(null);
             setListId('');
             setPlan(null);
+          }
+          if (row.need_key) {
+            setScopeNeedKey(row.need_key);
+            setScopeConfig(null);
+            setScopeConfigError(null);
           }
           const matchingUnit = accounts.find(
             (unit) =>
@@ -828,7 +1384,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   const isSelected = selectedStrategy?.id === entry.id;
                   if (entry.kind === 'managed') {
                     const pb = entry.item;
-                    const ready = pb.enabled_mappings > 0;
+                    const savedDest = savedDestinations[pb.id];
+                    const savedDestOption = getDestinationOption(savedDest?.channel);
                     return (
                       <li key={entry.id}>
                         <button
@@ -840,15 +1397,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         >
                           <span className="pb-strategy-row-top">
                             <strong>{pb.name}</strong>
-
                           </span>
                           <span className="pb-strategy-row-meta">
                             <span>{pb.is_active ? 'Enabled' : 'Paused'}</span>
                             <span aria-hidden="true">·</span>
-                            <span className={ready ? 'pb-readiness-ready' : 'pb-readiness-warn'}>
-                              {ready
-                                ? `${pb.enabled_mappings} ${pb.enabled_mappings === 1 ? 'mapping' : 'mappings'} active`
-                                : 'No list linked'}
+                            <span className={savedDestOption ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
+                              {savedDestOption ? savedDestOption.label : 'No destination planned'}
                             </span>
                           </span>
                         </button>
@@ -894,7 +1448,81 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             ) : selectedStrategy.kind === 'managed' ? (
               (() => {
                 const pb = selectedStrategy.item;
-                const mapped = pb.enabled_mappings > 0;
+                const savedDest = savedDestinations[pb.id];
+                const savedDestOption = getDestinationOption(savedDest?.channel);
+                const draftChannel = destinationDrafts[pb.id] ?? savedDest?.channel ?? '';
+                const activeDestOption = getDestinationOption(draftChannel);
+                const hasUnsavedChange = Boolean(
+                  draftChannel && draftChannel !== (savedDest?.channel || '')
+                );
+                const feedback = destinationFeedback[pb.id];
+                const destSelectId = `pb-destination-${pb.id}`;
+
+                const renderSetupLink = () => {
+                  if (!activeDestOption) return null;
+                  if (activeDestOption.value === 'marketo') {
+                    return (
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        onClick={() => openManagedMarketoSetup(pb.id)}
+                      >
+                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    );
+                  }
+                  if (activeDestOption.value === 'google_ads') {
+                    return (
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        onClick={() => setSurface('bulk')}
+                      >
+                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    );
+                  }
+                  if (activeDestOption.value === 'linkedin_ads') {
+                    return (
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        onClick={() => {
+                          setStartLinkedIn(true);
+                          setSurface('linkedin');
+                        }}
+                      >
+                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    );
+                  }
+                  if (activeDestOption.value === 'conversion_sync') {
+                    return (
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        onClick={() => setSurface('sync')}
+                      >
+                        {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    );
+                  }
+                  const provider =
+                    activeDestOption.value === 'google_audience'
+                      ? 'google-ads'
+                      : activeDestOption.value === 'linkedin_audience'
+                        ? 'linkedin-ads'
+                        : 'meta-ads';
+                  return (
+                    <a
+                      href={buildConnectionsUrl(provider)}
+                      className="dm-button dm-button-secondary"
+                    >
+                      {activeDestOption.setupLabel} <ArrowRight size={14} aria-hidden="true" />
+                    </a>
+                  );
+                };
+
                 return (
                   <>
                     <div className="pb-inspector-head">
@@ -909,21 +1537,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         <h2>{pb.name}</h2>
                         <p className="pb-inspector-desc">{pb.description}</p>
                       </div>
-                      <div className="pb-inspector-actions">
-                        <button
-                          type="button"
-                          className="dm-button dm-button-primary"
-                          onClick={() => previewPlaybook(pb.id)}
-                        >
-                          Preview for account <ArrowRight size={15} aria-hidden="true" />
-                        </button>
-                      </div>
                     </div>
 
-                    <dl className="pb-inspector-facts" aria-label="Strategy operating summary">
+                    <dl className="pb-inspector-facts" aria-label="Strategy eligibility summary">
                       <div>
-                        <dt>Linked lists</dt>
-                        <dd>{pb.enabled_mappings}</dd>
+                        <dt>Rule status</dt>
+                        <dd className={pb.is_active ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
+                          {pb.is_active ? 'Enabled' : 'Paused'}
+                        </dd>
                       </div>
                       <div>
                         <dt>Matching recommendations</dt>
@@ -932,42 +1553,138 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         </dd>
                       </div>
                       <div>
-                        <dt>Delivery readiness</dt>
-                        <dd className={mapped ? 'pb-readiness-ready' : 'pb-readiness-warn'}>
-                          {mapped ? 'List mapped · gated by consent' : 'Preview only'}
+                        <dt>Planned destination</dt>
+                        <dd className={savedDestOption ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
+                          {savedDestOption ? savedDestOption.label : 'Not planned'}
                         </dd>
                       </div>
                     </dl>
 
-                    <div className="pb-shortlist">
-                      <h3>Audience preview</h3>
-                      <p>Choose a buying need to check contact consent and list eligibility.</p>
-                      {eligibleUnitsForManaged.slice(0,5).map(a=><button type="button" key={a.id}
-                        onClick={()=>{focusAccount(a);setPlayCode(pb.id);setSurface('preview')}}>
-                        <strong>{a.accountName}</strong><span>{a.solutionTarget}</span><b>{a.compositeScore.toFixed(1)}</b><ArrowRight size={14}/>
-                      </button>)}
-                      {!eligibleUnitsForManaged.length && <p>{!accounts.length && !loading ? 'No demand units exist yet.' : 'No matching recommendations with buying group coverage.'}</p>}
-                      {!accounts.length && !loading && (
-                        <div className="dm-notice" role="status">
-                          <p>
-                            <strong>Enabled</strong> means this playbook rule is active in the workspace.{' '}
-                            <strong>Preview only</strong> means no Marketo static list is linked yet; link one after syncing a scored account and buying need.
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            <button type="button" className="dm-button" onClick={openConnections}>
-                              Open Connections (Marketo Sync now) <ArrowRight size={14} aria-hidden="true" />
-                            </button>
-                          </div>
+                    <div className="dm-notice" role="region" aria-label="Destination planning">
+                      <div className="flex flex-wrap items-end gap-3">
+                        <div className="dm-selector m-0 flex-1 flex-col items-stretch" style={{ minWidth: 220 }}>
+                          <label htmlFor={destSelectId} className="w-full">
+                            Destination
+                            <select
+                              id={destSelectId}
+                              value={draftChannel}
+                              disabled={savingDestinationFor === pb.id || destinationsLoading}
+                              onChange={(event) => {
+                                const nextChannel = event.target.value;
+                                setDestinationDrafts((prev) => ({
+                                  ...prev,
+                                  [pb.id]: nextChannel,
+                                }));
+                                setDestinationFeedback((prev) => {
+                                  const next = { ...prev };
+                                  delete next[pb.id];
+                                  return next;
+                                });
+                              }}
+                            >
+                              <option value="">Choose destination</option>
+                              {DESTINATION_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <button
+                          type="button"
+                          className="dm-button dm-button-primary"
+                          disabled={
+                            !canEdit ||
+                            demoMode ||
+                            !draftChannel ||
+                            !hasUnsavedChange ||
+                            savingDestinationFor !== null ||
+                            destinationsLoading
+                          }
+                          onClick={() => void saveDestinationPlan(pb.id)}
+                        >
+                          {savingDestinationFor === pb.id ? 'Saving…' : 'Save destination plan'}
+                        </button>
+                        {renderSetupLink()}
+                      </div>
+                      <p className="dm-footnote mt-2">
+                        Planning works before accounts arrive. Saving a destination plan does not
+                        activate or replace existing delivery.
+                        {savedDestOption
+                          ? ` Saved plan: ${savedDestOption.label}.`
+                          : ''}
+                        {hasUnsavedChange ? ' Unsaved selection.' : ''}
+                        {demoMode ? ' Saving is disabled in read-only sample mode.' : !canEdit ? ' Only workspace owners can save destination plans.' : ''}
+                      </p>
+                      {!activeDestOption && (
+                        <p className="dm-footnote mt-1">
+                          Choose a destination to open its channel setup.
+                        </p>
+                      )}
+                      {destinationsError && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#991b1b]" role="alert">
+                          <span>{destinationsError}</span>
+                          <button
+                            type="button"
+                            className="dm-button dm-button-secondary"
+                            onClick={() => setDestinationsRetry((v) => v + 1)}
+                          >
+                            Refresh plans
+                          </button>
                         </div>
                       )}
-                      {eligibleUnitsForManaged.length>5 && <small>Showing the first 5 matches. Select any account above to check it.</small>}
+                      {feedback && (
+                        <div
+                          className={`mt-2 flex flex-wrap items-center gap-2 text-sm ${
+                            feedback.kind === 'err' ? 'text-[#991b1b]' : 'text-[#166534]'
+                          }`}
+                          role={feedback.kind === 'err' ? 'alert' : 'status'}
+                        >
+                          <span>{feedback.text}</span>
+                          {feedback.kind === 'err' && !demoMode && (
+                            <button
+                              type="button"
+                              className="dm-button dm-button-secondary"
+                              onClick={() => setDestinationsRetry((v) => v + 1)}
+                            >
+                              Refresh plans
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pb-shortlist">
+                      <h3>Matching accounts</h3>
+                      <p>
+                        Accounts currently matching this strategy by fit, intent, and buying group
+                        coverage.
+                      </p>
+                      {eligibleUnitsForManaged.slice(0, 5).map((a) => (
+                        <div
+                          key={a.id}
+                          className="flex items-center justify-between gap-3 rounded-md border border-[#e2e8f0] bg-white px-3 py-2 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <strong className="block truncate">{a.accountName}</strong>
+                            <span className="block truncate text-[#475569]">{a.solutionTarget}</span>
+                          </div>
+                          <b className="tabular-nums">{a.compositeScore.toFixed(1)}</b>
+                        </div>
+                      ))}
+                      {!eligibleUnitsForManaged.length && (
+                        <p>
+                          {!accounts.length && !loading
+                            ? 'Ready for future accounts. Choose a destination plan above now; matching account evidence appears once accounts are scored.'
+                            : 'No matching recommendations with buying group coverage.'}
+                        </p>
+                      )}
+                      {eligibleUnitsForManaged.length > 5 && (
+                        <small>Showing the first 5 matches of {eligibleUnitsForManaged.length}.</small>
+                      )}
                     </div>
                     <div className="pb-shortcuts">
-                      <button type="button" className="dm-button" onClick={()=>{
-                        if(!focusedDomain&&eligibleUnitsForManaged[0])focusAccount(eligibleUnitsForManaged[0]);
-                        setPlayCode(pb.id);
-                        setSurface('setup');
-                      }}>Set up Marketo list <ArrowRight size={14}/></button>
                       <button type="button" className="dm-button" onClick={()=>onNavigateTab?.('LIFT')}>View lift</button>
                     </div>
                   </>
@@ -1105,18 +1822,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           ))}
                         </ul>
                       ) : (
-                        <div className="space-y-2">
-                          <p className="pb-meta-muted">
-                            {!accounts.length && !loading
-                              ? 'No demand units exist yet. Enabled rules are active in the workspace, but stay preview only until scored accounts are synced.'
-                              : 'No demand units currently satisfy this rule with a supported Decision evaluation.'}
-                          </p>
-                          {!accounts.length && !loading && (
-                            <button type="button" className="dm-button" onClick={openConnections}>
-                              Open Connections (Marketo Sync now) <ArrowRight size={14} aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
+                        <p className="pb-meta-muted">
+                          {!accounts.length && !loading
+                            ? 'Ready for future accounts. This rule will evaluate matching accounts once scored; per-account evidence requires account data.'
+                            : 'No demand units currently satisfy this rule with a supported Decision evaluation.'}
+                        </p>
                       )}
                     </div>
                   </>
@@ -1155,13 +1865,22 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             <section className="dm-panel pb-empty">
               <div className="marketo-start">
                 <img src="/assets/provider-logos/marketo.png" alt=""/>
-                <h2>{accounts.length?'Check an account for nurture':'Scored account required'}</h2>
-                <p>{accounts.length?'Review consent, recent activity and buying group coverage before adding contacts to a list.':'A scored account and buying need are required to link a Marketo list and preview eligibility. Open Connections and run Marketo Sync now to import accounts.'}</p>
-                {accounts.length?<button type="button" className="dm-button dm-button-primary" onClick={()=>window.dispatchEvent(new Event('dm:choose-account'))}>Choose account <ArrowRight size={15}/></button>:
+                <h2>{accounts.length?'Check an account for nurture':'Ready for future accounts'}</h2>
+                <p>{accounts.length?'Review consent, recent activity and buying group coverage before adding contacts to a list.':'Per-account evidence appears once accounts are scored. You can draft and publish nurture rules or save a paused Marketo static-list mapping now.'}</p>
+                {accounts.length ? (
                   <div className="flex flex-wrap justify-center gap-2">
-                    <button type="button" className="dm-button dm-button-primary" onClick={openConnections}>Open Connections (Marketo Sync now) <ArrowRight size={15} aria-hidden="true"/></button>
+                    <button type="button" className="dm-button dm-button-primary" onClick={()=>window.dispatchEvent(new Event('dm:choose-account'))}>Choose account <ArrowRight size={15}/></button>
+                    <button type="button" className="dm-button" onClick={()=>setSurface('setup')}>List setup</button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {(canEdit || demoMode) && (
+                      <button type="button" className="dm-button dm-button-primary" onClick={()=>setIsStrategyDraftOpen(true)}>Draft nurture strategy <Sparkles size={15} aria-hidden="true"/></button>
+                    )}
+                    <button type="button" className="dm-button" onClick={()=>setSurface('setup')}>List setup <ArrowRight size={15} aria-hidden="true"/></button>
                     <button type="button" className="dm-button" onClick={()=>setSurface('library')}>Return to Library</button>
-                  </div>}
+                  </div>
+                )}
               </div>
             </section>
           ) : !plan && (selectedKey || loading) && !error ? (
@@ -1431,9 +2150,13 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             : 'Review skill and connection';
 
           const step2Status = !plan
-            ? accounts.length
-              ? 'Select a demand unit'
-              : 'Available after account import'
+            ? strategyFirstSetup
+              ? scopeConfigLoading
+                ? 'Checking mapping…'
+                : scopeConfig?.marketo_list_id
+                  ? `List #${scopeConfig.marketo_list_id} · ${scopeConfig.enabled ? 'Automatic on' : 'Paused'}`
+                  : 'Ready for paused mapping'
+              : 'Loading mapping…'
             : mappingSaved
               ? `List #${currentListId} · ${config?.enabled ? 'Automatic on' : 'Paused'}`
               : 'No static list mapped';
@@ -1456,7 +2179,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   <p>
                     {plan
                       ? `${selectedPlayName} · ${delivery}`
-                      : 'Complete connection and skill approval first, then map a static list and review delivery readbacks.'}
+                      : 'Complete connection and skill approval, then save a paused static-list mapping for future accounts or review delivery readbacks.'}
                   </p>
                 </div>
                 <button
@@ -1468,39 +2191,6 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   <ArrowRight size={15} aria-hidden="true" />
                 </button>
               </div>
-
-              {!selectedKey && !loading && (
-                <section className="dm-panel" role="status" aria-label="List setup prerequisite">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3>{accounts.length ? 'Select a scored account to link a list' : 'Scored account and buying need required'}</h3>
-                      <p className="dm-footnote mt-1">
-                        {accounts.length
-                          ? `Selected play: ${selectedPlayName}. Choose an account and buying need before saving a dedicated Marketo static list.`
-                          : `Selected play: ${selectedPlayName}. A scored account and buying need are required to link a Marketo static list. Sync Marketo in Connections first, then return here.`}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {!accounts.length ? (
-                        <button type="button" className="dm-button dm-button-primary" onClick={openConnections}>
-                          Open Connections (Marketo Sync now) <ArrowRight size={14} aria-hidden="true" />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="dm-button dm-button-primary"
-                          onClick={() => window.dispatchEvent(new Event('dm:choose-account'))}
-                        >
-                          Choose account <ArrowRight size={14} aria-hidden="true" />
-                        </button>
-                      )}
-                      <button type="button" className="dm-button" onClick={() => setSurface('library')}>
-                        Return to Library
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              )}
 
               <nav className="pb-setup-guide" aria-label="Marketo setup steps">
                 <ol className="pb-setup-guide-list">
@@ -1610,7 +2300,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     <p className="pb-step-subtitle">
                       {plan
                         ? 'Assign a dedicated Marketo static list to the selected play, review consent blockers, and control updates.'
-                        : 'Bind a managed play to a dedicated Marketo static list once demand units are available.'}
+                        : 'Select a buying need and managed play to save a paused Marketo static-list mapping for future accounts.'}
                     </p>
                   </div>
                   <span
@@ -1625,68 +2315,213 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 </div>
 
                 {!plan ? (
-                  <div className="pb-step-preimport">
-                    {selection.status === 'not_found' ? (
+                  selection.status === 'not_found' ? (
+                    <div className="pb-step-preimport">
                       <AccountContextNotFound
                         domain={selection.requestedDomain}
                         unitId={selection.requestedUnitId}
                         onClearContext={clearAccountContext}
                       />
-                    ) : !accounts.length && !loading ? (
-                      <>
-                        <p>
-                          A scored account and buying need are required to link a Marketo static
-                          list. Open Connections to run Marketo Sync now, or finish Step 1 above and
-                          browse Marketo assets below first.
+                    </div>
+                  ) : strategyFirstSetup ? (
+                    <div className="pb-step-body">
+                      {scopeNeedsError && (
+                        <div className="dm-notice dm-notice-warning" role="alert">
+                          {scopeNeedsError}{' '}
+                          <button
+                            type="button"
+                            className="dm-button dm-button-secondary"
+                            onClick={() => setScopeNeedsRetry((v) => v + 1)}
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      )}
+                      <div className="dm-playbook-grid">
+                        <div className="dm-selector m-0 flex-col items-stretch">
+                          <label className="w-full">
+                            Buying need
+                            <select
+                              value={scopeNeedKey}
+                              disabled={busy !== null || scopeNeedsLoading || !scopeNeeds.length}
+                              onChange={(event) => {
+                                setScopeNeedKey(event.target.value);
+                                setScopeConfig(null);
+                                setScopeConfigError(null);
+                                setListId('');
+                                setResult(null);
+                              }}
+                            >
+                              {!scopeNeeds.length ? (
+                                <option value="">
+                                  {scopeNeedsLoading ? 'Loading needs…' : 'No buying needs available'}
+                                </option>
+                              ) : (
+                                scopeNeeds.map((item) => (
+                                  <option key={item.id} value={item.id}>
+                                    {item.label}
+                                  </option>
+                                ))
+                              )}
+                            </select>
+                          </label>
+                          <label className="mt-3 w-full">
+                            Managed play
+                            <select
+                              value={playCode}
+                              disabled={busy !== null}
+                              onChange={(event) => {
+                                setPlayCode(event.target.value);
+                                setScopeConfig(null);
+                                setScopeConfigError(null);
+                                setListId('');
+                                setResult(null);
+                              }}
+                            >
+                              <option value="*">
+                                General marketing audience (all eligible plays)
+                              </option>
+                              {(managed || []).map((item) => (
+                                <option key={item.id} value={item.id}>
+                                  {item.name}
+                                </option>
+                              ))}
+                              {playCode !== '*' && !(managed || []).some((item) => item.id === playCode) && (
+                                <option value={playCode}>{playCode.replaceAll('_', ' ')}</option>
+                              )}
+                            </select>
+                          </label>
+                        </div>
+                        <div className="dm-selector m-0 flex-col items-stretch">
+                          <label className="w-full">
+                            Marketo static list ID
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                className="pb-list-input"
+                                inputMode="numeric"
+                                list="pb-list-options"
+                                placeholder="e.g. 1001"
+                                value={listId}
+                                disabled={
+                                  !canEdit ||
+                                  demoMode ||
+                                  busy !== null ||
+                                  scopeConfigLoading ||
+                                  Boolean(scopeConfig?.enabled) ||
+                                  Boolean(scopeConfig?.marketo_list_id)
+                                }
+                                onChange={(event) => {
+                                  setListId(event.target.value);
+                                  setResult(null);
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="dm-button dm-button-secondary"
+                                disabled={busy !== null}
+                                onClick={loadLists}
+                              >
+                                <RefreshCw
+                                  size={14}
+                                  aria-hidden="true"
+                                  className={busy === 'lists' ? 'animate-spin' : ''}
+                                />
+                                Refresh lists
+                              </button>
+                            </div>
+                            <datalist id="pb-list-options">
+                              {lists.map((list) => (
+                                <option key={list.id} value={list.id}>
+                                  {list.name}
+                                </option>
+                              ))}
+                            </datalist>
+                          </label>
+                          <p className="dm-footnote mt-2">
+                            {scopeConfigLoading
+                              ? 'Checking existing mapping for this scope…'
+                              : scopeConfig?.marketo_list_id
+                                ? `Saved mapping: List #${scopeConfig.marketo_list_id} · ${scopeConfig.enabled ? 'Automatic delivery enabled' : 'Paused'}`
+                                : 'No list mapped for this buying need and play yet. Saving creates a paused mapping only.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {scopeConfigError && (
+                        <div className="dm-notice dm-notice-warning" role="alert">
+                          {scopeConfigError}{' '}
+                          <button
+                            type="button"
+                            className="dm-button dm-button-secondary"
+                            onClick={() => setConfigRevision((v) => v + 1)}
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      )}
+
+                      {scopeConfig?.enabled ? (
+                        <div className="dm-notice dm-notice-warning" role="status">
+                          A live mapping (<strong>List #{scopeConfig.marketo_list_id}</strong>) is
+                          already active for this buying need and play. Saving here is disabled to
+                          avoid overwriting live delivery.
+                        </div>
+                      ) : scopeConfig?.marketo_list_id ? (
+                        <div className="dm-notice" role="status">
+                          A paused mapping (<strong>List #{scopeConfig.marketo_list_id}</strong>) is
+                          saved for this buying need and play. Delivery stays paused until enabled
+                          from an account preview.
+                        </div>
+                      ) : demoMode ? (
+                        <div className="dm-notice" role="status">
+                          Saving paused mappings is disabled in read-only sample mode.
+                        </div>
+                      ) : !canEdit ? (
+                        <div className="dm-notice" role="status">
+                          Only workspace owners can save Marketo static-list mappings.
+                        </div>
+                      ) : null}
+
+                      <div className="pb-step-actions">
+                        <p className="dm-footnote m-0">
+                          Ready for future accounts. Saving stores a <strong>paused</strong> list
+                          mapping and never enables or triggers delivery.
                         </p>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="pb-mapping-buttons">
+                          {(canEdit || demoMode) && (
+                            <button
+                              type="button"
+                              className="dm-button dm-button-secondary"
+                              onClick={() => setIsStrategyDraftOpen(true)}
+                            >
+                              Draft nurture strategy
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="dm-button dm-button-primary"
-                            onClick={openConnections}
+                            onClick={savePausedMapping}
+                            disabled={
+                              !canEdit ||
+                              demoMode ||
+                              !scopeNeedKey ||
+                              !validListId ||
+                              busy !== null ||
+                              scopeConfigLoading ||
+                              Boolean(scopeConfig?.enabled) ||
+                              Boolean(scopeConfig?.marketo_list_id)
+                            }
                           >
-                            Open Connections (Marketo Sync now) <ArrowRight size={15} aria-hidden="true" />
+                            {busy === 'config' ? 'Saving…' : 'Save paused mapping'}
                           </button>
-                          <button
-                            type="button"
-                            className="dm-button"
-                            onClick={() => setSurface('library')}
-                          >
-                            Return to Library
-                          </button>
-                          {onNavigateTab ? (
-                            <button
-                              type="button"
-                              className="dm-button"
-                              onClick={() => onNavigateTab('SIMULATOR')}
-                            >
-                              Open data imports
-                            </button>
-                          ) : (
-                            <a href="#simulator" className="dm-button">
-                              Open data imports
-                            </a>
-                          )}
                         </div>
-                      </>
-                    ) : loading || (selectedKey && (configLoading || previewLoading)) ? (
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pb-step-preimport">
                       <p role="status">Loading playbook mapping and account evidence…</p>
-                    ) : (
-                      <>
-                        <p>
-                          Choose a demand unit to select a playbook scope, inspect contact consent
-                          counts, and save a dedicated Marketo static list.
-                        </p>
-                        <button
-                          type="button"
-                          className="dm-button dm-button-primary"
-                          onClick={() => setSurface('preview')}
-                        >
-                          Open account preview <ArrowRight size={15} aria-hidden="true" />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                    </div>
+                  )
                 ) : (
                   <div className="pb-step-body">
                     <div className="dm-playbook-grid">
@@ -2267,6 +3102,285 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               </button>
             </div>
           </form>
+        </dialog>
+      )}
+
+      {isSkillsOpen && (
+        <dialog
+          ref={skillsDialogRef}
+          className="sd-dialog"
+          aria-labelledby="pb-skills-dialog-title"
+          aria-describedby="pb-skills-dialog-subtitle"
+          onCancel={(event) => {
+            event.preventDefault();
+            setIsSkillsOpen(false);
+          }}
+          onClick={(event) => {
+            if (event.target === skillsDialogRef.current) setIsSkillsOpen(false);
+          }}
+        >
+          <div className="sd-dialog-shell">
+            <div className="sd-dialog-header">
+              <div>
+                <h2 id="pb-skills-dialog-title">Playbook authoring skills</h2>
+                <p id="pb-skills-dialog-subtitle">
+                  Skills guide drafting and inherit allowed MCP tools. They do not grant delivery;
+                  the playbook sets eligibility and destination.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="dm-button dm-button-secondary sd-close-btn"
+                aria-label="Close playbook authoring skills"
+                onClick={() => setIsSkillsOpen(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="sd-dialog-body">
+              {demoMode && (
+                <div className="dm-notice" role="status">
+                  <strong>Read-only sample mode:</strong> Skill creation, editing, and publishing
+                  are disabled in sample mode.
+                </div>
+              )}
+
+              {!demoMode && !canEditSkills && !skillsLoading && (
+                <div className="dm-notice" role="status">
+                  Only workspace owners can create, edit, or publish authoring skills.
+                </div>
+              )}
+
+              {skillsError && (
+                <div className="dm-notice dm-notice-warning" role="alert">
+                  {skillsError}{' '}
+                  <button
+                    type="button"
+                    className="dm-button dm-button-secondary"
+                    onClick={() => setSkillsRetry((v) => v + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {skillFeedback && (
+                <div
+                  className={
+                    skillFeedback.kind === 'err' ? 'dm-notice dm-notice-warning' : 'dm-notice'
+                  }
+                  role={skillFeedback.kind === 'err' ? 'alert' : 'status'}
+                >
+                  {skillFeedback.text}
+                </div>
+              )}
+
+              <section className="sd-section" aria-label="Saved playbook-authoring skills">
+                <div className="sd-section-head">
+                  <h3>Playbook-authoring skills ({authoringSkills.length})</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="dm-button dm-button-secondary"
+                      disabled={skillsLoading}
+                      onClick={() => setSkillsRetry((v) => v + 1)}
+                    >
+                      <RefreshCw
+                        size={14}
+                        aria-hidden="true"
+                        className={skillsLoading ? 'animate-spin' : ''}
+                      />
+                      Refresh
+                    </button>
+                    {canEditSkills && (
+                      <button
+                        type="button"
+                        className="dm-button dm-button-secondary"
+                        disabled={skillSaving || skillPublishing}
+                        onClick={() => loadSkillIntoEditor(null)}
+                      >
+                        <Plus size={14} aria-hidden="true" /> New skill
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {skillsLoading && !authoringSkills.length ? (
+                  <p className="sd-section-sub" role="status">
+                    Loading playbook-authoring skills…
+                  </p>
+                ) : authoringSkills.length === 0 ? (
+                  <p className="sd-section-sub">
+                    No playbook-authoring skills yet.{' '}
+                    {canEditSkills ? 'Create a draft below to guide assisted strategy drafting.' : ''}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2" role="listbox" aria-label="Select a skill">
+                    {authoringSkills.map((skill) => {
+                      const active = selectedSkillId === skill.id;
+                      return (
+                        <button
+                          key={skill.id}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          className={`dm-button ${active ? 'dm-button-primary' : 'dm-button-secondary'}`}
+                          onClick={() => loadSkillIntoEditor(skill)}
+                        >
+                          <span>{skill.name}</span>
+                          <span className="text-xs opacity-80">
+                            · {skill.status === 'published' ? 'Published' : 'Draft'} v{skill.revision}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <section className="sd-section" aria-labelledby="pb-skill-editor-heading">
+                <div className="sd-section-head">
+                  <h3 id="pb-skill-editor-heading">
+                    {selectedSkill
+                      ? isPublishedSkill
+                        ? `${selectedSkill.name} (published · immutable)`
+                        : `Edit draft: ${selectedSkill.name}`
+                      : 'New draft skill'}
+                  </h3>
+                  <span className="sd-char-count">
+                    {skillInstructions.length} / 4000
+                  </span>
+                </div>
+
+                {isPublishedSkill && (
+                  <p className="sd-section-sub" role="status">
+                    Published skills cannot be edited. Select <strong>New skill</strong> to create a
+                    new draft version.
+                  </p>
+                )}
+
+                <label className="sd-field" htmlFor="pb-skill-name">
+                  Skill name
+                  <input
+                    id="pb-skill-name"
+                    type="text"
+                    maxLength={120}
+                    placeholder="e.g. Executive event follow-up rubric"
+                    value={skillName}
+                    disabled={!canEditSkills || isPublishedSkill || skillSaving || skillPublishing}
+                    onChange={(event) => {
+                      setSkillName(event.target.value);
+                      setSkillReviewConfirmed(false);
+                      setSkillFeedback(null);
+                    }}
+                  />
+                </label>
+
+                <label className="sd-field" htmlFor="pb-skill-desc">
+                  Description (optional)
+                  <input
+                    id="pb-skill-desc"
+                    type="text"
+                    maxLength={240}
+                    placeholder="Short summary of when to use this skill"
+                    value={skillDescription}
+                    disabled={!canEditSkills || isPublishedSkill || skillSaving || skillPublishing}
+                    onChange={(event) => {
+                      setSkillDescription(event.target.value);
+                      setSkillReviewConfirmed(false);
+                      setSkillFeedback(null);
+                    }}
+                  />
+                </label>
+
+                <label className="sd-field" htmlFor="pb-skill-instructions">
+                  Instructions (1–4000 characters)
+                  <textarea
+                    id="pb-skill-instructions"
+                    rows={6}
+                    maxLength={4000}
+                    placeholder="Describe tone, scoring priorities, guardrails, and review criteria for playbook authoring…"
+                    value={skillInstructions}
+                    disabled={!canEditSkills || isPublishedSkill || skillSaving || skillPublishing}
+                    onChange={(event) => {
+                      setSkillInstructions(event.target.value.slice(0, 4000));
+                      setSkillReviewConfirmed(false);
+                      setSkillFeedback(null);
+                    }}
+                  />
+                </label>
+
+                {selectedSkill && selectedSkill.status === 'draft' && canEditSkills && (
+                  <label className="flex items-start gap-2 text-sm text-[#334155]">
+                    <input
+                      type="checkbox"
+                      checked={skillReviewConfirmed}
+                      disabled={hasUnsavedSkillChanges || skillSaving || skillPublishing}
+                      onChange={(event) => setSkillReviewConfirmed(event.target.checked)}
+                    />
+                    <span>
+                      I have reviewed these instructions and understand published skills cannot be
+                      edited.
+                      {hasUnsavedSkillChanges ? ' Save your changes first.' : ''}
+                    </span>
+                  </label>
+                )}
+              </section>
+            </div>
+
+            <div className="sd-dialog-footer">
+              <p className="sd-footer-note">
+                Workflow: <strong>playbook-authoring</strong> · Inherits allowed MCP tools only;
+                does not grant delivery.
+              </p>
+              <div className="sd-actions-row">
+                <button
+                  type="button"
+                  className="dm-button dm-button-secondary"
+                  onClick={() => setIsSkillsOpen(false)}
+                >
+                  Close
+                </button>
+                {!isPublishedSkill && (
+                  <button
+                    type="button"
+                    className="dm-button dm-button-secondary"
+                    disabled={
+                      !canEditSkills ||
+                      !trimmedSkillName ||
+                      !skillInstructionsValid ||
+                      skillSaving ||
+                      skillPublishing
+                    }
+                    onClick={() => void handleSaveSkill()}
+                  >
+                    {skillSaving
+                      ? 'Saving…'
+                      : selectedSkill
+                        ? 'Update draft'
+                        : 'Save draft'}
+                  </button>
+                )}
+                {selectedSkill && selectedSkill.status === 'draft' && (
+                  <button
+                    type="button"
+                    className="dm-button dm-button-primary"
+                    disabled={
+                      !canEditSkills ||
+                      !skillReviewConfirmed ||
+                      hasUnsavedSkillChanges ||
+                      skillSaving ||
+                      skillPublishing
+                    }
+                    onClick={() => void handlePublishSkill()}
+                  >
+                    {skillPublishing ? 'Publishing…' : 'Publish skill'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </dialog>
       )}
     </div>

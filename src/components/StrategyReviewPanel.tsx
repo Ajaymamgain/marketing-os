@@ -20,6 +20,7 @@ import {
   formatCodeLabel,
   makeRequestKey,
   postStrategyAction,
+  type AuthoringSkillRecord,
   type PublishedStrategyRow,
   type StrategyCatalogResponse,
   type StrategyDraft,
@@ -87,6 +88,12 @@ interface StrategyReviewPanelProps {
   canGenerate: boolean;
   generatorNote?: string;
   catalog: StrategyCatalogResponse | null;
+  skills?: AuthoringSkillRecord[];
+  selectedSkillId?: string;
+  onSelectSkillId?: (skillId: string) => void;
+  skillsLoading?: boolean;
+  skillsError?: string | null;
+  onReloadSkills?: () => void;
   onClose: () => void;
   onPublishedRevision: (published: PublishedStrategyRow) => void;
   onOpenMarketoSetup: (strategy: PublishedStrategyRow) => void;
@@ -326,6 +333,12 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
   canGenerate,
   generatorNote,
   catalog,
+  skills = [],
+  selectedSkillId = '',
+  onSelectSkillId,
+  skillsLoading = false,
+  skillsError = null,
+  onReloadSkills,
   onClose,
   onPublishedRevision,
   onOpenMarketoSetup,
@@ -691,6 +704,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
         source_id: baseline.source_id || target.sourceId,
         intent: trimmed,
         request_key: makeRequestKey(),
+        ...(selectedSkillId ? { skill_id: selectedSkillId } : {}),
       });
 
       const handleJob = (job: StrategyGenerateJob): boolean => {
@@ -789,6 +803,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
         source_id: baseline.source_id || target.sourceId,
         intent: trimmed,
         request_key: makeRequestKey(),
+        ...(selectedSkillId ? { skill_id: selectedSkillId } : {}),
       });
 
       const handleJob = (job: StrategyGenerateJob): boolean => {
@@ -1188,6 +1203,43 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                       </div>
                     )}
 
+                    <label className="sd-field" htmlFor="sr-review-skill">
+                      Authoring skill (optional)
+                      <select
+                        id="sr-review-skill"
+                        value={selectedSkillId}
+                        disabled={reviewRunning || skillsLoading}
+                        onChange={(event) => onSelectSkillId?.(event.target.value)}
+                      >
+                        <option value="">
+                          {skillsLoading ? 'Loading published skills…' : 'None (default instructions)'}
+                        </option>
+                        {skills.map((skill) => (
+                          <option key={skill.id} value={skill.id}>
+                            {skill.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="sd-section-sub">
+                      Skills guide drafting and inherit allowed MCP tools. They do not grant
+                      delivery; the playbook sets eligibility and destination.
+                    </p>
+                    {skillsError && (
+                      <p className="sd-section-sub" role="alert">
+                        {skillsError}{' '}
+                        {onReloadSkills && (
+                          <button
+                            type="button"
+                            className="dm-button dm-button-secondary"
+                            onClick={onReloadSkills}
+                          >
+                            Retry
+                          </button>
+                        )}
+                      </p>
+                    )}
+
                     <label className="sd-field" htmlFor="sr-review-question">
                       Review question (optional)
                       <textarea
@@ -1263,6 +1315,43 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                           {generatorNote ||
                             'Assistant revision is unavailable. Edit the fields below and run Compare with baseline.'}
                         </div>
+                      )}
+
+                      <label className="sd-field" htmlFor="sr-revise-skill">
+                        Authoring skill (optional)
+                        <select
+                          id="sr-revise-skill"
+                          value={selectedSkillId}
+                          disabled={revising || skillsLoading}
+                          onChange={(event) => onSelectSkillId?.(event.target.value)}
+                        >
+                          <option value="">
+                            {skillsLoading ? 'Loading published skills…' : 'None (default instructions)'}
+                          </option>
+                          {skills.map((skill) => (
+                            <option key={skill.id} value={skill.id}>
+                              {skill.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <p className="sd-section-sub">
+                        Skills guide drafting and inherit allowed MCP tools. They do not grant
+                        delivery; the playbook sets eligibility and destination.
+                      </p>
+                      {skillsError && (
+                        <p className="sd-section-sub" role="alert">
+                          {skillsError}{' '}
+                          {onReloadSkills && (
+                            <button
+                              type="button"
+                              className="dm-button dm-button-secondary"
+                              onClick={onReloadSkills}
+                            >
+                              Retry
+                            </button>
+                          )}
+                        </p>
                       )}
 
                       <label className="sd-field" htmlFor="sr-revision-intent">

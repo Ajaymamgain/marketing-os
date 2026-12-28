@@ -90,11 +90,55 @@ export async function resumeStrategyCase(id: string): Promise<StrategyBrief> {
   return {goal:'', source:{id, draft:draft as StrategyDraft}};
 }
 
+export interface AuthoringSkillRecord {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  status: 'draft' | 'published';
+  workflow: string;
+  revision: number;
+}
+
+export async function fetchPlaybookAuthoringSkills(
+  signal?: AbortSignal
+): Promise<{ skills: AuthoringSkillRecord[]; can_edit: boolean }> {
+  const response = await workspaceFetch('/v1/operations/skills', {
+    credentials: 'include',
+    signal,
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      (body && typeof body.error === 'string' && body.error.trim()) ||
+        `Could not load skills (${response.status}).`
+    );
+  }
+  const rawSkills: unknown[] = Array.isArray(body?.skills) ? body.skills : [];
+  const skills: AuthoringSkillRecord[] = rawSkills
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      id: typeof item.id === 'string' ? item.id : '',
+      name: typeof item.name === 'string' ? item.name : '',
+      description: typeof item.description === 'string' ? item.description : '',
+      instructions: typeof item.instructions === 'string' ? item.instructions : '',
+      status: (item.status === 'published' ? 'published' : 'draft') as 'draft' | 'published',
+      workflow: typeof item.workflow === 'string' ? item.workflow : '',
+      revision: typeof item.revision === 'number' ? item.revision : 0,
+    }))
+    .filter((skill) => skill.id && skill.workflow === 'playbook-authoring');
+  return {
+    skills,
+    can_edit: Boolean(body?.can_edit),
+  };
+}
+
 interface StrategyDraftPanelProps {
   commandBrief?: StrategyBrief | null;
   open: boolean;
   onClose: () => void;
   showPublished?: boolean;
+  skillsRefreshKey?: number;
   onOpenMarketoSetup: (strategy: PublishedStrategyRow) => void;
   onPublished?: () => void;
 }
@@ -435,10 +479,16 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   onClose,
   commandBrief,
   showPublished = false,
+  skillsRefreshKey = 0,
   onOpenMarketoSetup,
   onPublished,
 }) => {
   const [demo, setDemo] = useState<boolean>(() => isDemoMode());
+  const [authoringSkills, setAuthoringSkills] = useState<AuthoringSkillRecord[]>([]);
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  const [selectedSkillId, setSelectedSkillId] = useState('');
+  const [skillsReloadTick, setSkillsReloadTick] = useState(0);
   const [catalog, setCatalog] = useState<StrategyCatalogResponse | null>(() =>
     isDemoMode() ? DEMO_SAMPLE_CATALOG : null
   );
@@ -578,6 +628,31 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     }
   }, [open, demo, catalog, catalogLoading, loadCatalog]);
 
+  useEffect(() => {
+    if (!open && !reviewTarget) return;
+    const controller = new AbortController();
+    setSkillsLoading(true);
+    setSkillsError(null);
+    fetchPlaybookAuthoringSkills(controller.signal)
+      .then(({ skills }) => {
+        if (controller.signal.aborted) return;
+        const published = skills.filter((item) => item.status === 'published');
+        setAuthoringSkills(published);
+        setSelectedSkillId((prev) =>
+          prev && published.some((item) => item.id === prev) ? prev : ''
+        );
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setSkillsError(err instanceof Error ? err.message : 'Could not load authoring skills.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSkillsLoading(false);
+      });
+    return () => controller.abort();
+  }, [open, reviewTarget, demo, skillsRefreshKey, skillsReloadTick]);
+
   const templates = catalog?.templates?.length ? catalog.templates : DEFAULT_TEMPLATES;
   const needs = catalog?.needs || [];
   const canManage = !demo && Boolean(catalog?.can_manage);
@@ -661,6 +736,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         action: 'generate',
         intent: needPrefix + trimmedBrief,
         request_key: makeRequestKey(),
+        ...(selectedSkillId ? { skill_id: selectedSkillId } : {}),
       });
 
       const applyCompletedJob = (job: StrategyGenerateJob): boolean => {
@@ -989,8 +1065,9 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
               <div>
                 <h2 id="sd-dialog-title">Draft strategy</h2>
                 <p id="sd-dialog-subtitle">
-                  Define a Marketo nurture strategy, verify account eligibility, and save it for
-                  Marketo static-list setup.
+                  Define a Marketo nurture rule, preview current or future eligibility, and publish
+                  it separately from Marketo list delivery. No account is required to draft or
+                  publish a rule.
                 </p>
               </div>
               <button
@@ -1040,8 +1117,8 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                         aria-hidden="true"
                         style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }}
                       />
-                      Published <strong>{publishedFeedback.name}</strong> for Marketo setup. No
-                      Marketo list writes were performed.
+                      Published rule <strong>{publishedFeedback.name}</strong>. Marketo list
+                      mapping and delivery remain separate and paused until explicitly enabled.
                     </span>
                     <button
                       type="button"
@@ -1098,6 +1175,41 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                       )}
                     </select>
                   </label>
+                <label className="sd-field" htmlFor="sd-authoring-skill">
+                  Authoring skill (optional)
+                  <select
+                    id="sd-authoring-skill"
+                    value={selectedSkillId}
+                    disabled={generating || skillsLoading}
+                    onChange={(event) => setSelectedSkillId(event.target.value)}
+                  >
+                    <option value="">
+                      {skillsLoading ? 'Loading published skills…' : 'None (default instructions)'}
+                    </option>
+                    {authoringSkills.map((skill) => (
+                      <option key={skill.id} value={skill.id}>
+                        {skill.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="sd-section-sub">
+                  Skills guide drafting and inherit allowed MCP tools. They do not grant delivery;
+                  the playbook sets eligibility and destination.
+                </p>
+                {skillsError && (
+                  <p className="sd-section-sub" role="alert">
+                    {skillsError}{' '}
+                    <button
+                      type="button"
+                      className="dm-button dm-button-secondary"
+                      onClick={() => setSkillsReloadTick((v) => v + 1)}
+                    >
+                      Retry
+                    </button>
+                  </p>
+                )}
+
                 <label className="sd-field" htmlFor="sd-goal-brief">
                   Goal brief (optional)
                   <textarea
@@ -1335,7 +1447,18 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   </div>
 
                   {previewIsFresh && preview.qualifying === 0 && (
-                    <p role="status" className="dm-notice dm-notice-warning">No accounts qualify. Check the buying need, thresholds and exclusions before publishing.</p>
+                    <p
+                      role="status"
+                      className={
+                        preview.accounts.length === 0
+                          ? 'dm-notice'
+                          : 'dm-notice dm-notice-warning'
+                      }
+                    >
+                      {preview.accounts.length === 0
+                        ? 'Zero accounts currently exist to match this rule. It is ready for future matches as accounts are scored. Publishing saves the rule only; Marketo delivery stays paused until a static list is mapped and enabled.'
+                        : 'No current accounts qualify. You can still adjust the criteria or publish this rule for future matches; publishing does not enable Marketo delivery.'}
+                    </p>
                   )}
                   {preview.publish_blocker && (
                     <div className="dm-notice dm-notice-warning" role="status">
@@ -1425,7 +1548,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   {filteredPreviewAccounts.length === 0 ? (
                     <p className="sd-section-sub">
                       {preview.accounts.length === 0
-                        ? 'No accounts were returned for this strategy preview.'
+                        ? 'No accounts exist yet to evaluate. Future accounts matching these criteria will appear here once scored.'
                         : 'No accounts match the active filter.'}
                     </p>
                   ) : (
@@ -1478,7 +1601,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
               <p className="sd-footer-note">
                 {demo
                   ? 'Publishing is disabled in read-only sample mode.'
-                  : 'Publishing saves this strategy for Marketo static-list setup. It does not write to Marketo or send emails.'}
+                  : 'Publishing saves this nurture rule only. Marketo list mapping and delivery remain separate and paused until explicitly enabled.'}
               </p>
               <div className="sd-actions-row">
                 <button type="button" className="dm-button dm-button-secondary" onClick={onClose}>
@@ -1512,6 +1635,12 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         canGenerate={Boolean(catalog?.can_generate)}
         generatorNote={catalog?.generator_note}
         catalog={catalog}
+        skills={authoringSkills}
+        selectedSkillId={selectedSkillId}
+        onSelectSkillId={setSelectedSkillId}
+        skillsLoading={skillsLoading}
+        skillsError={skillsError}
+        onReloadSkills={() => setSkillsReloadTick((v) => v + 1)}
         onClose={() => setReviewTarget(null)}
         onPublishedRevision={() => {
           void loadCatalog();

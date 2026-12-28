@@ -604,6 +604,23 @@ export function saveAudiencePlaybookConfig(demandUnitKey: string, marketoListId:
   });
 }
 
+export async function fetchAudiencePlaybookConfigByNeed(needKey: string, playCode = "*"): Promise<AudiencePlaybookConfig> {
+  const query = new URLSearchParams({ need_key: needKey, play_code: playCode });
+  const response = await workspaceFetch(`${API_BASE}/v1/audience-playbook/config?${query}`, { credentials: 'include' });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Could not load playbook settings (${response.status})`);
+  return data;
+}
+
+export function savePausedAudiencePlaybookConfig(needKey: string, marketoListId: string, playCode = "*"): Promise<AudiencePlaybookConfig> {
+  return connectorPost('/v1/audience-playbook/config', {
+    need_key: needKey,
+    play_code: playCode,
+    marketo_list_id: marketoListId,
+    enabled: false,
+  });
+}
+
 export async function previewAudiencePlaybook(demandUnitKey: string, marketoListId: string, playCode = "*"): Promise<AudiencePlaybookPreview> {
   const query = new URLSearchParams({ demand_unit_key: demandUnitKey, play_code: playCode });
   if (marketoListId.trim()) query.set('marketo_list_id', marketoListId.trim());
