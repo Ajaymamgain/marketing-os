@@ -4,7 +4,7 @@ import {fetchPlaybookAuthoringSkills,fetchStrategyJob,postStrategyAction,type Au
 import {DraftingSkillChoice} from './DraftingSkillChoice';
 import {buildWorkspaceHref,isDemoMode} from '../demo/demoMode';
 import type {CustomPlaybook} from '../types';
-import './ad-plan.css';
+import './dm-audience-planner.css';
 
 const labels:Record<string,string>={linkedin_audience:'LinkedIn',google_audience:'Google Ads',meta_audience:'Meta'};
 const actions={draft:'Draft with Pi',review:'Review rule',revise:'Propose changes'};
@@ -58,14 +58,14 @@ export function AdPlan({request,close,apply}:{request:PlanRequest;close:()=>void
    update(result.job);
   }catch(e){fail((e as Error).message)}finally{send(false)}
  }
- return <dialog ref={dialog} className="ad-plan" aria-labelledby="ad-title" onCancel={close}>
+ return <dialog ref={dialog} className="dm-audience-planner" aria-labelledby="ad-title" onCancel={close}>
   <header><Sparkles size={17}/><h2 id="ad-title">{sourceName}</h2><button aria-label="Close plan" onClick={close}><X size={18}/></button></header>
-  <div className="ad-body">
-   {rule&&<><div className="ad-tabs">{(['review','revise'] as const).map(m=><button key={m} disabled={busy} aria-pressed={mode===m} onClick={()=>{choose(m);update(undefined);write('');fail('')}}>{actions[m]}</button>)}</div>
+  <div className="dm-planner-content">
+   {rule&&<><div className="dm-planner-modes">{(['review','revise'] as const).map(m=><button key={m} disabled={busy} aria-pressed={mode===m} onClick={()=>{choose(m);update(undefined);write('');fail('')}}>{actions[m]}</button>)}</div>
     <p>Current rule · Fit ≥ {rule.min_fit} · Intent ≥ {rule.min_intent} · Progress {rule.noul_operator} {Math.round(rule.noul_threshold*100)}%</p></>}
    {!request.jobId&&<fieldset disabled={busy}>
     <legend>Platforms to include</legend>
-    <div className="ad-platforms">{Object.entries(labels).map(([key,name])=><label key={key}><input type="checkbox" checked={channels.includes(key)} onChange={e=>{update(undefined);setChannels(e.target.checked?[...channels,key]:channels.filter(c=>c!==key))}}/>{name}</label>)}</div>
+    <div className="dm-planner-options">{Object.entries(labels).map(([key,name])=><label key={key}><input type="checkbox" checked={channels.includes(key)} onChange={e=>{update(undefined);setChannels(e.target.checked?[...channels,key]:channels.filter(c=>c!==key))}}/>{name}</label>)}</div>
     <label>{mode==='draft'?'Who should qualify?':mode==='review'?'Review focus (optional)':'What should change?'}
      <textarea rows={2} maxLength={200} value={intent} placeholder={mode==='revise'?'Raise fit to 80. Keep intent unchanged.':mode==='review'?'Check the main reasons for exclusion.':'Reach high-fit accounts showing strong buying intent.'} onChange={e=>{update(undefined);write(e.target.value)}}/>
     </label>
