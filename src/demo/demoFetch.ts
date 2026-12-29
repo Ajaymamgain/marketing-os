@@ -455,8 +455,25 @@ function handleDemoRequest(url: URL, method: string): Response {
   if (path === '/v1/imports') {
     return jsonResponse({ imports: [] });
   }
+  if(path==='/v1/playbook-strategies' && url.searchParams.get('job')==='sample-paid'){
+    return jsonResponse({job:{id:'sample-paid',status:'awaiting_review',ad_plan:{
+      mode:'revise',name:'High-fit multi-threaded surge (sample)',channels:['linkedin_audience','google_audience','meta_audience'],
+      lane:'SALES_LANE',min_fit:80,min_intent:70,noul_threshold:0.7,noul_operator:'>=',qualifying:3,excluded:202,
+      transitions:{added:0,dropped:1,retained:3},blocker_counts:[{reason:'Outside lane or missing progress evidence',count:201},{reason:'Below proposed fit threshold',count:1}]
+    }}});
+  }
   if (path === '/v1/operations/traces') {
-    return jsonResponse({runs:sampleCases.map(job=>{
+    const allowed=['dm_operation_context','dm_strategy_preview','dm_operation_submit'];
+    const start=Date.parse(sampleCases[0].created_at)-60000;
+    const paid={id:'sample-paid',status:'awaiting_review',skill_id:'sample-paid-skill',skill:'Paid audience',revision:1,
+      source:'cpb-sample-sales-surge',playbook:'High-fit multi-threaded surge (sample)',workflow:'playbook-authoring',
+      mode:'revise',platforms:['LinkedIn','Google Ads','Meta'],allowed,
+      created_at:new Date(start).toISOString(),updated_at:new Date(start+2400).toISOString(),
+      steps:allowed.map((tool,i)=>({tool,actor:'primary',status:'completed',sequence:i+1,
+        inputs:i===1?{min_fit:80,min_intent:70}:{mode:'revise',provider_writes:false},
+        outputs:i===1?{qualifying:3,excluded:202,dropped:1,retained:3,added:0}:{success:true,changes_applied:false},
+        created_at:new Date(start+800*i).toISOString(),completed_at:new Date(start+800*i+700).toISOString()}))};
+    return jsonResponse({runs:[paid,...sampleCases.map(job=>{
       const steps=(sampleCaseDetail(job.id)?.steps||[]).map((s,i)=>({
         tool:s.tool,sequence:s.sequence,actor:s.actor,status:s.status,
         created_at:new Date(Date.parse(job.created_at)+i*800).toISOString(),
@@ -467,13 +484,14 @@ function handleDemoRequest(url: URL, method: string): Response {
       }));
       return {...job,steps,allowed:steps.map(s=>s.tool),skill:job.workflow,revision:1,failure:job.last_error,
         ...(job.workflow==='playbook-authoring'?{playbook:job.target,template:'CONTENT_NURTURE',skill_id:'sample-enterprise',skill:'Enterprise nurture',revision:3,allowed:['dm_operation_context','dm_strategy_preview','dm_operation_submit']}:{})};
-    })});
+    })]});
   }
   if (path === '/v1/operations/skills') {
     return jsonResponse({ can_edit:false, skills:[
       {id:'sample-enterprise',workflow:'playbook-authoring',name:'Enterprise nurture',revision:3,status:'published',
        description:'For high-fit accounts showing sustained interest.',
        instructions:'Choose content nurture. Require at least 75 fit and 70 intent. Explain which accounts fall below each threshold. Never bypass consent or coverage checks.'},
+      {id:'sample-paid-skill',workflow:'playbook-authoring',name:'Paid audience',revision:1,status:'published',description:'Plan audiences across ad platforms.',instructions:'Compare fit and intent thresholds and explain exclusions. Preserve source criteria in reviews.'},
       {id:'sample-event',workflow:'playbook-authoring',name:'Webinar follow-up',revision:2,status:'published',
        description:'For teams following up after a webinar.',
        instructions:'Use event follow-up with at least 70 fit and 60 intent. Review the audience against the event roster before sending.'},

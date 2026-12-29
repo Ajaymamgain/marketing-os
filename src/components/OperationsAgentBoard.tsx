@@ -216,10 +216,10 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
   statusTextTone,
   hasPendingProposal,
 }) => {
-  function usePublishedSkill(workflow:string,id?:string){
+  function usePublishedSkill(workflow:string,id?:string,ads=false){
     if(workflow!=='playbook-authoring'||!id)return onSelectWorkflowForNewCase(workflow,id);
     const url=new URL(location.pathname,location.origin);
-    url.searchParams.set('draft_skill',id);
+    url.searchParams.set(ads?'ad_skill':'draft_skill',id);
     if(isDemoMode())url.searchParams.set('demo','1');
     url.hash='playbooks';
     location.assign(url);
@@ -529,7 +529,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
       return { label: 'Status unavailable', tone: 'text-[#64748b]' };
     }
     if (paused || decisionServiceOn === false) {
-      return { label: 'Runs paused', tone: 'text-[#b45309]' };
+      return { label: 'Case runs paused', tone: 'text-[#b45309]' };
     }
     if (!ready) {
       return { label: 'Setup required', tone: 'text-[#b45309]' };
@@ -996,6 +996,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3 text-xs lg:col-span-3 lg:justify-end">
+                          {isPublished && skill.workflow==='playbook-authoring'&&<button type="button" className="font-semibold text-[#1d4ed8] hover:underline" onClick={()=>usePublishedSkill(skill.workflow,skill.id,true)}>Draft audience</button>}
                           {isPublished && (
                             <button
                               type="button"
@@ -1004,7 +1005,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                                 usePublishedSkill(skill.workflow, skill.id)
                               }
                             >
-                              {skill.workflow==='playbook-authoring'?'Draft playbook':'Use in new case'}
+                              {skill.workflow==='playbook-authoring'?'Draft nurture':'Use in new case'}
                             </button>
                           )}
                           <button
@@ -1071,6 +1072,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {editorMode === 'view' && editingStatus === 'published' && editingSkillId && formWorkflow==='playbook-authoring'&&<button type="button" className="dm-button" onClick={()=>usePublishedSkill(formWorkflow,editingSkillId,true)}>Draft audience</button>}
                     {editorMode === 'view' && editingStatus === 'published' && editingSkillId && (
                       <button
                         type="button"
@@ -1079,7 +1081,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                           usePublishedSkill(formWorkflow, editingSkillId)
                         }
                       >
-                        {formWorkflow==='playbook-authoring'?'Draft playbook':'Use in new case'}
+                        {formWorkflow==='playbook-authoring'?'Draft nurture':'Use in new case'}
                       </button>
                     )}
                     {editorMode === 'view' && canEditSkills && (

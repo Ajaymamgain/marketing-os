@@ -148,7 +148,7 @@ export function AudienceReview({
     <div className="ar-panel">
       <h3>Audience sync</h3>
       <p>
-        Choose one or more platforms for the same audience.
+        Choose one or more platforms for the same audience. Meta is read-only.
       </p>
       <div className="ar-platforms">
         {providers.map((p) => (

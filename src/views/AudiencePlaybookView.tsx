@@ -1,3 +1,4 @@
+import {AdPlan,type PlanRequest} from '../components/AdPlan';
 import {PlaybookTrace} from './PlaybookTrace';
 import {PlaybookGuide} from './PlaybookGuide';
 import {AudienceChecks} from './AudienceChecks';
@@ -284,6 +285,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [customLoadError, setCustomLoadError] = useState<string | null>(null);
   const [customPlaybooks, setCustomPlaybooks] = useState<CustomPlaybook[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [adRequest,planAds]=useState<PlanRequest>();
+  useEffect(()=>{
+    const q=new URLSearchParams(location.search);
+    if((canEdit||isDemoMode())&&q.has('ad_job'))planAds({jobId:q.get('ad_job')!});
+    else if((canEdit||isDemoMode())&&q.has('ad_skill'))planAds({skill:q.get('ad_skill')!});
+  },[canEdit]);
   const strategyPicker = useRef<HTMLDialogElement>(null);
   const [isStrategyDraftOpen, setIsStrategyDraftOpen] = useState(false);
   useEffect(() => {
@@ -292,6 +299,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [demoMode, setDemoMode] = useState<boolean>(() => isDemoMode());
 
   // Custom playbook modal form state
+  function newRule(){
+    setFormName('');setFormDescription('');setFormAction('');setFormSlaHours(24);
+    setFormLane('MARKETING_LANE');setFormNoulOperator('>=');setFormNoulThreshold(0.7);
+    setFormMinFit(50);setFormMinIntent(50);setFormChannels([]);setCustomError(null);
+    setIsModalOpen(true);
+  }
   const [formChannels,setFormChannels]=useState<string[]>([]);
   const [formName, setFormName] = useState('');
   const [formDescription, setFormDescription] = useState('');
@@ -696,7 +709,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         noul_operator: formNoulOperator,
         min_fit: Number(formMinFit),
         min_intent: Number(formMinIntent),
-        is_active: true,
+        is_active: false,
       });
       if(formChannels.length)setSavedDestinations(prev=>({...prev,[created.id]:{play_code:created.id,channels:formChannels,revision:1}}));
       setFormChannels([]);
@@ -706,7 +719,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       setIsModalOpen(false);
       setSurface('library');
       loadCustomPlaybooks();
-      setResult(`Playbook “${formName.trim()}” saved.`);
+      setResult(`Playbook “${formName.trim()}” saved paused.`);
       setFormName('');
       setFormDescription('');
       setFormAction('');
@@ -966,9 +979,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         url.searchParams.set('desk','board');
         if(['CONTENT_NURTURE','EVENT_FOLLOW_UP'].includes(template))url.searchParams.set('trace_template',template);
         else url.searchParams.delete('trace_template');
+        if(selectedStrategy?.kind==='custom')url.searchParams.set('trace_source',code);
+        else url.searchParams.delete('trace_source');
         url.hash='operations-desk';
         location.assign(url.href);
-      }}>{['CONTENT_NURTURE','EVENT_FOLLOW_UP'].includes(template)?'Template runs':'All runs'} <ArrowRight size={13}/></button>}
+      }}>{selectedStrategy?.kind==='custom'?'Rule runs':['CONTENT_NURTURE','EVENT_FOLLOW_UP'].includes(template)?'Template runs':'All runs'} <ArrowRight size={13}/></button>}
       <button onClick={()=>onNavigateTab?.('LIFT')}>Lift <ArrowRight size={13}/></button>
     </nav>
   }
@@ -1083,6 +1098,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </li>)}</ol>}
   </>;
   const skillStarters = [
+    {name:'Paid audience',description:'Plan one audience across LinkedIn, Google Ads and Meta.',
+      instructions:'For a new paid audience start at fit 70 and intent 65. Preserve the existing criteria in reviews. For proposals change only requested thresholds. Compare matching demand units. Never authorize provider changes.'},
     {name:'Enterprise nurture',description:'Prioritize accounts with strong fit and sustained interest.',
       instructions:'For new drafts, use content nurture with minimum fit 75 and intent 70. Use the selected buying need. Explain the qualifying count and the main exclusions from the preview. Flag missing consent and buying group coverage. For reviews, keep the current rule unchanged. For revisions, change only the requested criteria.'},
     {name:'Webinar follow-up',description:'Follow up with eligible contacts after an event.',
@@ -1304,6 +1321,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       <nav ref={surfaceNav} className="pb-builder-nav" aria-label="Playbook actions">
         {surface!=='library'&&<button onClick={()=>setSurface('library')}>← Library</button>}
         {surface!=='library'&&(canEdit||demoMode)&&<button onClick={()=>strategyPicker.current?.showModal()}>Change objective</button>}
+        {surface==='library'&&(canEdit||demoMode)&&<button onClick={()=>planAds({})}><Sparkles size={15}/>Plan ad audience</button>}
         {surface==='library'&&<button onClick={()=>setSurface('preview')}><img alt="" src="/assets/provider-logos/marketo.png"/>Nurture</button>}
         {surface==='library'&&<button onClick={()=>{preferRule('');setStartLinkedIn(false);setSurface('linkedin')}}><Layers size={16}/>Campaigns</button>}
         {surface==='library'&&<button onClick={()=>setSurface('sync')}><RefreshCw size={15}/>Conversions</button>}
@@ -1312,7 +1330,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       {surface==='library'&&canEdit&&!demoMode&&<PlaybookGuide go={id=>{
         if(id==='history')historyView();
         else if(id==='automation')onNavigateTab?.('AUTOMATION');
-        else if(id==='audience'){setIsModalOpen(true)}
+        else if(id==='audience'){newRule()}
         else onNavigateTab?.(id==='connections'?'CONNECTORS':id==='imports'?'SIMULATOR':'COMMITTEES');
       }}/>}
       {['linkedin','bulk','variants'].includes(surface)&&<nav className="pb-builder-nav" aria-label="Creative format">
@@ -1341,7 +1359,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
       {(surface==='bulk'||surface==='variants') && ((canEdit||demoMode)?
         <AdvertisingPrograms key={surface+String(demoMode)} demo={demoMode} platform={surface==='bulk'?'google':'linkedin'}
-          preferred={campaignRule} create={()=>{setSurface('library');setFormLane('MARKETING_LANE');setIsModalOpen(true)}}/>:
+          preferred={campaignRule} create={()=>{setSurface('library');newRule()}}/>:
         <p>Ask a workspace owner to prepare campaign drafts.</p>)}
       {surface==='linkedin' && <LinkedInPlaybook key={String(demoMode)} demo={demoMode} startBrief={startLinkedIn}/>}
       {surface==='sync' && <ConversionSync demo={demoMode}/> }
@@ -1359,10 +1377,26 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </div>
       )}
 
+      {adRequest&&<AdPlan request={adRequest} close={() => {
+        planAds(undefined);
+        const url=new URL(location.href);
+        url.searchParams.delete('ad_job');url.searchParams.delete('ad_skill');
+        history.replaceState(history.state,'',url);
+      }} apply={plan=>{
+        setFormName(plan.name.slice(0,91)+(plan.mode==='revise'?' (copy)':''));
+        setCustomError(null);setFormDescription(adRequest.rule?.description||'Pi audience proposal');setFormAction(adRequest.rule?.action||'Review eligibility before delivery');
+        setFormLane(plan.lane);setFormSlaHours(adRequest.rule?.sla_hours||24);setFormChannels(plan.channels);
+        setFormNoulOperator(plan.noul_operator);setFormNoulThreshold(plan.noul_threshold);
+        setFormMinFit(plan.min_fit);setFormMinIntent(plan.min_intent);
+        planAds(undefined);setIsModalOpen(true);
+      }}/>}
       <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
         <h2 id="lp-title">Create playbook</h2>
         <p>What would you like to do?</p>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('library');setLibraryQuery('');setLibraryScope('all');if(canEdit||demoMode)setIsModalOpen(true)}}>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();planAds({})}}>
+          <Sparkles size={25}/><span><strong>Plan an ad audience with Pi</strong>Draft one rule for LinkedIn, Google Ads and Meta.</span>
+        </button>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('library');setLibraryQuery('');setLibraryScope('all');if(canEdit||demoMode)newRule()}}>
           <Layers size={25}/><span><strong>Sync an audience</strong>Use one rule across Google Ads, LinkedIn and Meta.</span>
         </button>
         <button type="button" onClick={()=>{strategyPicker.current?.close();preferRule('');setStartLinkedIn(false);setSurface('linkedin')}}>
@@ -1618,6 +1652,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         </p>
                       </div>
                       <div className="pb-inspector-actions">
+                        {(canEdit||demoMode)&&<button type="button" className="dm-button" onClick={()=>planAds({rule:cpb,channels:savedDestinations[cpb.id]?.channels})}><Sparkles size={14}/>Review with Pi</button>}
                         <button
                           type="button"
                           className="dm-button dm-button-secondary"
@@ -2817,7 +2852,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             </button>
           </div>
           <p className="dm-muted">
-            {demoMode ? 'Preview a strategy with sample data. Saving and delivery are off.' : 'You can save before accounts arrive. Saving enables matching only.'}
+            {demoMode ? 'Preview a strategy with sample data. Saving and delivery are off.' : 'You can save before accounts arrive. This rule starts paused.'}
           </p>
           <form onSubmit={handleCreateCustom} className="dm-rule-form">
             {customError && (
@@ -2977,7 +3012,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 className="dm-button dm-button-primary"
                 disabled={demoMode || !canEdit || isSavingCustom || !formName.trim()}
               >
-                {isSavingCustom ? 'Saving…' : 'Save strategy'}
+                {isSavingCustom ? 'Saving…' : 'Save paused rule'}
               </button>
             </div>
           </form>
@@ -3242,8 +3277,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     setSkillReviewConfirmed(false);setSkillFeedback(null);
                   }}>Duplicate as draft</button>}
                   {(canEdit||demoMode) && <button className="dm-button dm-button-primary" onClick={()=>{
+                    setIsSkillsOpen(false);planAds({skill:selectedSkill.id});
+                  }}>Use for ads</button>}
+                  {(canEdit||demoMode) && <button className="dm-button" onClick={()=>{
                     requestSkill({id:selectedSkill.id});setIsSkillsOpen(false);setIsStrategyDraftOpen(true);
-                  }}>Use in draft <ArrowRight size={14}/></button>}
+                  }}>Use for nurture <ArrowRight size={14}/></button>}
                 </>}
                 {!isPublishedSkill && canEditSkills && !skillsLoading && (
                   <button

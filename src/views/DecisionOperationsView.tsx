@@ -172,6 +172,15 @@ export const DecisionOperationsView: React.FC<Props> = ({
       });
   }, [matchingAccounts, filter, query, sort, accountById]);
 
+  if(!loading&&!error&&!items.length&&!accounts.length&&!focusedDomain)return <div className="dm-queue mx-auto max-w-[1440px] space-y-6">
+    <div className="dm-page-heading"><h1>Decisions</h1></div>
+    <section className="rounded-xl border border-slate-200 p-7 max-w-2xl space-y-4">
+      <Layers3 size={23} className="text-blue-700"/>
+      <h2 className="text-lg font-semibold">Set up your first playbook</h2>
+      <p className="text-sm text-slate-600">You can plan an audience before accounts arrive. Once you connect a source and score activity, recommendations will appear here.</p>
+      <div className="flex flex-wrap gap-2"><a className="dm-button dm-button-primary" href="#playbooks">Open Playbooks <ArrowRight size={14}/></a><a className="dm-button" href="#connections">Connect a source</a></div>
+    </section>
+  </div>;
   const hasFilters = filter !== 'all' || query.trim().length > 0;
 
   return (

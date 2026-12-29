@@ -942,7 +942,7 @@ export function OperationsJobsPanel({
               : 'Status unknown',
         detail:
           decisionServiceOn === false
-            ? 'Manual runs also require the decision service enabled.'
+            ? 'Manual cases require automatic decisions. Owners can still plan audiences with local Pi when available.'
             : decisionServiceOn === true
               ? 'Automatic and manual runs are permitted.'
               : 'Service status was not reported by the backend.',
@@ -1000,7 +1000,7 @@ export function OperationsJobsPanel({
         : ready
           ? 'Ready'
           : paused
-            ? 'Runs paused'
+            ? 'Case runs paused'
             : 'Setup required';
 
   const deskStatusDot =
@@ -1063,7 +1063,7 @@ export function OperationsJobsPanel({
     } else {
       if (paused || decisionServiceOn === false) {
         reasons.push(
-          'Runs paused — decision service is off (manual runs also require the decision service enabled).'
+          'Case runs paused — decision service is off (manual cases require automatic decisions).'
         );
       }
       if (!state.configured) {
@@ -1501,12 +1501,12 @@ export function OperationsJobsPanel({
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-[13.5px] font-semibold text-[#78350f]">
                     {paused
-                      ? 'Runs paused — decision service is off.'
+                      ? 'Case runs paused — decision service is off.'
                       : 'Setup required before starting new cases.'}
                   </p>
                   <p className="text-[13px] leading-relaxed text-[#92400e]">
                     {paused
-                      ? 'Manual runs also require the decision service enabled. Recorded cases, evidence, reports, and workflow instructions remain readable.'
+                      ? 'Manual cases require automatic decisions. Owners can still plan audiences with local Pi when available. Recorded cases, evidence, reports, and workflow instructions remain readable.'
                       : 'Manual runs require the decision service enabled alongside a configured operations model, available runtime, and online worker. No credentials or API keys are entered in this screen.'}
                   </p>
                 </div>
