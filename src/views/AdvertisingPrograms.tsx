@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import './playbook-builder.css';
 import {connectorPost} from '../services/api';
 
 const endpoint='/v1/playbooks/advertising';
@@ -8,9 +9,9 @@ type Board = Omit<typeof sample,'batches'> & {batches:{platform:string;id:string
 type Preview={id:string;companies:number;total:number;audiences:number;exclusions:Record<string,number>;sample:string[]};
 type Batch={config:{platform?:string};sync?:{status:string;added?:number;removed?:number;conversion?:string};id:string;status:string;total:number;offset:number;counts:Record<string,number>;items:{seq:number;copy:string;status:string;targets:string[][];receipt?:{creative?:string;sync?:string;step?:string;conversion?:string}}[]};
 
-export function AdvertisingPrograms({demo}:{demo:boolean}){
+export function AdvertisingPrograms({demo,platform='google',mode='drafts',preferred='',create}:{demo:boolean;platform?:string;mode?:'monitor'|'drafts'|'history';preferred?:string;create?:()=>void}){
  const [board,set]=useState<Board|null>(demo?sample:null);
- const [source,choose]=useState('');
+ const [source,choose]=useState(preferred);
  const [size,group]=useState(25);
  const [copy,edit]=useState('');
  const [country,region]=useState('US');
@@ -32,46 +33,15 @@ export function AdvertisingPrograms({demo}:{demo:boolean}){
    finally{wait(false)}
  }
  useEffect(()=>{void call('status')},[demo]);
- const [platform,selectPlatform]=useState('linkedin');
+
  const google=platform==='google';
  const inputs={source,size,platform,variants:copy.split('\n').map(x=>x.trim()).filter(Boolean)};
- const stats=demo&&google?{id:"demo",total:12,companies:1,audiences:4,sample:["Explore cloud operations"],exclusions:{"Lift holdout":8}}:demo?{id:"demo",total:12,companies:94,audiences:4,sample:['See how your buying group is changing.'],exclusions:{'Lift holdout':8}}:preview;
- return <div style={{display:'grid',gap:18}}>
- {error&&<p role="alert" style={{color:'#962310'}}>{error}</p>}
- <section className="dm-card" style={{padding:24}}>
- <div role="group" aria-label="Advertising platform" style={{display:'flex',gap:8,marginBottom:18,flexWrap:'wrap'}}>
- {['linkedin','google'].map(p=><button key={p} className="dm-button" type="button" disabled={busy} aria-pressed={platform===p} onClick={()=>{selectPlatform(p);show(undefined);edit('');open(undefined)}}>{platform===p?'✓ ':''}{p==='google'?'Google Ads':'LinkedIn'}</button>)}
- </div>
- <h2>{google?'Google Search drafts':'LinkedIn image drafts'}</h2>
- <p>{google?'One paused ad per approved Customer Match list, exact keyword and headline.':'One draft per audience and message. Each audience stays within one location.'} Up to 10,000 drafts per batch.</p>
- <fieldset disabled={busy||demo} style={{display:'flex',gap:16,flexWrap:'wrap',margin:'18px 0',alignItems:'end'}}>
- <label>Strategy<select className="dm-input" value={source} onChange={e=>{choose(e.target.value);show(undefined)}}><option value="">Select a strategy</option>{board?.strategies.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
- {!google&&<label>Companies per audience<input className="dm-input" type="number" min={1} max={100} value={size} onChange={e=>{group(+e.target.value);show(undefined)}}/></label>}
- <label style={{flex:'1 1 260px'}}>{google?'Headlines (30 characters)':'Messages'} · one per line<textarea className="dm-input" rows={2} style={{height:'auto'}} placeholder="Use strategy copy" value={copy} onChange={e=>{edit(e.target.value);show(undefined)}}/></label>
- <button className="dm-button" disabled={!source} onClick={()=>call('preview',inputs)}>Check audience</button>
- </fieldset>
- {board&&!board.strategies.length&&<p>Publish a strategy in the library first. Only approved targeting mappings qualify.</p>}
- {stats&&<div style={{padding:16,background:'#eef6ff',color:'#183550',borderRadius:10}}>
- <strong>{stats.total.toLocaleString()} drafts · {stats.companies} {google?'lists':'companies'} · {stats.audiences} {google?'keyword pairs':'audiences'}</strong>
- <p>Qualified lead conversion sync · Paused</p>
- {Object.entries(stats.exclusions).map(([label,n])=><p key={label}>{label} · {n}</p>)}
- {stats.sample.map(x=><p key={x}>{x}</p>)}
- {!demo&&<button className="dm-button" disabled={busy} onClick={()=>call('stage',{...inputs,proof:stats.id})}>Save paused batch</button>}</div>}
- {board?.batches.filter(b=>(b.platform||"linkedin")===platform).map(b=><button key={b.id} className="dm-button" disabled={busy} style={{margin:'10px 8px 0 0'}} onClick={()=>call('detail',{id:b.id})}>{b.id.slice(0,8)} · {b.total} drafts · {b.status}</button>)}
- {batch&&<div><h3>Batch {batch.id.slice(0,8)}</h3>
- <p>{Object.entries(batch.counts).map(([k,v])=>v+' '+k).join(' · ')}</p>
- <p>Hourly audience check · {batch.sync?.status??'pending'} · {batch.sync?.added??'—'} added · {batch.sync?.removed??'—'} removed · Conversion route {batch.sync?.conversion??'not verified'}</p>
- <button className="dm-button" disabled={busy} onClick={()=>call('sync',{id:batch.id})}>Check audience and conversion route</button>
- <fieldset disabled={busy} style={{display:'flex',gap:10,flexWrap:'wrap'}}>
- {['Previous','Refresh','Next'].map((label,i)=>{const offset=batch.offset+(i-1)*25;return <button className="dm-button" key={label} disabled={offset<0||offset>=batch.total} onClick={()=>call('detail',{id:batch.id,offset})}>{label}</button>})}
- {batch.status==='paused'&&<button className="dm-button" onClick={()=>call('cancel',{id:batch.id})}>Cancel pending drafts</button>}
- {board?.sandbox&&batch.status==='paused'&&<><button className="dm-button" onClick={()=>call('authorize',{id:batch.id})}>Authorize test batch</button><button className="dm-button" onClick={()=>call('dispatch',{id:batch.id})}>Create test drafts only</button></>}
- </fieldset>
- {batch.items.map(i=><details key={i.seq} style={{padding:'12px 0',borderBottom:'1px solid #ddd'}}><summary>#{i.seq} · {i.status} · {i.copy}</summary>
- <p>{batch.config.platform==='google'?'Customer Match list':'Employer IDs'} {i.targets.map(t=>t[0]).join(', ')} · {batch.config.platform==='google'?'Exact keyword':'Location'} {i.targets[0][1]}</p>
- <p>{i.receipt?.creative||i.receipt?.step||'No provider receipt'} · Conversion {i.receipt?.conversion||'pending'} · Sync {i.receipt?.sync||'not verified'}</p></details>)}</div>}
- </section>
- <section className="dm-card" style={{padding:24}}><h2>Competitor monitoring</h2>
+ const stats=preview;
+ const items=board?.batches.filter(b=>mode==='history'||b.platform===platform)||[];
+ const selected=board?.strategies.find(s=>s.id===source);
+ if(mode==='monitor')return <details className="pb-monitor"><summary>Monitor LinkedIn and Meta ads</summary>
+ {error&&<p role="alert">{error}</p>}
+
  <p>Daily public library checks for watched brands. Name matches need review. These counts do not measure performance.</p>
  {!demo&&<button className="dm-button" disabled={busy} onClick={()=>call('status')}>Refresh status</button>}
  <label style={{display:'block',margin:'14px 0'}}>Meta country code<input className="dm-input" style={{width:80,marginLeft:10}} disabled={demo} value={country} maxLength={2} onChange={e=>region(e.target.value.toUpperCase())}/></label>
@@ -81,5 +51,45 @@ export function AdvertisingPrograms({demo}:{demo:boolean}){
  const scan=board.scans.find(s=>s.domain===w.domain&&s.platform===platform);
  return <div key={platform}><button className="dm-button" disabled={demo||busy} onClick={()=>call('monitor',{domain:w.domain,platform,country,enabled:!scan})}>{scan?'Stop':'Start'} {platform==='linkedin'?'LinkedIn':'Meta'}</button>
  {scan&&<p>{scan.status.replaceAll('_',' ')} · {scan.added??'—'} new · {scan.changed??'—'} changed</p>}</div>})}</div>)}
- </section></div>
+</details>;
+ if(mode==="history"&&!items.length&&!error)return null;
+ return <section className="pb-build">
+ {error&&<p role="alert">{error}</p>}
+ {mode==="drafts"?<>
+ <header><img alt="" src={'/assets/provider-logos/'+platform+'_ads.png'}/><h2>{google?'Google Search':'LinkedIn image ads'}</h2></header>
+ <p>{google?'Pair each approved Customer Match list and keyword with a headline.':'Group companies by location and create one draft per message and group.'} Drafts stay in Dual Motion. Nothing is published.</p>
+ {board&&!board.strategies.length?<div className="pb-resolve">Start with a marketing audience rule. <button onClick={create}>Create audience</button></div>:
+ <fieldset className="pb-fields" disabled={busy||!board}>
+ <label>Audience rule<select className="dm-input" value={selected?.id||''} onChange={e=>{choose(e.target.value);show(undefined);open(undefined)}}><option value="">Select an audience</option>{board?.strategies.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+ {!google&&<label>Companies per group<input className="dm-input" type="number" min={1} max={100} value={size} onChange={e=>{group(+e.target.value);show(undefined);open(undefined);warn("")}}/></label>}
+ <label>{google?'Headlines · 30 characters each':'Messages'} · one per line<textarea className="dm-input" rows={3} style={{height:'auto'}} placeholder={google?'Explore cloud operations':'See how your buying group is changing.'} value={copy} onChange={e=>{edit(e.target.value);show(undefined);open(undefined);warn("")}}/></label>
+ <button className="dm-button dm-button-primary" disabled={!selected||(!google&&(size<1||size>100||!Number.isInteger(size)))} onClick={()=>{
+ if(!demo){void call('preview',inputs);return}
+ const messages=inputs.variants.length?inputs.variants:[google?'Explore cloud operations':'See how your buying group is changing.'];
+ if(messages.some(v=>v.length>(google?30:300))||messages.length>100||new Set(messages.map(v=>v.toLowerCase())).size!==messages.length){warn('Use up to 100 distinct messages within the character limit.');return}
+ warn('');const audiences=google?4:Math.ceil(94/size);
+ show({id:'sample',total:audiences*messages.length,companies:google?1:94,audiences,sample:messages.slice(0,3),exclusions:{'Lift holdout':8}})
+ }}>{demo?'Preview sample':'Check eligibility'}</button>
+ </fieldset>}
+ {stats&&<div style={{padding:16,background:'#eef6ff',color:'#183550',borderRadius:10}}>
+ <strong>{stats.total.toLocaleString()} {stats.total===1?'draft':'drafts'} · {stats.companies} {stats.companies===1?(google?'list':'company'):(google?'lists':'companies')} · {stats.audiences} {stats.audiences===1?(google?'keyword pair':'audience'):(google?'keyword pairs':'audiences')}</strong>
+ <p>Review only · Conversion tracking is configured separately</p>
+ {Object.entries(stats.exclusions).map(([label,n])=><p key={label}>{label} · {n}</p>)}
+ {stats.sample.map(x=><p key={x}>{x}</p>)}
+ {!demo&&<button className="dm-button" disabled={busy} onClick={()=>call('stage',{...inputs,proof:stats.id})}>Save paused drafts</button>}</div>}
+</>:<h2>Campaign draft history</h2>}
+ {items.map(b=><button key={b.id} className="pb-history-row" disabled={busy} onClick={()=>call('detail',{id:b.id})}><strong>{b.platform==='google'?'Google Ads':'LinkedIn'} · {board?.strategies.find(s=>s.id===b.strategy)?.name||'Saved campaign'}</strong><span>{b.total} drafts · {b.status} · {b.id.slice(0,8)} →</span></button>)}
+ {batch&&<div><h3>Campaign {batch.id.slice(0,8)}</h3>
+ <p>{Object.entries(batch.counts).map(([k,v])=>v+' '+k).join(' · ')}</p>
+ <p>Audience changes since preview · {batch.sync?.status??'pending'} · {batch.sync?.added??'—'} newly eligible · {batch.sync?.removed??'—'} no longer eligible · Conversion route {batch.sync?.conversion??'not verified'}</p>
+ <button className="dm-button" disabled={busy} onClick={()=>call('sync',{id:batch.id})}>Check audience and conversion route</button>
+ <fieldset disabled={busy} style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+ {['Previous','Refresh','Next'].map((label,i)=>{const offset=batch.offset+(i-1)*25;return <button className="dm-button" key={label} disabled={offset<0||offset>=batch.total} onClick={()=>call('detail',{id:batch.id,offset})}>{label}</button>})}
+ {batch.status==='paused'&&<button className="dm-button" onClick={()=>call('cancel',{id:batch.id})}>Cancel pending drafts</button>}
+ {board?.sandbox&&board.batches.some(b=>b.id===batch.id&&b.strategy&&!b.strategy.startsWith('library:'))&&batch.status==='paused'&&<><button className="dm-button" onClick={()=>call('authorize',{id:batch.id})}>Authorize test batch</button><button className="dm-button" onClick={()=>call('dispatch',{id:batch.id})}>Create test drafts only</button></>}
+ </fieldset>
+ {batch.items.map(i=><details key={i.seq} style={{padding:'12px 0',borderBottom:'1px solid #ddd'}}><summary>#{i.seq} · {i.status} · {i.copy}</summary>
+ <p>{batch.config.platform==='google'?'Customer Match list':'Employer IDs'} {i.targets.map(t=>t[0]).join(', ')} · {batch.config.platform==='google'?'Exact keyword':'Location'} {i.targets[0][1]}</p>
+ <p>{i.receipt?.creative||i.receipt?.step||'No provider receipt'} · Conversion {i.receipt?.conversion||'pending'} · Sync {i.receipt?.sync||'not verified'}</p></details>)}</div>}
+ </section>
 }

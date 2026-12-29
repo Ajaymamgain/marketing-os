@@ -1,3 +1,5 @@
+import {AdvertisingPrograms} from './AdvertisingPrograms';
+import {isDemoMode} from '../demo/demoMode';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -125,6 +127,7 @@ export default function CompetitorAds() {
           </button>
         )}
       </header>
+      {(data?.can_edit||isDemoMode())&&<AdvertisingPrograms key={revision} demo={isDemoMode()} mode="monitor"/>}
       {editing && (
         <form className="rv-edit" onSubmit={submit}>
           {editing === 'watch' ? (

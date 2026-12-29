@@ -1,0 +1,26 @@
+.pb-guide,.pb-build,.pb-monitor {background:white; border:1px solid #dde2e8; border-radius:13px; padding:18px 20px; font-size:14px; margin:0 0 14px; color:#1b2533}
+.pb-guide summary,.pb-guide>div,.pb-guide button,.pb-builder-nav,.pb-builder-nav button,.pb-build header {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.pb-guide summary {cursor:pointer;font-weight:650}
+.pb-guide summary small {margin-left:auto;color:#526073;font-weight:500}
+.pb-guide p,.pb-build p,.pb-monitor p {color:#536174;font-size:13px;margin:7px 0 14px;line-height:1.55}
+.pb-guide button,.pb-builder-nav button {font-size:13px; font-weight:550; border-radius:8px; border:1px solid #dfe4ea; padding:9px 12px; background:white}
+.pb-guide button[data-next=true],.pb-builder-nav button[aria-pressed=true] {color:white;background:#21252c;border-color:#21252c}
+.pb-guide button:hover,.pb-builder-nav button:hover {border-color:#f06739}
+.pb-builder-nav {margin-bottom:16px;gap:8px}
+.pb-builder-nav[aria-label="Playbook actions"] button:last-child {margin-left:auto}
+.pb-builder-nav button img {height:17px;width:17px;object-fit:contain}
+.pb-build fieldset {border:none; padding:0}
+.pb-build label {display:grid; gap:6px; font-weight:600; font-size:13px}
+.pb-build .dm-input {width:100%; min-width:0; font-weight:400}
+.pb-build h2,.pb-monitor h2 {font-size:17px;font-weight:650}
+.pb-build img {width:22px;height:22px;object-fit:contain}
+.pb-build .pb-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px;margin:18px 0}
+.pb-build .pb-fields label:last-of-type {grid-column:1/-1}
+.pb-build .pb-fields button {justify-self:start}
+.pb-history-row {padding:14px 2px;border-top:1px solid #e4e7ec;text-align:left;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;width:100%;font-size:13px}
+.pb-history-row:hover {color:#ac3611}
+.pb-build details {overflow-wrap:anywhere}
+.pb-build summary,.pb-monitor summary {cursor:pointer;font-weight:600}
+.pb-resolve {padding:10px;background:#f5f7fa;border-radius:8px;font-size:13px;margin:8px 0}
+.pb-resolve button {text-decoration:underline}
+@media(max-width:700px){.pb-builder-nav button,.pb-guide button{min-height:44px}.pb-builder-nav[aria-label="Playbook actions"] button:last-child{margin-left:0}.pb-guide,.pb-build{padding:14px}.pb-guide summary small{margin:0}}

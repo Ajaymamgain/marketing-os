@@ -1,3 +1,5 @@
+import {AdvertisingPrograms} from './AdvertisingPrograms';
+import {AudienceChecks} from './AudienceChecks';
 import {LinkedInConversion} from './LinkedInConversion';
 import {CampaignEvents, AdMetrics} from './AdMetrics';
 import {useEffect, useRef, useState} from 'react';
@@ -340,6 +342,7 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
         await refresh();
       })}/></details>}
     </>}
+    {view==='history' && canMutate && <><AudienceChecks/><AdvertisingPrograms demo={false} mode="history"/></>}
     {view==='history' && batch?.destination.platform==='linkedin' && batch.rows.filter(row=>row.test_delivery).map(row=>
       <section className="cv-pane li-conversion" key={batch.id+row.line} aria-label="LinkedIn delivery receipt">
         <header><img width="38" height="38" src="/assets/provider-logos/linkedin_ads.png" alt=""/>
@@ -356,8 +359,8 @@ export function ConversionWorkspaceView({refreshKey}: {refreshKey?: number}) {
       </section>)}
     {demo && view==='history' && batch && <section className="cv-pane"><h2>{batch.destination.name}</h2><p>Sample review · {batch.counts.ready} ready · {batch.counts.blocked} held for consent · No sends</p></section>}
     {view === 'history' && <section className="cv-pane">
-      <div className="cv-pane-title cv-results-heading"><div><h2>Conversion batches</h2><p>CRM milestones and their provider receipts.</p></div></div>
-      {!workspace?.batches.length ? <p className="dm-empty">No CRM batches yet.</p> : <div className="cv-history">
+      <div className="cv-pane-title cv-results-heading"><div><h2>Audience and conversion runs</h2><p>CRM milestones and their provider receipts.</p></div></div>
+      {!workspace?.batches.length ? <p className="dm-empty">No audience or conversion runs yet.</p> : <div className="cv-history">
         {workspace.batches.map(item => <button key={item.id} type="button" disabled={busy} aria-pressed={batch?.id === item.id} onClick={() => openBatch(item.id, 'history')}>
           <span><strong>{item.destination.name}</strong><small>{platforms[item.destination.platform]} · {operations[item.operation]}</small></span>
           <span><strong>{total(item.counts)} rows</strong><small>{formatDate(item.created)}</small></span><ChevronRight size={16}/>

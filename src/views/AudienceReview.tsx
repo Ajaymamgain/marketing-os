@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { workspaceFetch } from "../demo/demoFetch";
-import { connectorPost } from "../services/api";
+import { connectorPost, listGoogleAdsAudiences, listLinkedInAdsAudiences } from "../services/api";
 import "./audience-review.css";
 
 type Data = {
   sources: { id: string; name: string; status: string }[];
   targets: {
     id: string;
+    account?: string;
     platform: string;
     name: string;
     target: string;
@@ -27,6 +28,26 @@ type Data = {
 type Provider = "google" | "linkedin" | "meta";
 const names = { google: "Google Ads", linkedin: "LinkedIn", meta: "Meta" };
 const providers = Object.keys(names) as Provider[];
+type Found = {account:string;ids:string[];selected?:string;error?:boolean};
+async function discover(platform:Provider):Promise<Found> {
+  try {
+    if(platform==='meta'){
+      const get=async(path:string)=>{
+        const r=await fetch('/api/v1/meta-audiences'+path,{credentials:'include',cache:'no-store'});
+        if(!r.ok)throw Error();
+        return (await r.json()).data;
+      };
+      const account=(await get('/connection')).connection?.selectedAdAccount?.id;
+      if(!account)throw Error();
+      const rows=await get('');
+      if((await get('/connection')).connection?.selectedAdAccount?.id!==account)throw Error();
+      return {account:String(account),ids:rows.filter((r:{subtype:string})=>r.subtype==='CUSTOM').map((r:{id:string})=>String(r.id))};
+    }
+    const {connection,audiences}=await (platform==='google'?listGoogleAdsAudiences():listLinkedInAdsAudiences());
+    if(!connection.customer_id||connection.status!=='connected')throw Error();
+    return {account:connection.customer_id,ids:audiences.map(x=>x.id),selected:connection.verified_at?connection.audience?.id:undefined};
+  } catch {return {account:'',ids:[],error:true}}
+}
 export function AudienceReview({
   code,
   selected,
@@ -80,17 +101,35 @@ export function AudienceReview({
       });
     return () => controller.abort();
   }, [enabled, version]);
-  const options = (p: Provider) =>
-    data?.targets.filter(
-      (t) =>
-        t.platform === p &&
-        (p !== "google" || operation === "audience_remove" || t.terms),
-    ) || [];
+  const [inventory, setInventory] = useState<Partial<Record<Provider,Found>>>({});
+  const scope = enabled && !dirty ? chosen.join(',') : '';
+  useEffect(()=>{
+    let current=true;
+    setInventory({});setLists({});
+    if(scope)for(const p of scope.split(',') as Provider[]){
+      void discover(p).then(info=>{if(current)setInventory(old=>({...old,[p]:info}))});
+    }
+    return ()=>{current=false};
+  },[scope,version,code]);
+  useEffect(()=>{
+    const active=data?.sources.filter(s=>s.status==='active')||[];
+    if(active.length===1)setSource(active[0].id);
+  },[data]);
+  const options = (p: Provider) => data?.targets.filter(t=>{
+    const found=inventory[p];
+    return t.platform===p && !!found?.account && found.ids.includes(t.target)
+      && (!t.account||t.account===found.account)
+      && (p!=='google'||(found.selected===t.target&&(operation==='audience_remove'||t.terms)));
+  })||[];
+  const selection=(p:Provider)=>{
+    const rows=options(p);
+    return lists[p]??(rows.length===1&&rows[0].account===inventory[p]?.account?rows[0].id:'');
+  };
   const ready =
     !!data?.sources.some((s) => s.status === "active" && s.id === source) &&
     stage.trim() &&
     chosen.length &&
-    chosen.every((p) => options(p).some((t) => t.id === lists[p]));
+    chosen.every((p) => options(p).some((t) => t.id === selection(p)));
   async function save(input: Record<string, unknown>) {
     setBusy(true);
     setError("");
@@ -195,7 +234,7 @@ export function AudienceReview({
                 <select
                   aria-label={names[p] + " audience"}
                   disabled={busy}
-                  value={lists[p] || ""}
+                  value={selection(p)}
                   onChange={(e) => setLists({ ...lists, [p]: e.target.value })}
                 >
                   <option value="">Select list</option>
@@ -206,16 +245,16 @@ export function AudienceReview({
                   ))}
                 </select>
               ) : (
-                <span>No eligible saved list</span>
+                <span>{!inventory[p]?'Checking connected lists…':inventory[p]?.error?'Verify the advertiser in Connections':inventory[p]?.ids.length?inventory[p]?.ids.length+' found · No verified saved destination':'No lists found'}</span>
               )}
               <a href={connect(`${p}-ads`)}>Connections ↗</a>
             </div>
           ))}
           <p>
             New imports are checked against matching accounts and the selected
-            stage. Adds require ad data and personalization consent. Viewing a
-            list in Connections alone does not make it a sync target.
+            stage. Adds require ad data and personalization consent. Only saved lists found on the selected advertiser are shown. Check any suggested list before saving.
           </p>
+          <button type="button" className="dm-button" disabled={busy} onClick={()=>reload(v=>v+1)}>Recheck lists</button>
           {!dirty && (
             <button
               type="button"
@@ -227,7 +266,7 @@ export function AudienceReview({
                   source_id: source,
                   stage: stage.trim(),
                   outcome: operation,
-                  targets: chosen.map((p) => lists[p]),
+                  targets: chosen.map(selection),
                 })
               }
             >

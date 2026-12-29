@@ -1,3 +1,4 @@
+import {PlaybookGuide} from './PlaybookGuide';
 import {AudienceChecks} from './AudienceChecks';
 import {AudienceReview} from './AudienceReview';
 import {AdvertisingPrograms} from './AdvertisingPrograms';
@@ -70,7 +71,7 @@ interface Props {
   onNavigateTab?: (tab: ActiveNavTab) => void;
 }
 
-type PlaybookSurface = 'bulk' | 'linkedin' | 'sync' | 'guide' | 'library' | 'preview' | 'setup' | 'lift';
+type PlaybookSurface = 'variants' | 'bulk' | 'linkedin' | 'sync' | 'guide' | 'library' | 'preview' | 'setup' | 'lift';
 type LibraryScope = 'all' | 'managed' | 'custom';
 
 type ManagedPlaybook = {
@@ -131,17 +132,9 @@ type StrategySelection =
   | { kind: 'managed'; id: string; item: ManagedPlaybook }
   | { kind: 'custom'; id: string; item: CustomPlaybook };
 
-const channels = [
-  {id:'library',label:'Library', icon:Layers},
-  {id:'preview',label:'Marketo', logo:'marketo'},
-  {id:'linkedin',label:'LinkedIn Ads', logo:'linkedin_ads'},
-  {id:'bulk',label:'Ad batches',icon:Layers},
-  {id:'sync',label:'Conversion sync', icon:RefreshCw},
-] as const;
-
 const readPlaybookSurface = (): PlaybookSurface => {
   const param = new URLSearchParams(window.location.search).get('playbook_view');
-  if (param === 'bulk' || param === 'linkedin' || param === 'sync' || param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
+  if (param === 'variants' || param === 'bulk' || param === 'linkedin' || param === 'sync' || param === 'guide' || param === 'lift' || param === 'preview' || param === 'setup') return param;
   return 'library';
 };
 
@@ -177,6 +170,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [configRevision, setConfigRevision] = useState(0);
   const [configLoading, setConfigLoading] = useState(false);
   const [surface, setSurface] = useState<PlaybookSurface>(readPlaybookSurface);
+  const [campaignRule,preferRule]=useState('');
+  const historyView=()=>{
+    const url=new URL(window.location.href);
+    url.searchParams.set('conversion_view','history');
+    url.searchParams.delete('batch');
+    window.history.replaceState(window.history.state,'',url);
+    onNavigateTab?.('CONVERSIONS');
+  };
   const [startLinkedIn, setStartLinkedIn] = useState(false);
   const marketo = surface==='preview' || surface==='setup' || surface==='guide';
   const strategyFirstSetup = surface === 'setup' && !selectedKey && !loading && selection.status !== 'not_found';
@@ -1189,10 +1190,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     <div className="dm-playbooks pb-workspace">
       <header className="dm-page-head pb-workspace-heading">
         <div>
-          <h1>Strategies</h1>
+          <h1>{surface==='library'?'Strategies':marketo?'Marketo nurture':surface==='sync'?'Conversion sync':'Campaign builder'}</h1>
           <p>{surface==='library'?'Define who qualifies and choose where to sync the audience.':
             marketo?'Check who qualifies for nurture and choose the Marketo list.':
-            surface==='bulk'?'Prepare paused ads and monitor competitor activity.':
+            surface==='bulk'||surface==='variants'?'Choose a rule, add messages and review paused drafts.':
             surface==='linkedin'?'Review the audience, image ad and conversion settings before saving a draft.':
             'Choose which CRM milestones to send to ad platforms.'}</p>
         </div>
@@ -1204,7 +1205,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 className="dm-button dm-button-primary"
                 onClick={() => strategyPicker.current?.showModal()}
               >
-                <Plus size={16} aria-hidden="true" /> Create strategy
+                <Plus size={16} aria-hidden="true" /> Create playbook
               </button>
             )}
           </div>
@@ -1213,14 +1214,25 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           <Sparkles size={16}/> Draft nurture strategy
         </button>}
       </header>
-      <nav ref={surfaceNav} className="strategy-switch" aria-label="Strategy workspace">
-        {channels.map(item=><button type="button" key={item.id}
-          aria-current={(marketo?'preview':surface)===item.id?'page':undefined}
-          onClick={()=>{setStartLinkedIn(false);setSurface(item.id)}}>
-          {'logo' in item?<img src={'/assets/provider-logos/'+item.logo+'.png'} alt=""/>:<item.icon size={16} aria-hidden/>}
-          {item.label}
-        </button>)}
+      <nav ref={surfaceNav} className="pb-builder-nav" aria-label="Playbook actions">
+        {surface!=='library'&&<button onClick={()=>setSurface('library')}>← Library</button>}
+        {surface!=='library'&&(canEdit||demoMode)&&<button onClick={()=>strategyPicker.current?.showModal()}>Change objective</button>}
+        {surface==='library'&&<button onClick={()=>setSurface('preview')}><img alt="" src="/assets/provider-logos/marketo.png"/>Nurture</button>}
+        {surface==='library'&&<button onClick={()=>{preferRule('');setStartLinkedIn(false);setSurface('linkedin')}}><Layers size={16}/>Campaigns</button>}
+        {surface==='library'&&<button onClick={()=>setSurface('sync')}><RefreshCw size={15}/>Conversions</button>}
+        <button onClick={historyView}>Delivery history <ArrowRight size={14}/></button>
       </nav>
+      {surface==='library'&&canEdit&&!demoMode&&<PlaybookGuide go={id=>{
+        if(id==='history')historyView();
+        else if(id==='automation')onNavigateTab?.('AUTOMATION');
+        else if(id==='audience'){setIsModalOpen(true)}
+        else onNavigateTab?.(id==='connections'?'CONNECTORS':id==='imports'?'SIMULATOR':'COMMITTEES');
+      }}/>}
+      {['linkedin','bulk','variants'].includes(surface)&&<nav className="pb-builder-nav" aria-label="Creative format">
+        <button aria-pressed={surface==='linkedin'} onClick={()=>{setStartLinkedIn(false);setSurface('linkedin')}}><img alt="" src="/assets/provider-logos/linkedin_ads.png"/>Single image</button>
+        <button aria-pressed={surface==='variants'} onClick={()=>setSurface('variants')}>LinkedIn variations</button>
+        <button aria-pressed={surface==='bulk'} onClick={()=>setSurface('bulk')}><img alt="" src="/assets/provider-logos/google_ads.png"/>Google Search</button>
+      </nav>}
       {marketo && <nav className="strategy-steps" aria-label="Marketo workflow">
         <button aria-current={surface==='preview'?'step':undefined} onClick={()=>setSurface('preview')}><ShieldCheck size={15}/> Eligibility</button>
         <ArrowRight size={14} aria-hidden/>
@@ -1240,7 +1252,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </p>
       )}
 
-      {surface==='bulk' && <AdvertisingPrograms key={String(demoMode)} demo={demoMode}/>}
+      {(surface==='bulk'||surface==='variants') && ((canEdit||demoMode)?
+        <AdvertisingPrograms key={surface+String(demoMode)} demo={demoMode} platform={surface==='bulk'?'google':'linkedin'}
+          preferred={campaignRule} create={()=>{setSurface('library');setFormLane('MARKETING_LANE');setIsModalOpen(true)}}/>:
+        <p>Ask a workspace owner to prepare campaign drafts.</p>)}
       {surface==='linkedin' && <LinkedInPlaybook key={String(demoMode)} demo={demoMode} startBrief={startLinkedIn}/>}
       {surface==='sync' && <ConversionSync demo={demoMode}/> }
       {surface==='guide' && <MarketoGuide demo={demoMode} accounts={accounts} selected={selectedAccount}
@@ -1258,20 +1273,20 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       )}
 
       <dialog ref={strategyPicker} className="lp-picker" aria-labelledby="lp-title">
-        <h2 id="lp-title">Create strategy</h2>
+        <h2 id="lp-title">Create playbook</h2>
         <p>What would you like to do?</p>
         <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('library');setLibraryQuery('');setLibraryScope('all');if(canEdit||demoMode)setIsModalOpen(true)}}>
           <Layers size={25}/><span><strong>Sync an audience</strong>Use one rule across Google Ads, LinkedIn and Meta.</span>
         </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();setStartLinkedIn(true);setSurface('linkedin')}}>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();preferRule('');setStartLinkedIn(false);setSurface('linkedin')}}>
           <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
-          <span><strong>LinkedIn Ads</strong>Build an account audience, image ad and draft campaign with paused conversion sync.</span>
+          <span><strong>LinkedIn Ads</strong>Prepare one image ad or create variations for several audience groups.</span>
         </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('bulk')}}>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();preferRule('');setSurface('bulk')}}>
           <img src="/assets/provider-logos/google_ads.png" width="30" alt="" />
-          <span><strong>Google Ads</strong>Prepare paused ad batches and monitor competitor activity.</span>
+          <span><strong>Google Ads</strong>Pair approved audiences and keywords with search headlines.</span>
         </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();setIsStrategyDraftOpen(true)}}>
+        <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('preview');setIsStrategyDraftOpen(true)}}>
           <img src="/assets/provider-logos/marketo.png" width="30" alt=""/><span><strong>Marketo nurture</strong>Plan email follow-up and review account eligibility.</span>
         </button>
         <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('sync')}}>
@@ -1593,6 +1608,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     </dl>
 
                     {routing(cpb.id,false)}
+                    {cpb.is_active && cpb.lane==='MARKETING_LANE'&&(canEdit||demoMode)&&<div className="pb-builder-nav">
+                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('variants')}}>LinkedIn drafts</button>
+                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('bulk')}}>Google drafts</button>
+                      <button onClick={()=>setSurface('sync')}>Conversion tracking</button>
+                    </div>}
                     <div className="dm-notice" role="status">
                       <strong>Action note:</strong> {cpb.action}
                     </div>
