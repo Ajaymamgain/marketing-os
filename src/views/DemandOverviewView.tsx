@@ -50,11 +50,11 @@ export const DemandOverviewView: React.FC<Props> = ({
       <section className="report-band" aria-label="Demand readiness">
         <div className="readiness">
           <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="50" stroke="#45454a"/>
+            <circle cx="60" cy="60" r="50" stroke="#e4ebf2"/>
             {accounts.length>0 && [ready,blocked,other].map((value,i)=>{
               const start = [0,ready,ready+blocked][i]*100/accounts.length;
               const length = value*100/accounts.length;
-              return value>0 && <circle key={i} cx="60" cy="60" r="50" stroke={['#58d3ac','#ff8551','#9ca6b6'][i]} pathLength="100"
+              return value>0 && <circle key={i} cx="60" cy="60" r="50" stroke={['#118467','#c27310','#8496aa'][i]} pathLength="100"
                 strokeDasharray={Math.max(length-Math.min(.8,length/4),0)+' 100'} strokeDashoffset={-start}/>;
             })}
           </svg>

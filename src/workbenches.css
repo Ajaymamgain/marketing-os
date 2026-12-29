@@ -574,11 +574,11 @@
 }
 .fit-map {
   min-height: 258px;
-  background: var(--night);
+  background: var(--wash);
   border-radius: 13px;
   position: relative;
   font-size: 12px;
-  color: #e4e4e6;
+  color: #34475a;
   overflow: hidden;
 }
 .fit-map > span {
@@ -595,32 +595,32 @@
 .fit-plot {
   position: absolute;
   inset: 34px 26px 36px 39px;
-  border: 1px solid #ffffff24;
+  border: 1px solid #c7d3df;
   background-image:
-    linear-gradient(to right, #ffffff0d 1px, transparent 1px),
-    linear-gradient(to top, #ffffff0d 1px, transparent 1px);
+    linear-gradient(to right, #e5ebf2 1px, transparent 1px),
+    linear-gradient(to top, #e5ebf2 1px, transparent 1px);
   background-size: 10% 20%;
 }
 .fit-zone {
   position: absolute;
   top: 0;
   right: 0;
-  background: #ff774015;
+  background: #d7ebff88;
 }
 .fit-axis,
 .intent-axis {
   position: absolute;
-  color: #ddd;
+  color: #43566a;
 }
 .fit-axis {
   top: 0;
   height: 100%;
-  border-left: 1px dashed #ffffff70;
+  border-left: 1px dashed #576d84;
 }
 .intent-axis {
   left: 0;
   width: 100%;
-  border-top: 1px dashed #ffffff70;
+  border-top: 1px dashed #576d84;
 }
 .fit-axis small,
 .intent-axis small {
@@ -822,21 +822,21 @@
   margin: 0;
 }
 .hex-app main .score-studio-primary {
-  --ss-ink: #fff;
-  --ss-muted: #d0d1d4;
-  --ss-subtle: #c2c4cb;
-  --ss-track: #ffffff26;
-  --ss-blue: #ffa478;
-  --ss-line: #ffffff30;
-  background: var(--night);
-  border-color: #202024;
-  color: white;
+  --ss-ink: var(--dm-ink);
+  --ss-muted: #526376;
+  --ss-subtle: #526376;
+  --ss-track: #e2eaf2;
+  --ss-blue: #075fa8;
+  --ss-line: #dce4ec;
+  background: var(--wash);
+  border-color: #dce4ec;
+  color: var(--dm-ink);
   border-radius: 16px;
 }
 .hex-app
   .score-studio-primary
   :is(h2, .score-studio-big-score strong, .score-studio-score-context span) {
-  color: white;
+  color: var(--dm-ink);
 }
 .hex-app .score-studio-primary .score-studio-big-score strong {
   font:
@@ -845,17 +845,17 @@
   letter-spacing: -0.06em;
 }
 .hex-app .score-studio-primary .score-studio-grade {
-  background: #ff7b4326;
-  color: #ffab85;
-  border-color: #ffac8a42;
+  background: #e8f5ff;
+  color: #075fa8;
+  border-color: #b6dbfa;
   font-weight: 700;
 }
 .hex-app .score-studio-primary .score-studio-primary-footer {
-  color: #c9cbd2;
-  border-color: #ffffff2b;
+  color: #526376;
+  border-color: #dce4ec;
 }
 .hex-app .score-studio-primary-footer button {
-  color: #ffab85;
+  color: #075fa8;
 }
 .hex-app .score-studio-gauge {
   height: 12px;
@@ -867,7 +867,7 @@
   border-radius: 0;
 }
 .hex-app .score-studio-gauge span {
-  background: linear-gradient(90deg, #ff6e35, #ffc896);
+  background: var(--trace);
 }
 .hex-app .score-studio-contribution:nth-child(1) .score-studio-track span,
 .weight-spectrum i:nth-child(1),
