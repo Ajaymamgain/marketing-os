@@ -1,3 +1,4 @@
+import { DraftingSkillChoice } from './DraftingSkillChoice';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, RefreshCw, Sparkles, X } from 'lucide-react';
 import { workspaceFetch } from '../demo/demoFetch';
@@ -138,6 +139,7 @@ interface StrategyDraftPanelProps {
   open: boolean;
   onClose: () => void;
   showPublished?: boolean;
+  skillRequest?: {id:string};
   skillsRefreshKey?: number;
   onOpenMarketoSetup: (strategy: PublishedStrategyRow) => void;
   onPublished?: () => void;
@@ -479,6 +481,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   onClose,
   commandBrief,
   showPublished = false,
+  skillRequest,
   skillsRefreshKey = 0,
   onOpenMarketoSetup,
   onPublished,
@@ -488,6 +491,9 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   const [selectedSkillId, setSelectedSkillId] = useState(()=>new URLSearchParams(location.search).get('draft_skill')||'');
+  useEffect(()=>{if(skillRequest)setSelectedSkillId(skillRequest.id)},[skillRequest]);
+  const chosenSkill = authoringSkills.find(item=>item.id===selectedSkillId);
+  const unavailable = !!selectedSkillId && (!chosenSkill || !!skillsError);
   const [runId,setRunId]=useState('');
   function traceLink(key:string,value:string){
     const url=new URL(location.pathname,location.origin);
@@ -647,9 +653,6 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         if (controller.signal.aborted) return;
         const published = skills.filter((item) => item.status === 'published');
         setAuthoringSkills(published);
-        setSelectedSkillId((prev) =>
-          prev && published.some((item) => item.id === prev) ? prev : published.length===1 ? published[0].id : ''
-        );
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
@@ -703,7 +706,16 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
 
   const needPrefix = 'Buying need: ' + draft.need_key + '\n';
   const MAX_BRIEF_CHARS = Math.max(0, 300 - needPrefix.length);
+  const showPreview = () => requestAnimationFrame(()=>{
+    const heading = dialogRef.current?.querySelector<HTMLElement>('#sd-preview-heading');
+    if(dialogRef.current?.open && heading){
+      heading.focus({preventScroll:true});
+      const body = heading.closest<HTMLElement>('.sd-dialog-body');
+      if(body)body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 22;
+    }
+  });
   const handleDraftFromGoal = async () => {
+    if(skillsLoading || unavailable)return;
     const trimmedBrief = brief.trim();
     if (!trimmedBrief) {
       setGenerateError('Enter a short goal describing who you want this strategy to reach.');
@@ -724,9 +736,13 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
 
     if (demo) {
       const sampleDraft = buildLocalSampleDraft(trimmedBrief, draft.template, draft.need_key);
+      if(selectedSkillId==='sample-enterprise'||selectedSkillId==='sample-event'){
+        const event = selectedSkillId==='sample-event';
+        Object.assign(sampleDraft,buildLocalSampleDraft(event?'webinar':'enterprise nurture',draft.template,draft.need_key));
+      }
       setDraft(sampleDraft);
       setSampleDraftGenerated(true);
-      setGenerateStatus('Sample draft created locally from your goal. Run a sample eligibility preview below.');
+      setGenerateStatus(chosenSkill ? 'Local example using '+chosenSkill.name+' · v'+chosenSkill.revision+'. Preview eligibility below.' : 'Sample draft created locally from your goal. Run a sample eligibility preview below.');
       return;
     }
 
@@ -861,6 +877,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
       const samplePreview = buildLocalSamplePreview(normalized);
       setPreview(samplePreview);
       setPreviewFingerprint(fp);
+      showPreview();
       setStatusFilter('all');
       setReasonFilter(null);
       setDomainFilter('');
@@ -878,6 +895,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
       }
       setPreview(response.preview);
       setPreviewFingerprint(fp);
+      showPreview();
       setStatusFilter('all');
       setReasonFilter(null);
       setDomainFilter('');
@@ -1076,9 +1094,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
               <div>
                 <h2 id="sd-dialog-title">Draft strategy</h2>
                 <p id="sd-dialog-subtitle">
-                  Define a Marketo nurture rule, preview current or future eligibility, and publish
-                  it separately from Marketo list delivery. No account is required to draft or
-                  publish a rule.
+                  Set the audience rules and preview who qualifies. Publishing a rule does not send email.
                 </p>
               </div>
               <button
@@ -1094,9 +1110,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
             <div className="sd-dialog-body">
               {demo && (
                 <div className="dm-notice" role="status">
-                  <strong>Read-only sample mode:</strong> Previewing a local sample strategy using
-                  fictional <code>.example</code> accounts. No workspace requests, provider writes,
-                  or publishing occur in sample mode.
+                  <span>Read-only demo · Drafts and previews use sample accounts. No live agent or delivery.</span>
                 </div>
               )}
 
@@ -1186,24 +1200,8 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                       )}
                     </select>
                   </label>
-                {authoringSkills.length>0 && <details className="sd-section-sub"><summary style={{cursor:'pointer'}}>Drafting instructions · {authoringSkills.find(item=>item.id===selectedSkillId)?.name || 'Built-in'}</summary><label className="sd-field" htmlFor="sd-authoring-skill">
-                  Use instructions from
-                  <select
-                    id="sd-authoring-skill"
-                    value={selectedSkillId}
-                    disabled={generating || skillsLoading}
-                    onChange={(event) => setSelectedSkillId(event.target.value)}
-                  >
-                    <option value="">
-                      {skillsLoading ? 'Loading published skills…' : 'Built-in instructions'}
-                    </option>
-                    {authoringSkills.map((skill) => (
-                      <option key={skill.id} value={skill.id}>
-                        {skill.name}
-                      </option>
-                    ))}
-                  </select>
-                </label></details>}
+                <DraftingSkillChoice id="sd-authoring-skill" skills={authoringSkills} value={selectedSkillId}
+                  onChange={setSelectedSkillId} loading={skillsLoading} busy={generating} error={skillsError}/>
                 {skillsError && (
                   <p className="sd-section-sub" role="alert">
                     {skillsError}{' '}
@@ -1218,7 +1216,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                 )}
 
                 <label className="sd-field" htmlFor="sd-goal-brief">
-                  Goal brief (optional)
+                  Goal for the draft
                   <textarea
                     id="sd-goal-brief"
                     rows={2}
@@ -1237,7 +1235,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   <button
                     type="button"
                     className="dm-button dm-button-primary"
-                    disabled={generating || skillsLoading || !canUseAssistant || !brief.trim() || !draft.need_key}
+                    disabled={generating || skillsLoading || unavailable || !canUseAssistant || !brief.trim() || !draft.need_key}
                     onClick={() => void handleDraftFromGoal()}
                   >
                     {generating ? (
@@ -1431,7 +1429,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
               {preview && (
                 <section className="sd-section" aria-labelledby="sd-preview-heading" aria-live="polite">
                   <div className="sd-section-head">
-                    <h3 id="sd-preview-heading">
+                    <h3 id="sd-preview-heading" tabIndex={-1} style={{scrollMarginTop:20}}>
                       {demo ? 'Sample eligibility preview' : 'Eligibility preview'}
                     </h3>
                     {previewIsStale && (

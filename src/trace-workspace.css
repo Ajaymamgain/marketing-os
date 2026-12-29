@@ -202,3 +202,38 @@
 .strategy-placeholder span {height:14px;background:#edf2f7;border-radius:4px}
 .strategy-placeholder span:first-child {width:46%;height:22px}
 .strategy-placeholder span:last-child {width:76%}
+
+/* Workspace skills share the library and inspector pattern with playbooks. */
+.hex-app dialog.skill-browser {width:min(960px,96vw);max-width:96vw;border-radius:12px;color:var(--dm-ink)}
+.skill-browser .sd-dialog-body {display:grid;grid-template-columns:minmax(265px,32%) minmax(0,1fr);gap:0;padding:0;align-items:start}
+.skill-browser .sd-dialog-body > .dm-notice {grid-column:1/-1;margin:0;border:0;border-radius:0;padding:10px 22px;background:#eef6ff;color:#174774}
+.skill-browser .sd-dialog-body > .dm-notice-warning {background:#fff4df;color:#85450d}
+.skill-browser .sd-section.skill-index,.skill-browser .skill-detail {padding:20px;border:0;box-shadow:none;border-radius:0;min-width:0}
+.skill-browser .sd-section.skill-index {background:#f8fafc;align-self:stretch;border-right:1px solid var(--dm-border);display:flex;flex-direction:column;gap:12px}
+.skill-browser .skill-index .sd-section-head {flex-wrap:wrap;gap:7px;margin:0}
+.skill-browser .skill-index button.dm-button {min-height:32px;padding:5px 8px;font-size:12px}
+.skill-list {display:grid;gap:5px}
+.skill-list input {width:100%;background:white;border:1px solid #d5dee8;border-radius:6px;padding:8px 10px;font-size:13px;margin-bottom:5px}
+.skill-list .skill-row {display:grid;gap:4px;padding:10px 12px;text-align:left;font-weight:550;font-size:14px;border-radius:6px;overflow-wrap:anywhere}
+.skill-list .skill-row:hover {background:#eff3f8}
+.skill-list .skill-row[aria-pressed=true] {background:#e5f3ff;box-shadow:inset 3px 0 #1376bd;color:#084f89}
+.skill-detail {font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.skill-detail small {color:#07599c;font-size:12px;font-weight:600}
+.skill-detail h3 {font-size:19px;margin:3px 0;font-weight:650;letter-spacing:-.03em}
+.skill-detail h4 {font-size:13px;font-weight:650;margin:18px 0 6px}
+.skill-detail p {color:#536376}
+.skill-copy {white-space:pre-wrap;overflow-wrap:anywhere}
+.skill-tools {padding:0;margin:0;border:1px solid #dee5ee;border-radius:7px;list-style:none}
+.skill-tools li {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:9px 12px;font-size:13px}
+.skill-tools li+li {border-top:1px solid #e8edf2}
+.skill-tools code {font-size:12px;color:#385979}
+.skill-choice {display:grid;gap:7px;font-size:13px}
+.skill-choice summary {cursor:pointer;color:#07599c}
+@media(max-width:740px) {
+  .skill-browser .sd-dialog-body {display:flex;flex-direction:column;align-items:stretch}
+  .skill-browser .skill-list {max-height:185px;overflow-y:auto}
+  .skill-browser .skill-index button.dm-button {min-height:42px}
+  .skill-browser .sd-dialog-footer .sd-footer-note {display:none}
+  .skill-browser .sd-dialog-footer .sd-actions-row {flex-wrap:wrap}
+  .skill-browser .sd-dialog-body > * {flex-shrink:0}
+}

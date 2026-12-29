@@ -1,3 +1,4 @@
+import { DraftingSkillChoice } from './DraftingSkillChoice';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -661,7 +662,9 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
     [stopPolling]
   );
 
+  const skillPending = skillsLoading || (!!selectedSkillId && (!!skillsError || !skills.some(item=>item.id===selectedSkillId && item.status==='published')));
   const handleRunReview = async () => {
+    if(skillPending)return;
     if (!target || !baseline) return;
     const trimmed = reviewQuestion.trim();
     if (trimmed.length > MAX_INTENT_CHARS) {
@@ -759,6 +762,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
   };
 
   const handleGenerateRevision = async () => {
+    if(skillPending)return;
     if (!target || !baseline) return;
     const trimmed = revisionIntent.trim();
     if (!trimmed) {
@@ -1203,25 +1207,9 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                       </div>
                     )}
 
-                    {skills.length>0 && <details className="sd-section-sub"><summary style={{cursor:'pointer'}}>Drafting instructions · {skills.find(item=>item.id===selectedSkillId)?.name || 'Built-in'}</summary><label className="sd-field" htmlFor="sr-review-skill">
-                      Use instructions from
-                      <select
-                        id="sr-review-skill"
-                        value={selectedSkillId}
-                        disabled={reviewRunning || skillsLoading}
-                        onChange={(event) => onSelectSkillId?.(event.target.value)}
-                      >
-                        <option value="">
-                          {skillsLoading ? 'Loading published skills…' : 'Built-in instructions'}
-                        </option>
-                        {skills.map((skill) => (
-                          <option key={skill.id} value={skill.id}>
-                            {skill.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label></details>}
-                    {skillsError && (
+                <DraftingSkillChoice id="sr-review-skill" skills={skills} value={selectedSkillId}
+                  onChange={onSelectSkillId} loading={skillsLoading} busy={reviewRunning} error={skillsError}/>
+                {skillsError && (
                       <p className="sd-section-sub" role="alert">
                         {skillsError}{' '}
                         {onReloadSkills && (
@@ -1256,7 +1244,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                       <button
                         type="button"
                         className="dm-button dm-button-primary"
-                        disabled={reviewRunning || !assistantAvailable}
+                        disabled={skillPending || reviewRunning || !assistantAvailable}
                         onClick={() => void handleRunReview()}
                       >
                         {reviewRunning ? (
@@ -1313,25 +1301,9 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                         </div>
                       )}
 
-                      {skills.length>0 && <details className="sd-section-sub"><summary style={{cursor:'pointer'}}>Drafting instructions · {skills.find(item=>item.id===selectedSkillId)?.name || 'Built-in'}</summary><label className="sd-field" htmlFor="sr-revise-skill">
-                        Use instructions from
-                        <select
-                          id="sr-revise-skill"
-                          value={selectedSkillId}
-                          disabled={revising || skillsLoading}
-                          onChange={(event) => onSelectSkillId?.(event.target.value)}
-                        >
-                          <option value="">
-                            {skillsLoading ? 'Loading published skills…' : 'Built-in instructions'}
-                          </option>
-                          {skills.map((skill) => (
-                            <option key={skill.id} value={skill.id}>
-                              {skill.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label></details>}
-                      {skillsError && (
+                <DraftingSkillChoice id="sr-revise-skill" skills={skills} value={selectedSkillId}
+                  onChange={onSelectSkillId} loading={skillsLoading} busy={revising} error={skillsError}/>
+                {skillsError && (
                         <p className="sd-section-sub" role="alert">
                           {skillsError}{' '}
                           {onReloadSkills && (
@@ -1366,7 +1338,7 @@ export const StrategyReviewPanel: React.FC<StrategyReviewPanelProps> = ({
                         <button
                           type="button"
                           className="dm-button dm-button-primary"
-                          disabled={revising || !assistantAvailable || !revisionIntent.trim()}
+                          disabled={skillPending || revising || !assistantAvailable || !revisionIntent.trim()}
                           onClick={() => void handleGenerateRevision()}
                         >
                           {revising ? (

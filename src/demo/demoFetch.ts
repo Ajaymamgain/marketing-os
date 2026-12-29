@@ -470,7 +470,17 @@ function handleDemoRequest(url: URL, method: string): Response {
     })});
   }
   if (path === '/v1/operations/skills') {
-    return jsonResponse({ skills: [], can_edit: false });
+    return jsonResponse({ can_edit:false, skills:[
+      {id:'sample-enterprise',workflow:'playbook-authoring',name:'Enterprise nurture',revision:3,status:'published',
+       description:'For high-fit accounts showing sustained interest.',
+       instructions:'Choose content nurture. Require at least 75 fit and 70 intent. Explain which accounts fall below each threshold. Never bypass consent or coverage checks.'},
+      {id:'sample-event',workflow:'playbook-authoring',name:'Webinar follow-up',revision:2,status:'published',
+       description:'For teams following up after a webinar.',
+       instructions:'Use event follow-up with at least 70 fit and 60 intent. Review the audience against the event roster before sending.'},
+      {id:'sample-return',workflow:'playbook-authoring',name:'Reactivation',revision:1,status:'draft',
+       description:'For dormant accounts showing renewed interest.',
+       instructions:'Compare recent intent with historical interest. Flag missing coverage for review.'}
+    ] });
   }
   if (path.startsWith('/v1/operations/jobs/')) {
     const detail = sampleCaseDetail(path.split('/').pop() || '');
@@ -478,6 +488,7 @@ function handleDemoRequest(url: URL, method: string): Response {
   }
   if (path === '/v1/operations/status') {
     return jsonResponse({
+      workflow_skills: {'playbook-authoring':{tools:['dm_operation_context','dm_strategy_preview','dm_operation_submit']}},
       policy: { enabled: false, workflows: [], revision: 0 },
       instructions: {},
       targets: {},

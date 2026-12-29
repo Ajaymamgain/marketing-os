@@ -211,7 +211,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [selectedStrategyKey, setSelectedStrategyKey] = useState<string>('');
 
   const [savedDestinations, setSavedDestinations] = useState<Record<string, PlaybookDestinationRecord>>({});
-  const [destinationDrafts, setDestinationDrafts] = useState<Record<string, string[]>>({});
+  const [destinationDrafts, setDestinationDrafts] = useState<Record<string, {channels:string[]; revision:number}>>({});
   const [destinationsLoading, setDestinationsLoading] = useState(false);
   const [destinationsError, setDestinationsError] = useState<string | null>(null);
   const [destinationsRetry, setDestinationsRetry] = useState(0);
@@ -229,6 +229,21 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   const [skillsRetry, setSkillsRetry] = useState(0);
+  const [toolScope,setToolScope] = useState<string[]|null>(null);
+  useEffect(()=>{
+    if(!isSkillsOpen)return;
+    const controller=new AbortController();
+    setToolScope(null);
+    workspaceFetch('/v1/operations/status',{credentials:'include',signal:controller.signal})
+      .then(response=>response.ok?response.json():null)
+      .then(data=>{
+        const tools=data?.workflow_skills?.['playbook-authoring']?.tools;
+        if(!controller.signal.aborted)setToolScope(Array.isArray(tools)?tools.filter((v:unknown)=>typeof v==='string'):[]);
+      }).catch(()=>{if(!controller.signal.aborted)setToolScope([])});
+    return ()=>controller.abort();
+  },[isSkillsOpen,skillsRetry]);
+  const [skillRequest,requestSkill] = useState<{id:string}>();
+  const [skillSearch,searchSkills] = useState('');
   const [skillsVersion, setSkillsVersion] = useState(0);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   const [skillName, setSkillName] = useState('');
@@ -428,10 +443,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         if (controller.signal.aborted || loadSeq !== skillsLoadSeqRef.current) return;
         setAuthoringSkills(skills);
         setSkillsCanEdit(can_edit);
-        setSelectedSkillId((prev) => {
-          if (prev && skills.some((item) => item.id === prev)) return prev;
-          return prev === null ? null : skills[0]?.id ?? null;
-        });
+        const current = skills.find(item => item.id === selectedSkillId);
+        loadSkillIntoEditor(current ?? skills.find(item => item.status==='published') ?? skills[0] ?? null);
       })
       .catch((cause) => {
         if (!controller.signal.aborted && loadSeq === skillsLoadSeqRef.current) {
@@ -941,7 +954,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   useEffect(()=>changePane('audience'),[inspectedCode]);
   function inspectorTabs(code:string){
     const saved=savedDestinations[code]?.channels||[];
-    const draft=destinationDrafts[code]??saved;
+    const draft=destinationDrafts[code]?.channels??saved;
     const modified=JSON.stringify([...draft].sort())!==JSON.stringify([...saved].sort());
     const template=demoMode&&code==='marketo_educational_nurture'?'CONTENT_NURTURE':code;
     return <nav className="pt-tabs"  aria-label="Playbook details">
@@ -988,9 +1001,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const saveDestinationPlan = async (playId: string) => {
     if (!canEdit || demoMode || savingDestinationFor !== null || destinationsLoading) return;
     const saved = savedDestinations[playId];
-    const channels = destinationDrafts[playId];
+    const draftPlan = destinationDrafts[playId];
+    const channels = draftPlan?.channels;
     if (!channels || destinationsError) return;
-    const expectedRevision = saved?.revision ?? 0;
+    const expectedRevision = draftPlan.revision;
+    if (expectedRevision !== (saved?.revision ?? 0)) return;
     const saveSeq = (destSaveSeqRef.current[playId] = (destSaveSeqRef.current[playId] || 0) + 1);
     destLoadSeqRef.current += 1;
     setSavingDestinationFor(playId);
@@ -1039,7 +1054,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     ? authoringSkills.find((item) => item.id === selectedSkillId) || null
     : null;
   const isPublishedSkill = selectedSkill?.status === 'published';
-  const canEditSkills = Boolean(skillsCanEdit && canEdit && !demoMode);
+  const canEditSkills = Boolean(skillsCanEdit && canEdit && !demoMode && !skillsError);
   const trimmedSkillName = skillName.trim();
   const trimmedSkillInstructions = skillInstructions.trim();
   const skillInstructionsValid =
@@ -1059,6 +1074,16 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     setSkillFeedback(null);
   };
 
+  const allowSkillChange = () => !skillSaving && !skillPublishing && (
+    !hasUnsavedSkillChanges || window.confirm('Discard unsaved skill edits?')
+  );
+  const closeSkills = () => {
+    if (!allowSkillChange()) return;
+    loadSkillIntoEditor(selectedSkill);
+    setIsSkillsOpen(false);
+  };
+  const filteredSkills = authoringSkills.filter(item =>
+    [item.name,item.description,item.status].join(' ').toLowerCase().includes(skillSearch.trim().toLowerCase()));
   const handleSaveSkill = async () => {
     if (!canEditSkills || isPublishedSkill || skillSaving || skillPublishing) return;
     if (!trimmedSkillName) {
@@ -1176,15 +1201,26 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
   function routing(code:string,managedRule:boolean){
     const saved=savedDestinations[code]?.channels||[];
-    const selected=destinationDrafts[code]??saved;
+    const selected=destinationDrafts[code]?.channels??saved;
     const changed=JSON.stringify([...selected].sort())!==JSON.stringify([...saved].sort());
-    const disabled=!!savingDestinationFor||destinationsLoading||!!destinationsError||(!demoMode&&!canEdit);
+    const revision = savedDestinations[code]?.revision ?? 0;
+    const conflict = !destinationsLoading && !!destinationDrafts[code] && destinationDrafts[code].revision !== revision;
+    const disabled=conflict||!!savingDestinationFor||destinationsLoading||!!destinationsError||(!demoMode&&!canEdit);
     const feedback=destinationFeedback[code];
     const change=(values:string[])=>{
-      setDestinationDrafts(d=>({...d,[code]:values}));
+      setDestinationDrafts(d=>{
+        const next = {...d};
+        if (JSON.stringify([...values].sort()) === JSON.stringify([...saved].sort())) delete next[code];
+        else next[code]={channels:[...values],revision:d[code]?.revision ?? revision};
+        return next;
+      });
       setDestinationFeedback(d=>{const next={...d};delete next[code];return next});
     };
     return <section className="ar-wrap" aria-label="Strategy channels" key={code}>
+      {conflict && <div role="alert" className="dm-notice dm-notice-warning">
+        Destinations changed while you were editing. Review the latest version before saving.
+        <button type="button" className="dm-button" onClick={()=>change(saved)}>Discard my edits and use latest</button>
+      </div>}
       <AudienceReview code={code} selected={selected} saved={saved} disabled={disabled} edit={canEdit&&!demoMode}
         change={change} connect={buildConnectionsUrl}/>
       {managedRule&&<details open={selected.some(c=>!c.endsWith('_audience'))||undefined}>
@@ -1201,8 +1237,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           </div>)}
         <p>Each action has its own setup and delivery controls.</p>
       </details>}
-      {changed&&<div className="ar-actions"><button type="button" className="dm-button dm-button-primary" disabled={disabled||demoMode}
-        onClick={()=>void saveDestinationPlan(code)}>{savingDestinationFor===code?'Saving…':'Save strategy'}</button>
+      {changed&&!conflict&&<div className="ar-actions"><button type="button" className="dm-button dm-button-primary" disabled={disabled||demoMode}
+        onClick={()=>void saveDestinationPlan(code)}>{savingDestinationFor===code?'Saving…':'Save destinations'}</button>
         <button type="button" className="dm-button" disabled={!!savingDestinationFor} onClick={()=>change(saved)}>Discard</button>
         <small>{demoMode?'Sample only':'Saves channel choices only. No delivery.'}</small></div>}
       {feedback&&<p role={feedback.kind==='err'?'alert':'status'}>{feedback.text}</p>}
@@ -1222,6 +1258,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </div>
         {surface==='library' && (
           <div className="flex flex-wrap items-center gap-2">
+            <button className="dm-button" type="button" aria-label="Manage drafting skills"
+              onClick={()=>{searchSkills('');setSkillsLoading(true);setSkillFeedback(null);setSkillReviewConfirmed(false);setIsSkillsOpen(true)}}>
+              <Sparkles size={15} aria-hidden/> Drafting skills
+            </button>
             {(canEdit || demoMode) && (
               <button
                 type="button"
@@ -1323,6 +1363,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         open={isStrategyDraftOpen}
         onClose={() => setIsStrategyDraftOpen(false)}
         showPublished={surface === 'library'}
+        skillRequest={skillRequest}
         skillsRefreshKey={skillsVersion}
         onOpenMarketoSetup={(row: PublishedStrategyRow) => {
           const targetCode = row.template || '*';
@@ -1359,10 +1400,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             <div className="pb-rail-head">
               <div className="pb-rail-title-row">
                 <h2 aria-live="polite">Library{!libraryPending && !managedError && <> · {visibleStrategies.length}</>}</h2>
-                <button className="pb-skills-link" type="button" aria-label="Manage drafting skills"
-                  onClick={()=>{setSkillFeedback(null);setSkillReviewConfirmed(false);setIsSkillsOpen(true)}}>
-                  <Sparkles size={14} aria-hidden/> Drafting skills
-                </button>
+
               </div>
               <label className="pb-search">
                 <Search size={16} aria-hidden="true" />
@@ -2925,31 +2963,30 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       {isSkillsOpen && (
         <dialog
           ref={skillsDialogRef}
-          className="sd-dialog"
+          className="sd-dialog skill-browser"
           aria-labelledby="pb-skills-dialog-title"
           aria-describedby="pb-skills-dialog-subtitle"
           onCancel={(event) => {
             event.preventDefault();
-            setIsSkillsOpen(false);
+            closeSkills();
           }}
           onClick={(event) => {
-            if (event.target === skillsDialogRef.current) setIsSkillsOpen(false);
+            if (event.target === skillsDialogRef.current) closeSkills();
           }}
         >
           <div className="sd-dialog-shell">
             <div className="sd-dialog-header">
               <div>
-                <h2 id="pb-skills-dialog-title">Playbook authoring skills</h2>
+                <h2 id="pb-skills-dialog-title">Drafting skills</h2>
                 <p id="pb-skills-dialog-subtitle">
-                  Skills guide drafting and inherit allowed MCP tools. They do not grant delivery;
-                  the playbook sets eligibility and destination.
+                  Choose instructions for Marketo nurture drafts. Skills inherit approved tools and cannot start delivery.
                 </p>
               </div>
               <button
                 type="button"
                 className="dm-button dm-button-secondary sd-close-btn"
                 aria-label="Close playbook authoring skills"
-                onClick={() => setIsSkillsOpen(false)}
+                onClick={() => closeSkills()}
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -2958,8 +2995,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             <div className="sd-dialog-body">
               {demoMode && (
                 <div className="dm-notice" role="status">
-                  <strong>Read-only sample mode:</strong> Skill creation, editing, and publishing
-                  are disabled in sample mode.
+                  <span>Try a sample skill in a local draft. Changes cannot be saved.</span>
                 </div>
               )}
 
@@ -2993,14 +3029,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 </div>
               )}
 
-              <section className="sd-section" aria-label="Saved playbook-authoring skills">
+              <section className="sd-section skill-index" aria-label="Saved playbook-authoring skills">
                 <div className="sd-section-head">
-                  <h3>Playbook-authoring skills ({authoringSkills.length})</h3>
+                  <h3>Library{!skillsLoading && !skillsError && ' · '+authoringSkills.length}</h3>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       className="dm-button dm-button-secondary"
-                      disabled={skillsLoading}
+                      disabled={skillsLoading||skillSaving||skillPublishing||hasUnsavedSkillChanges}
                       onClick={() => setSkillsRetry((v) => v + 1)}
                     >
                       <RefreshCw
@@ -3014,8 +3050,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       <button
                         type="button"
                         className="dm-button dm-button-secondary"
-                        disabled={skillSaving || skillPublishing}
-                        onClick={() => loadSkillIntoEditor(null)}
+                        disabled={skillsLoading || skillSaving || skillPublishing}
+                        onClick={() => {if(allowSkillChange())loadSkillIntoEditor(null)}}
                       >
                         <Plus size={14} aria-hidden="true" /> New skill
                       </button>
@@ -3025,29 +3061,30 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
                 {skillsLoading && !authoringSkills.length ? (
                   <p className="sd-section-sub" role="status">
-                    Loading playbook-authoring skills…
+                    Loading skills…
                   </p>
                 ) : authoringSkills.length === 0 ? (
                   <p className="sd-section-sub">
-                    No playbook-authoring skills yet.{' '}
+                    No drafting skills yet.{' '}
                     {canEditSkills ? 'Create a draft below to guide assisted strategy drafting.' : ''}
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-2" role="listbox" aria-label="Select a skill">
-                    {authoringSkills.map((skill) => {
+                  <div className="skill-list" role="group" aria-label="Select a skill">
+                    <input type="search" aria-label="Search skills" placeholder="Search skills…" value={skillSearch} onChange={e=>searchSkills(e.target.value)}/>
+                    {!filteredSkills.length && <p role="status">No skills match this search.</p>}
+                    {filteredSkills.map((skill) => {
                       const active = selectedSkillId === skill.id;
                       return (
                         <button
                           key={skill.id}
                           type="button"
-                          role="option"
-                          aria-selected={active}
-                          className={`dm-button ${active ? 'dm-button-primary' : 'dm-button-secondary'}`}
-                          onClick={() => loadSkillIntoEditor(skill)}
+                          aria-pressed={active}
+                          className="skill-row"
+                          disabled={skillSaving||skillPublishing||skillsLoading} onClick={() => {if(!active&&allowSkillChange())loadSkillIntoEditor(skill)}}
                         >
                           <span>{skill.name}</span>
                           <span className="text-xs opacity-80">
-                            · {skill.status === 'published' ? 'Published' : 'Draft'} v{skill.revision}
+                            {skill.status === 'published' ? 'Published' : 'Draft'} · v{skill.revision}
                           </span>
                         </button>
                       );
@@ -3056,7 +3093,26 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 )}
               </section>
 
-              <section className="sd-section" aria-labelledby="pb-skill-editor-heading">
+              {skillsLoading ? <div role="status" className="pb-empty">Loading instructions…</div> :
+              isPublishedSkill || !canEditSkills ? (
+                <article className="skill-detail">
+                  {selectedSkill ? <>
+                    <small>{isPublishedSkill?'Published':'Draft'} · Version {selectedSkill.revision}</small>
+                    <h3>{selectedSkill.name}</h3>
+                    <p>{selectedSkill.description}</p>
+                    <h4>Instructions</h4>
+                    <p className="skill-copy">{selectedSkill.instructions}</p>
+                    <h4>{demoMode?'Sample MCP tools':'Allowed MCP tools'}</h4>
+                    {!toolScope ? <p>Checking workflow permissions…</p> : !toolScope.length ? <p>Tool permissions unavailable. Check the agent board.</p> :
+                      <ol className="skill-tools">{toolScope.map(tool=><li key={tool}>
+                        <strong>{({dm_operation_context:'Read the brief',dm_strategy_preview:'Preview eligibility',dm_operation_submit:'Submit for review'} as Record<string,string>)[tool]||'Workflow tool'}</strong>
+                        <code>{tool}</code>
+                      </li>)}</ol>}
+                    <h4>Scope</h4>
+                    <p>Guides the draft. Audience rules, connected destinations and delivery permissions are checked separately.</p>
+                  </> : <p>Select a skill to read its instructions.</p>}
+                </article>
+              ) : <section className="sd-section skill-detail" aria-labelledby="pb-skill-editor-heading">
                 <div className="sd-section-head">
                   <h3 id="pb-skill-editor-heading">
                     {selectedSkill
@@ -3069,13 +3125,6 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     {skillInstructions.length} / 4000
                   </span>
                 </div>
-
-                {isPublishedSkill && (
-                  <p className="sd-section-sub" role="status">
-                    Published skills cannot be edited. Select <strong>New skill</strong> to create a
-                    new draft version.
-                  </p>
-                )}
 
                 <label className="sd-field" htmlFor="pb-skill-name">
                   Skill name
@@ -3143,23 +3192,31 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     </span>
                   </label>
                 )}
-              </section>
+              </section>}
             </div>
 
             <div className="sd-dialog-footer">
               <p className="sd-footer-note">
-                Workflow: <strong>playbook-authoring</strong> · Inherits allowed MCP tools only;
-                does not grant delivery.
+                {hasUnsavedSkillChanges ? 'Unsaved changes' : isPublishedSkill ? 'Published versions are read-only.' : 'Publish a reviewed version to use it in drafts.'}
               </p>
               <div className="sd-actions-row">
                 <button
                   type="button"
                   className="dm-button dm-button-secondary"
-                  onClick={() => setIsSkillsOpen(false)}
+                  onClick={() => closeSkills()}
                 >
                   Close
                 </button>
-                {!isPublishedSkill && (
+                {isPublishedSkill && selectedSkill && !skillsLoading && !skillsError && <>
+                  {canEditSkills && <button className="dm-button" onClick={()=>{
+                    setSelectedSkillId(null);setSkillName((selectedSkill.name.slice(0,113)+' (copy)'));
+                    setSkillReviewConfirmed(false);setSkillFeedback(null);
+                  }}>Duplicate as draft</button>}
+                  {(canEdit||demoMode) && <button className="dm-button dm-button-primary" onClick={()=>{
+                    requestSkill({id:selectedSkill.id});setIsSkillsOpen(false);setIsStrategyDraftOpen(true);
+                  }}>Use in draft <ArrowRight size={14}/></button>}
+                </>}
+                {!isPublishedSkill && canEditSkills && !skillsLoading && (
                   <button
                     type="button"
                     className="dm-button dm-button-secondary"
@@ -3179,7 +3236,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         : 'Save draft'}
                   </button>
                 )}
-                {selectedSkill && selectedSkill.status === 'draft' && (
+                {canEditSkills && !skillsLoading && selectedSkill && selectedSkill.status === 'draft' && (
                   <button
                     type="button"
                     className="dm-button dm-button-primary"

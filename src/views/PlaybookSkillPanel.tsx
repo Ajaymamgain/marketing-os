@@ -10,6 +10,8 @@ const operations: Record<string, string> = {
   list: 'Verify static list',
   lookup: 'Find lead IDs',
   membership: 'Read membership',
+  membership_page: 'Read membership pages',
+  membership_count: 'Count members',
   add: 'Add members',
   remove: 'Remove members',
 };
@@ -65,12 +67,12 @@ export function PlaybookSkillPanel({
   const statusBadgeText = !binding
     ? 'Checking'
     : binding.ready
-      ? 'Verified write · Adobe MCP approved'
+      ? 'Tools approved'
       : adobeMcpVerified
-        ? 'Verified Adobe MCP · Approval required'
+        ? 'Approval required'
         : binding.bound
-          ? 'Adobe MCP connected · Missing capabilities'
-          : 'Adobe MCP setup required';
+          ? 'Approval out of date'
+          : 'Setup required';
 
   const content = (
     <>
@@ -95,12 +97,12 @@ export function PlaybookSkillPanel({
         <div className={embedded ? 'rounded-lg border border-[#e2e8f0] bg-[#f8fafc]/70 p-4' : 'pb-skill-connection'}>
           <div className="pb-skill-heading">
             <div>
-              <h3>Executing skill · Marketo static-list reconciliation</h3>
+              <h3>Marketo list updates</h3>
               <p className="dm-muted">
                 {binding.ready
-                  ? 'Verified Adobe MCP connection is active and the current skill version and write tools are approved for static-list reconciliation.'
+                  ? 'The skill and tools are approved. Each list still needs a mapping and delivery permission.'
                   : adobeMcpVerified
-                    ? 'Verified Adobe MCP connection detected. Approve the current published skill version and bound tools to enable verified static-list writes.'
+                    ? 'Review the read and write tools before approving this version for list updates.'
                     : 'Connect and verify the Adobe MCP server in Connections to unlock verified Marketo static-list writes.'}
               </p>
             </div>
@@ -117,11 +119,17 @@ export function PlaybookSkillPanel({
             </div>
           </div>
 
+          {boundToolEntries.length > 0 && <ol className="skill-tools mt-3 bg-white" aria-label="Adobe MCP tool permissions">
+            {boundToolEntries.map(([key,tool])=><li key={key}>
+              <strong>{['add','remove'].includes(key)?'Write':'Read'} · {operations[key]||key}</strong>
+              <code>{tool}</code>
+            </li>)}
+          </ol>}
           {binding.missing.length > 0 && (
             <div role="status" className="mt-3 rounded-md border border-[#fde68a] bg-[#fffbeb] px-3 py-2.5 text-xs text-[#92400e]">
               <p className="flex items-center gap-1.5 font-semibold text-[#78350f]">
                 <AlertTriangle size={14} className="shrink-0 text-[#b45309]" />
-                Skill blocked — missing Adobe MCP capabilities
+                Required tools unavailable
               </p>
               <p className="mt-1">
                 {configured
@@ -156,13 +164,13 @@ export function PlaybookSkillPanel({
 
           <details className="pb-skill-details">
             <summary>
-              <ScrollText size={15} /> Published version and tools ({boundToolEntries.length} bound
+              <ScrollText size={15} /> Version and tool details ({boundToolEntries.length} discovered
               {binding.skill_digest ? ` · ${binding.skill_digest.slice(7, 19)}` : ''})
             </summary>
             <dl>
               <div>
                 <dt>Adobe MCP connection</dt>
-                <dd>{binding.ready ? 'Verified & approved' : adobeMcpVerified ? 'Verified · awaiting owner approval' : binding.bound ? 'Connected · incomplete tools' : 'Not connected'}</dd>
+                <dd>{binding.ready ? 'Verified & approved' : adobeMcpVerified ? 'Verified · awaiting owner approval' : binding.bound ? 'Previous approval · incomplete tools' : 'Not connected'}</dd>
               </div>
               <div>
                 <dt>Published skill</dt>
@@ -174,12 +182,6 @@ export function PlaybookSkillPanel({
                   {binding.skill_digest ? binding.skill_digest.slice(7, 19) : 'Not recorded'}
                 </dd>
               </div>
-              {boundToolEntries.map(([operation, tool]) => (
-                <div key={operation}>
-                  <dt>{operations[operation] || operation}</dt>
-                  <dd>{tool}</dd>
-                </div>
-              ))}
             </dl>
             {catalog.procedure && <pre className="pb-procedure">{catalog.procedure}</pre>}
             {catalog.skills.length > 0 && (
