@@ -185,3 +185,20 @@
   }
   .hex-app main[data-workspace] .directory-filters button:first-child {grid-column:1/-1}
 }
+
+/* Use the same selected state in the secondary views and inspectors. */
+.hex-app main[data-workspace] :is(.journey-tools,.rv-filters,.ci-view-toggle,.pb-scope-tabs,[aria-label="Filter journey cohort"],[aria-label="Primary routing goal"]) button[aria-pressed=true],
+.hex-app main[data-workspace] .dm-model-library > button.is-selected {
+  background:var(--row)!important;
+  color:#074e8a!important;
+  border-color:#b6dbfa!important;
+}
+.hex-app main[data-workspace] :is(.segment-tabs,.dm-model-tabs) button[aria-selected=true] {
+  color:#07599c!important;
+  border-bottom-color:var(--trace)!important;
+}
+.hex-app main[data-workspace] :is(.segment-tabs,.ci-view-toggle,.dm-model-library) button:is([aria-selected=true],[aria-pressed=true],.is-selected) svg {color:inherit!important}
+.strategy-placeholder {display:grid;gap:14px;width:100%;padding:12px}
+.strategy-placeholder span {height:14px;background:#edf2f7;border-radius:4px}
+.strategy-placeholder span:first-child {width:46%;height:22px}
+.strategy-placeholder span:last-child {width:76%}

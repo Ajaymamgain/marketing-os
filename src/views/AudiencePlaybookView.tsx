@@ -891,6 +891,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
   // Unified Library workbench list (managed + custom)
   const libraryTerm = libraryQuery.trim().toLowerCase();
+  const libraryPending = managed === null && !managedError;
   const managedRows = useMemo<StrategySelection[]>(
     () =>
       (managed || []).map((item) => ({
@@ -1357,7 +1358,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           <aside className="dm-panel pb-rail" aria-label="Playbook strategies">
             <div className="pb-rail-head">
               <div className="pb-rail-title-row">
-                <h2>Library · {visibleStrategies.length}</h2>
+                <h2 aria-live="polite">Library{!libraryPending && !managedError && <> · {visibleStrategies.length}</>}</h2>
                 <button className="pb-skills-link" type="button" aria-label="Manage drafting skills"
                   onClick={()=>{setSkillFeedback(null);setSkillReviewConfirmed(false);setIsSkillsOpen(true)}}>
                   <Sparkles size={14} aria-hidden/> Drafting skills
@@ -1379,14 +1380,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   aria-pressed={libraryScope === 'all'}
                   onClick={() => setLibraryScope('all')}
                 >
-                  All ({managedRows.length + customRows.length})
+                  All{!libraryPending && !managedError && <> ({managedRows.length + customRows.length})</>}
                 </button>
                 <button
                   type="button"
                   aria-pressed={libraryScope === 'managed'}
                   onClick={() => setLibraryScope('managed')}
                 >
-                  Managed ({managedRows.length})
+                  Managed{!libraryPending && !managedError && <> ({managedRows.length})</>}
                 </button>
                 <button
                   type="button"
@@ -1423,7 +1424,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               </div>
             )}
 
-            {!managed && !managedError && !customPlaybooks.length ? (
+            {libraryPending && !customPlaybooks.length ? (
               <p className="pb-empty" role="status">
                 Loading strategies…
               </p>
@@ -1503,7 +1504,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
             }}>← Back to strategies</button>}
             {!selectedStrategy ? (
               <div className="pb-empty">
-                <p>Select a strategy from the list to inspect its eligibility and delivery state.</p>
+                {libraryPending ? <div className="strategy-placeholder" aria-hidden="true"><span/><span/><span/></div>
+                  : managedError ? <p>Retry loading the library to view strategy details.</p>
+                  : libraryQuery || libraryScope !== 'all' ? <button type="button" className="dm-button" onClick={() => {setLibraryQuery('');setLibraryScope('all')}}>Clear filters</button>
+                  : <p>Create a playbook to define an audience and choose destinations.</p>}
               </div>
             ) : selectedStrategy.kind === 'managed' ? (
               (() => {

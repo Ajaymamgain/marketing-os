@@ -1,3 +1,4 @@
+import { isDemoMode } from '../demo/demoMode';
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, RefreshCw, ArrowRight } from 'lucide-react';
 import {
@@ -6,6 +7,7 @@ import {
 } from '../services/api';
 
 export const WorkspaceTerminalView: React.FC = () => {
+  const demo = isDemoMode();
   const [access, setAccess] = useState<WorkspaceAccess | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -85,12 +87,12 @@ export const WorkspaceTerminalView: React.FC = () => {
 
             <dl className="mt-5 grid gap-5 border-t border-[#e2e8f0] pt-5 sm:grid-cols-2">
               {[
-                ['Signed in as', access.email],
+                [demo ? 'Sample user' : 'Signed in as', access.email],
                 ['Workspace', access.tenant_id],
                 ['Your role', access.role],
                 [
                   'Access mode',
-                  access.local_workspace
+                  demo ? 'Read-only demo' : access.local_workspace
                     ? 'Local development session'
                     : 'Authenticated workspace session',
                 ],
@@ -102,7 +104,7 @@ export const WorkspaceTerminalView: React.FC = () => {
               ))}
             </dl>
 
-            {access.local_workspace && (
+            {!demo && access.local_workspace && (
               <div className="dm-notice dm-notice-warning mt-5">
                 <p>
                   Local development access is enabled. Public deployment must require sign-in and
@@ -112,7 +114,7 @@ export const WorkspaceTerminalView: React.FC = () => {
             )}
           </section>
 
-          {!access.local_workspace && (
+          {!demo && !access.local_workspace && (
             <a className="dm-button" href="/security">Account security <ArrowRight size={14}/></a>
           )}
         </>
