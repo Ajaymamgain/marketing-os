@@ -4,7 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   ArrowDown,
-  Pause,
+  Layers,
   Play,
   Menu,
   X,
@@ -19,7 +19,7 @@ import {
 import type { ActiveNavTab, AccountDemandUnit } from '../types';
 import { DualMotionLogo } from '../components/DualMotionLogo';
 import { isDemoModeAllowed } from '../demo/demoMode';
-import { SignalOrbit } from './SignalOrbit';
+
 import { mcpExamples } from './mcpExamples';
 import './motion-site.css';
 
@@ -105,8 +105,7 @@ function jump(id: string) {
     });
 }
 export function LandingPageView({ onNavigateTab: go }: LandingPageViewProps) {
-  const [paused, pause] = useState(false),
-    [open, menu] = useState(false);
+  const [open, menu] = useState(false);
   const [index, choose] = useState(0),
     [covered, verify] = useState(true),
     [weights, setWeights] = useState(sampleWeights);
@@ -211,19 +210,27 @@ export function LandingPageView({ onNavigateTab: go }: LandingPageViewProps) {
               </button>
             </div>
           </div>
-          <div className="flux-art">
-            <SignalOrbit paused={paused} />
-            <span className="flux-axis a">+</span>
-            <span className="flux-axis b">+</span>
-            <span className="flux-axis c">+</span>
-            <button
-              className="flux-pause"
-              aria-label={paused ? 'Play motion' : 'Pause motion'}
-              onClick={() => pause(!paused)}
-            >
-              {paused ? <Play size={14} /> : <Pause size={14} />}
-            </button>
-          </div>
+          <section className="signal-preview" aria-label="Interactive scoring example">
+            <header><Workflow size={17}/> Account signals <span>Sample data</span></header>
+            <div className="signal-table">
+              {examples.map((item,i)=>(
+                <button key={item.name} aria-pressed={index===i} onClick={()=>{choose(i);verify(item.coverage>0);setWeights(sampleWeights)}}>
+                  <Layers size={16}/>
+                  <strong>{item.name}</strong>
+                  <span>{item.coverage?'Review':'Coverage hold'}</span>
+                  <b>{sampleScore(item.fit,item.intent,item.coverage)?.toFixed(1)}</b>
+                </button>
+              ))}
+            </div>
+            <div className="signal-detail" aria-live="polite">
+              <h3>{account.need}</h3>
+              {['Fit','Intent','Coverage'].map((name,i)=>{
+                const value=[account.fit,account.intent,account.coverage][i];
+                return <div key={name}><span>{name}</span><i><b style={{width:value+'%'}}/></i><strong>{value}</strong></div>
+              })}
+              <button onClick={()=>{verify(account.coverage>0);setWeights(sampleWeights);jump('score-lab')}}>Inspect score <ArrowRight size={15}/></button>
+            </div>
+          </section>
         </div>
       </section>
       <div className="flux-connect">
