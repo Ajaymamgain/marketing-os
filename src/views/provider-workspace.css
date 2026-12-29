@@ -65,3 +65,9 @@
 .li-art span{color:#1759ad;font-weight:600;font-size:13px}
 .li-art:hover span{text-decoration:underline}
 .provider-workspace .li-window .gads-footer{position:sticky;bottom:-20px;background:white;padding:12px 18px;border-top:1px solid #dde4ee;margin:0 -22px -20px}
+.provider-health{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;border-bottom:1px solid #dee6ef;margin:0 0 16px}
+.provider-health button{display:flex;align-items:center;gap:7px;padding:10px 2px;font-weight:550;color:#536279;border-bottom:2px solid transparent;font-size:13px}
+.provider-health button span{font-size:12px;line-height:19px;min-width:20px;border-radius:5px;background:#f1f4f8;font-variant-numeric:tabular-nums}
+.provider-health button[aria-pressed=true]{border-color:#0471bf;color:#015b9c}
+.provider-health button[aria-pressed=true] span{background:#e6f4ff}
+@media(max-width:620px){.provider-health{display:grid;grid-template-columns:1fr 1fr;gap:4px}.provider-health button{justify-content:space-between;padding:10px 6px;min-height:44px}}

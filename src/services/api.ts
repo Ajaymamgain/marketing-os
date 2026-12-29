@@ -413,9 +413,19 @@ async function productGet(path: string, signal?: AbortSignal): Promise<any> {
 }
 
 export async function fetchDemandUnits(): Promise<AccountDemandUnit[]> {
-  const data = await productGet('/v1/demand-units');
-  if (!Array.isArray(data)) throw new Error('Invalid demand unit response');
-  return data.map(transformDossier);
+  const rows:AccountDemandUnit[]=[];
+  const cursors=new Set<string>();
+  let after='';
+  do {
+    const page=await productGet('/v1/demand-units?view=directory&after='+encodeURIComponent(after));
+    if(Array.isArray(page))return page.map(transformDossier);
+    if(!Array.isArray(page.items)||!(page.next===null||typeof page.next==='string')||cursors.has(page.next))
+      throw new Error('Account list changed. Refresh the workspace.');
+    for(const row of page.items)rows.push(transformDossier(row,rows.length));
+    after=page.next;
+    cursors.add(after);
+  }while(after);
+  return rows.sort((a,b)=>b.compositeScore-a.compositeScore);
 }
 
 export async function fetchTasks(): Promise<OperationalTask[]> {
@@ -896,7 +906,7 @@ export async function fetchDecisionRecommendations(signal?:AbortSignal): Promise
   const seen=new Set<string>();
   let total:number|undefined;
   do {
-    const page=await productGet('/v1/operator/recommendations?limit=200&offset='+rows.length,signal);
+    const page=await productGet('/v1/operator/recommendations?view=inbox&limit=200&offset='+rows.length,signal);
     if(!Array.isArray(page.recommendations))throw new Error('Invalid decision list. Retry to reload.');
     total ??= page.total ?? page.recommendations.length;
     if(!Number.isSafeInteger(total)||Number(total)<0||page.total!=null&&total!==page.total||

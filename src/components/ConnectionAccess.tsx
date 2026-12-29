@@ -34,6 +34,8 @@ export function ConnectionAccess({provider,account}:{provider:string,account?:st
     <p role="status">{!account?'Select an advertiser to check access automatically.':error?'Unable to verify tools. Check your connection and retry.':checking?'Checking read access…': 'Read only · Checked '+new Date(report!.checked_at!).toLocaleString()}</p>
     {report&&<div className="access-grid">{['campaigns','audiences'].map(resource=>{
       const ok=report.checks[resource];
+      const limited=provider==='google-ads'&&resource==='campaigns'&&ok===undefined;
+      if(limited)return <div key={resource}><b>Campaigns</b><span>Outside Data Manager access</span></div>;
       return <div key={resource}><b>{resource==='campaigns'?'Campaigns':'Audiences'}</b>
         <span className={ok?'access-ok':'access-warning'}>{ok?<CheckCircle2 size={14}/>:<CircleAlert size={14}/>}{ok?'Verified':'Check permissions'}</span></div>
     })}</div>}
