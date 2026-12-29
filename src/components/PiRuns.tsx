@@ -1,0 +1,109 @@
+import React,{useEffect,useState} from 'react';
+import {ChevronRight,RefreshCw,Search,AlertCircle,CheckCircle2,Clock3,Workflow} from 'lucide-react';
+import {isDemoMode} from '../demo/demoMode';
+import {workspaceFetch} from '../demo/demoFetch';
+import './pi-runs.css';
+
+type Values=Record<string,string|number|boolean|number[]>;
+type Step={tool:string;actor?:string;created_at:string;completed_at?:string;sequence:number;status:string;failure?:string;inputs?:Values;outputs?:Values;mcp_tool?:string};
+type Run={id:string;workflow:string;source?:string;playbook?:string;template?:string;mode?:string;status:string;skill?:string;revision?:number;allowed?:string[];usage?:Values;created_at:string;updated_at:string;steps:Step[];failure?:string};
+const label=(s:string)=>s.replace(/[-_]/g,' ');
+const failed=(s:string)=>['blocked','failed','interrupted'].includes(s);
+function Icon({status}:{status:string}){
+ const Shape=failed(status)?AlertCircle:['completed','succeeded'].includes(status)?CheckCircle2:Clock3;
+ return <Shape size={15} color={failed(status)?'#bb392b':Shape===Clock3?'#775317':'#138559'} aria-hidden/>;
+}
+function ValuesView({title,data}:{title:string;data?:Values}){
+ return <div className="pr-data"><h4>{title}</h4>{data&&Object.keys(data).length?<dl>{Object.entries(data).map(([k,v])=><div key={k}><dt>{label(k)}</dt><dd>{Array.isArray(v)?v.join(', ')||'None':String(v)}</dd></div>)}</dl>:<p>No recorded {title.toLowerCase()}.</p>}</div>
+}
+function duration(ms:number){return ms>=1000?(ms/1000).toFixed(2)+' s':ms+' ms'}
+function Inspector({run,open}:{run:Run;open?:()=>void}){
+ const [selected,select]=useState<number>();
+ const step=run.steps.find(t=>t.sequence===selected)??run.steps.find(t=>failed(t.status))??run.steps.at(-1);
+ const zero=Date.parse(run.created_at);
+ const end=Math.max(Date.parse(run.updated_at),...run.steps.map(t=>Date.parse(t.completed_at||t.created_at)));
+ const range=Math.max(1,end-zero);
+ return <article className="pr-inspector">
+ <header><div><small>{run.id.slice(0,16)} · {new Date(zero).toLocaleString()}</small><h3>{run.playbook||label(run.workflow)}</h3></div>
+ {open&&<button onClick={open}>Open case <ChevronRight size={14}/></button>}</header>
+ <div className="pr-status"><Icon status={run.status}/>{label(run.status)} · {run.mode||label(run.workflow)} · {run.steps.length} calls {run.usage?.model_calls!=null&&' · '+run.usage.model_calls+' model calls'}{run.usage?.total_tokens!=null&&' · '+run.usage.total_tokens+' tokens'}</div>
+ {run.failure&&<p role="alert">{run.failure}</p>}
+ <details><summary>Skill · {run.skill||'Not recorded'} {run.revision!=null?' · v'+run.revision:''}</summary>
+ <p>Allowed tools for this run</p>{run.allowed?.length?run.allowed.map(t=><code key={t}>{t}</code>):'No tool list recorded.'}</details>
+ <div className="pr-heading"><strong>Tool calls</strong><span>{end>zero?'Recorded window · '+duration(end-zero):'Timing unavailable'}</span></div>
+ {run.steps.map(t=>{
+ const start=Date.parse(t.created_at);
+ const elapsed=t.completed_at?Date.parse(t.completed_at)-start:null;
+ return <button className="pr-step" key={t.sequence} aria-pressed={step===t} onClick={()=>select(t.sequence)}>
+ <Icon status={t.status}/><span>{t.sequence}. {t.mcp_tool||t.inputs?.mcp_tool||t.tool}<small>{t.actor||'Unassigned'} · {label(t.status)}</small></span>
+ <i>{elapsed!==null&&elapsed>=0&&<b style={{marginLeft:100*(start-zero)/range+'%',width:100*elapsed/range+'%',background:failed(t.status)?'#de6c55':'#36a8de'}}/>}</i>
+ <small>{elapsed!==null&&elapsed>=0?duration(elapsed):'—'}</small></button>
+ })}
+ {!step?<p>No tool calls recorded. This run may have stopped before the first call.</p>:<div className="pr-detail" key={step.sequence}>
+ <div className="pr-heading"><strong>{step.tool}</strong><span>Step {step.sequence}</span></div>
+ {step.failure&&step.failure!==run.failure&&<p role="alert">{step.failure}</p>}
+ {step.status==='interrupted'&&<p role="alert">The run ended before this tool returned a receipt.</p>}
+ {step.mcp_tool&&<p>Connected MCP tool · {step.mcp_tool}</p>}
+ <div className="pr-pair"><ValuesView title="Inputs" data={step.inputs}/><ValuesView title="Outputs" data={step.outputs}/></div>
+ <p>Only selected fields are shown. Raw prompts, credentials and customer records are omitted.</p>
+ </div>}
+ </article>
+}
+export function PiRuns({names,open,caseIds,pinned}:{names:Record<string,string>;open:(id:string)=>void;caseIds:string[];pinned?:string|null}){
+ const link=new URL(location.pathname,location.origin);
+ link.hash='playbooks';
+ if(isDemoMode())link.searchParams.set('demo','1');
+ const [runs,set]=useState<Run[]>([]);
+ const [error,fail]=useState('');
+ const [updated,stamp]=useState("");
+ const [loading,wait]=useState(true);
+ const [tick,refresh]=useState(0);
+ const [filter,filterBy]=useState('all');
+ const [workflow,choose]=useState('');
+ const [query,search]=useState('');
+ const [source,setSource]=useState(()=>new URLSearchParams(location.search).get('trace_source')||'');
+ const requested=pinned||new URLSearchParams(location.search).get('trace_job');
+ const [id,pick]=useState(requested||'');
+ const [template,limit]=useState(()=>new URLSearchParams(location.search).get('trace_template')||'');
+ useEffect(()=>{
+   let current=true,timer:number;
+   const abort=new AbortController();
+   async function load(){
+    try{
+      const response=await workspaceFetch('/v1/operations/traces',{credentials:'include',signal:abort.signal});
+      if(!response.ok)throw new Error(response.status===403?'Workspace owner access is required.':'Run history unavailable. Retry in a moment.');
+      const data=await response.json();
+      if(!Array.isArray(data.runs))throw new Error('Run history unavailable.');
+      if(current){set(data.runs);stamp(new Date().toLocaleTimeString());fail('')}
+    }catch(e){if(current){set([]);fail(e instanceof Error?e.message:'Run history unavailable.')}}
+    finally{if(current){wait(false);timer=window.setTimeout(load,document.hidden?30000:8000)}}
+   }
+   void load();
+   return ()=>{current=false;abort.abort();clearTimeout(timer)}
+ },[tick]);
+ const visible=runs.filter(r=>(!source||r.source===source)&&(!template||r.template===template)&&(!workflow||r.workflow===workflow)&&
+    (filter==='all'||(filter==='issues'?(failed(r.status)||r.steps.some(t=>failed(t.status))):r.status===filter))&&
+    [r.playbook,r.skill,r.id,names[r.workflow],...r.steps.flatMap(s=>[s.tool,s.mcp_tool,s.inputs?.mcp_tool])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const selected=visible.find(r=>r.id===id)||(requested&&id===requested&&!runs.some(r=>r.id===requested)?undefined:visible[0]);
+ return <section className="pr" aria-label="Pi runs">
+ <div className="pr-tools">
+ <label><Search size={15}/><input placeholder="Search playbooks, skills, tools" aria-label="Search runs" type="search" value={query} onChange={e=>search(e.target.value)}/></label>
+ <select aria-label="Workflow" value={workflow} onChange={e=>choose(e.target.value)}><option value="">All workflows</option>{Object.entries(names).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select>
+ <select aria-label="Run status" value={filter} onChange={e=>filterBy(e.target.value)}><option value="all">All statuses</option><option value="issues">Errors & blocks</option><option value="running">Running</option><option value="awaiting_review">Awaiting review</option><option value="succeeded">Succeeded</option></select>
+ {source&&<button onClick={()=>{setSource('');const url=new URL(location.href);url.searchParams.delete('trace_source');history.replaceState(history.state,'',url)}}>Published strategy ×</button>}
+ {template&&<button onClick={()=>{limit('');const url=new URL(location.href);url.searchParams.delete('trace_template');history.replaceState(history.state,'',url)}}>{label(template)} ×</button>}
+ {updated&&!error&&<small>Updated {updated}</small>}
+ <button aria-label="Refresh traces" onClick={()=>refresh(t=>t+1)}><RefreshCw size={15}/></button>
+ </div>
+ {error||loading?<p role="status">{error||'Loading run history…'}</p>:<>
+ {requested&&!runs.some(r=>r.id===requested)&&<p role="status">The requested case is outside the latest 50 runs.</p>}
+ <div className="pr-split">
+ <div className="pr-list"><div className="pr-heading"><strong>Pi runs · {visible.length}</strong><span>Latest 50</span></div>
+ {visible.map(r=><button key={r.id} aria-pressed={r===selected} onClick={()=>pick(r.id)}>
+ <Icon status={r.status}/><span><strong>{r.playbook||names[r.workflow]||label(r.workflow)}</strong>
+ <small>{label(r.status)} · {r.steps.length} calls</small><small>{new Date(r.created_at).toLocaleString()}</small></span><ChevronRight size={14}/></button>)}
+ {!visible.length&&<p>No matching runs.</p>}</div>
+ {selected?<Inspector key={selected.id} run={selected} open={caseIds.includes(selected.id)?()=>open(selected.id):undefined}/>:<div className="pr-blank"><Workflow size={26}/><h3>{runs.length?'No matching activity':'No recorded runs yet'}</h3><p>{runs.length?'Change the filters or clear the search.':'Start a case or draft a strategy in Playbooks. Recorded steps will appear here.'}</p><a href={link.href} className="dm-button">Open Playbooks</a></div>}
+ </div></>}
+ </section>
+}

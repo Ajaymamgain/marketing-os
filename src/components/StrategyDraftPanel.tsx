@@ -487,7 +487,16 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
   const [authoringSkills, setAuthoringSkills] = useState<AuthoringSkillRecord[]>([]);
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState<string | null>(null);
-  const [selectedSkillId, setSelectedSkillId] = useState('');
+  const [selectedSkillId, setSelectedSkillId] = useState(()=>new URLSearchParams(location.search).get('draft_skill')||'');
+  const [runId,setRunId]=useState('');
+  function traceLink(key:string,value:string){
+    const url=new URL(location.pathname,location.origin);
+    if(demo)url.searchParams.set('demo','1');
+    url.searchParams.set('desk','board');
+    url.searchParams.set(key,value);
+    url.hash='operations-desk';
+    return url.href;
+  }
   const [skillsReloadTick, setSkillsReloadTick] = useState(0);
   const [catalog, setCatalog] = useState<StrategyCatalogResponse | null>(() =>
     isDemoMode() ? DEMO_SAMPLE_CATALOG : null
@@ -678,7 +687,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     stopPolling();
     setGenerating(false);
     setGenerateError(null);
-    setLastGeneratedJobId(null);
+    setLastGeneratedJobId(null);setRunId("");
     setSampleDraftGenerated(false);
     const starter = buildTemplateStarter(draft.template, draft.need_key, needs);
     setDraft(starter);
@@ -710,7 +719,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
     setGenerateStatus(null);
     setPublishError(null);
     setPublishedFeedback(null);
-    setLastGeneratedJobId(null);
+    setLastGeneratedJobId(null);setRunId("");
     setSampleDraftGenerated(false);
 
     if (demo) {
@@ -782,6 +791,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
         return;
       }
 
+      setRunId(started.job.id);
       if (applyCompletedJob(started.job)) return;
 
       const jobId = started.job.id;
@@ -998,6 +1008,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                   <div className="sd-published-right">
                     <span className={`sd-state ${setupTone}`}>{setupLabel}</span>
                     <div className="sd-published-actions">
+                      {!demo&&catalog?.can_manage&&<a className="dm-button" href={traceLink('trace_source',row.id)} target="_blank" rel="noopener">Review runs ↗</a>}
                       <button
                         type="button"
                         className="dm-button dm-button-secondary"
@@ -1289,6 +1300,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                     </button>
                   </div>
                 )}
+                {runId&&<a className="dm-button" href={traceLink('trace_job',runId)} target="_blank" rel="noopener">Inspect run ↗</a>}
                 {generateError && (
                   <div className="dm-notice dm-notice-warning" role="alert">
                     {generateError}

@@ -272,7 +272,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const strategyPicker = useRef<HTMLDialogElement>(null);
   const [isStrategyDraftOpen, setIsStrategyDraftOpen] = useState(false);
   useEffect(() => {
-    if (commandBrief && (canEdit || isDemoMode())) setIsStrategyDraftOpen(true);
+    if ((commandBrief || new URLSearchParams(location.search).has('draft_skill')) && (canEdit || isDemoMode())) setIsStrategyDraftOpen(true);
   }, [commandBrief, canEdit]);
   const [demoMode, setDemoMode] = useState<boolean>(() => isDemoMode());
 
@@ -942,9 +942,19 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     const saved=savedDestinations[code]?.channels||[];
     const draft=destinationDrafts[code]??saved;
     const modified=JSON.stringify([...draft].sort())!==JSON.stringify([...saved].sort());
-    return <nav className="pt-tabs" aria-label="Playbook details">
+    const template=demoMode&&code==='marketo_educational_nurture'?'CONTENT_NURTURE':code;
+    return <nav className="pt-tabs"  aria-label="Playbook details">
       <button aria-pressed={pane==='audience'} onClick={()=>changePane('audience')}>Audience</button>
       <button aria-pressed={pane==='channels'} onClick={()=>changePane('channels')}>Destinations {draft.length||''}{modified?' · Unsaved':''}</button>
+      {(canEdit||demoMode)&&<button onClick={()=>{
+        const url=new URL(location.href);
+        url.searchParams.delete('playbook_view');
+        url.searchParams.set('desk','board');
+        if(['CONTENT_NURTURE','EVENT_FOLLOW_UP'].includes(template))url.searchParams.set('trace_template',template);
+        else url.searchParams.delete('trace_template');
+        url.hash='operations-desk';
+        location.assign(url.href);
+      }}>{['CONTENT_NURTURE','EVENT_FOLLOW_UP'].includes(template)?'Template runs':'All runs'} <ArrowRight size={13}/></button>}
       <button onClick={()=>onNavigateTab?.('LIFT')}>Lift <ArrowRight size={13}/></button>
     </nav>
   }

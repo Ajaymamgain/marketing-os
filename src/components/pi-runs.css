@@ -1,0 +1,61 @@
+.hex-app main :is(.agent-studio,.pr-skills)[hidden]{display:none!important}
+.pr,.pr-nav{--line:#e4e8ef;color:#232b39;font-size:13px;font-variant-numeric:tabular-nums;background:#fff}
+.pr-nav,.pr-tools,.pr-tools label,.pr-heading,.pr-inspector header,.pr-status,.pr-inspector header button{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pr-nav{padding:10px 16px 0;gap:20px;border-bottom:1px solid var(--line)}
+.pr-nav button{color:#526177;font-size:13px;font-weight:550;padding:8px 2px;border-bottom:2px solid transparent}
+.pr-nav button[aria-pressed=true]{color:#0661ad;border-color:#0879d8}
+.pr-tools{padding:10px 16px;border-bottom:1px solid var(--line)}
+.pr-tools :is(label,select,button),.pr-inspector header button{font:inherit;min-height:32px;border:1px solid #dbe0e7;border-radius:6px;padding:5px 9px;background:white;max-width:100%;min-width:0}
+.pr-tools label{flex:1 1 225px;flex-wrap:nowrap;max-width:360px}
+.pr-tools input{width:100%;min-width:0;outline:none}
+.pr-tools label:focus-within,.pr button:focus-visible{outline:2px solid #086ac1}
+.pr-tools button:last-child{margin-left:auto}
+.pr-split{display:grid;grid-template-columns:clamp(245px,28%,360px) minmax(0,1fr);align-items:start}
+.pr-list{max-height:70vh;overflow:auto;border-right:1px solid var(--line)}
+.pr button{cursor:pointer}
+.pr-list button,.pr-step{display:grid;text-align:left;align-items:center;grid-template-columns:16px minmax(0,1fr) 16px;gap:9px;width:100%;padding:12px 16px;border-bottom:1px solid var(--line)}
+.pr :is(strong,h3,h4){font-weight:600}
+.pr :is(span,strong,dd,h3,p,small,code){overflow-wrap:anywhere}
+.pr small,.pr p,.pr-heading span,.pr-data dt{display:block;color:#596980;font-size:12px;line-height:1.55}
+.pr-list small{text-transform:capitalize}
+.pr button:hover,.pr-nav button:hover{background:#f3f7fc}
+.pr button[aria-pressed=true]{color:#07558e;background:#eaf5ff;box-shadow:inset 2px 0 #1679ce}
+.pr-inspector{min-width:0;padding:18px 20px;border-left:1px solid var(--line);margin-left:-1px}
+.pr-inspector header,.pr-heading{justify-content:space-between}
+.pr-inspector header h3{font-size:18px;letter-spacing:-.35px;margin-top:4px}
+.pr-status{font-size:12px;margin:6px 0 12px;text-transform:capitalize}
+.pr details{margin:10px 0 16px}
+.pr summary{cursor:pointer;font-weight:550;overflow-wrap:anywhere}
+.pr code{color:#384862;display:inline-block;font-size:11px;padding:3px 7px;margin:3px 4px 0 0;background:#f2f5fa;border-radius:4px}
+.pr-heading{padding:9px 12px;background:#f7f9fb;border-bottom:1px solid var(--line)}
+.pr-step{grid-template-columns:16px minmax(0,1.35fr) minmax(65px,1fr) 66px;font-size:12px;line-height:1.55;padding:9px 12px}
+.pr-step small:last-child{text-align:right}
+.pr-step span small{text-align:left!important;font-size:11px}
+.pr-step i{background:#e4eaf0;overflow:hidden}
+.pr-step i,.pr-step b{height:12px;border-radius:3px;display:block}
+.pr-detail{margin-top:16px;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.pr-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pr-data{padding:12px 14px}
+.pr-data+.pr-data{border-left:1px solid var(--line)}
+.pr-data dl>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eef1f5;padding:6px 0;flex-wrap:wrap}
+.pr-data dt:first-letter,.pr-heading span:first-letter{text-transform:uppercase}
+.pr-data dd{font:12px/1.6 ui-monospace,monospace}
+.pr p{margin:10px 14px}
+.pr [role=alert]{padding:10px 12px;color:#942e24;background:#fff2ef;border-radius:6px;margin:10px}
+.pr-blank{text-align:center;padding:50px 16px}
+.pr-blank svg{margin:0 auto 10px;color:#557594}
+@container surface (max-width:860px){
+ .pr-split{grid-template-columns:minmax(0,1fr)}
+ .pr-list{max-height:228px;border-bottom:1px solid var(--line)}
+ .pr-inspector{padding:14px;border:0;margin:0}
+ .pr-tools :is(button,label,select),.pr-nav button{min-height:42px}
+}
+@media(max-width:620px){
+ .pr-pair{grid-template-columns:1fr}
+ .pr-data+.pr-data{border-left:0;border-top:1px solid var(--line)}
+ .pr-step{grid-template-columns:16px minmax(0,1fr) 55px}
+ .pr-step i{grid-column:2/-1;grid-row:2;height:6px}
+ .pr-step b{height:6px}
+ .pr-tools label{max-width:100%;flex-basis:100%}
+ .pr-tools select{flex:1;max-width:45%}
+}

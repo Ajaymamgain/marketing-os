@@ -1,3 +1,5 @@
+import {PiRuns} from './PiRuns';
+import {isDemoMode} from '../demo/demoMode';
 import './agent-studio.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -162,6 +164,7 @@ interface OperationsAgentBoardProps {
   onFilterInboxByWorkflow: (workflowId: string) => void;
   fetchJobDetail: (jobId: string) => Promise<JobDetailPayload>;
   isActive?: boolean;
+  traceAccess?: boolean;
   externalWorkflowId?: string | null;
   externalPinnedCaseId?: string | null;
   externalVizMode?: VisualizationMode;
@@ -203,6 +206,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
   onFilterInboxByWorkflow,
   fetchJobDetail,
   isActive = true,
+  traceAccess = false,
   externalWorkflowId,
   externalPinnedCaseId,
   externalVizMode,
@@ -212,6 +216,18 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
   statusTextTone,
   hasPendingProposal,
 }) => {
+  function usePublishedSkill(workflow:string,id?:string){
+    if(workflow!=='playbook-authoring'||!id)return onSelectWorkflowForNewCase(workflow,id);
+    const url=new URL(location.pathname,location.origin);
+    url.searchParams.set('draft_skill',id);
+    if(isDemoMode())url.searchParams.set('demo','1');
+    url.hash='playbooks';
+    location.assign(url);
+  }
+  const [view,show]=useState<'runs'|'agents'|'skills'>('runs');
+  const allowed=traceAccess||isDemoMode();
+  const current=allowed?view:view==='runs'?'agents':view;
+  useEffect(()=>{if(externalVizFocusTick)show('runs')},[externalVizFocusTick]);
   const [skillWorkflowFilter, setSkillWorkflowFilter] = useState<string>('all');
   const [skillStatusFilter, setSkillStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
 
@@ -305,6 +321,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
 
   const openCreateSkill = (initialWorkflow?: string) => {
     if (!canEditSkills || skillsUnavailable) return;
+    show('skills');
     if (skillsPanel.current) skillsPanel.current.open = true;
     setEditorMode('create');
     setEditorFocusTick((n) => n + 1);
@@ -342,6 +359,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
 
   const openDuplicateSkill = (skill: WorkspaceSkill) => {
     if (!canEditSkills || skillsUnavailable) return;
+    show('skills');
     if (skillsPanel.current) skillsPanel.current.open = true;
     setEditorMode('create');
     setEditorFocusTick((n) => n + 1);
@@ -462,7 +480,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
       setFormDirty(false);
       setEditorMode('view');
       setSkillStatusNotice(
-        `Published "${published.name}" (rev ${published.revision}). It is now read-only and selectable in New case for ${workflowNames[published.workflow] || published.workflow}.`
+        `Published "${published.name}" (rev ${published.revision}). It is now read-only and available for ${workflowNames[published.workflow] || published.workflow}.`
       );
     } catch (cause) {
       setSkillFormError(
@@ -536,7 +554,13 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
 
   return (
     <div className="divide-y divide-[#e2e8f0]">
-      <section className="agent-studio" aria-labelledby="ops-agent-board-heading">
+      <nav className="pr-nav" aria-label="Agent board views">
+        {allowed&&<button aria-pressed={current==='runs'} onClick={()=>show('runs')}>Runs</button>}
+        <button aria-pressed={current==='agents'} onClick={()=>show('agents')}>Workflows</button>
+        <button aria-pressed={current==='skills'} onClick={()=>show('skills')}>Skills</button>
+      </nav>
+      {isActive&&current==='runs'&&<PiRuns key={externalVizFocusTick} names={workflowNames} caseIds={jobs.map(j=>j.id)} pinned={externalPinnedCaseId} open={onInspectJobInInbox}/>}
+      <section hidden={current!=='agents'} className="agent-studio" aria-labelledby="ops-agent-board-heading">
         <h3 id="ops-agent-board-heading" className="sr-only">Agent board</h3>
         <div className="as-layout">
           <div className="as-list">
@@ -600,7 +624,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
               focusRequestTick={
                 externalWorkflowId === inspectedWorkflow.id ? externalVizFocusTick : 0
               }
-              isActive={isActive}
+              isActive={isActive&&current==='agents'}
               onOpenCaseInInbox={onInspectJobInInbox}
               onPreselectNewCase={(wfId) => onSelectWorkflowForNewCase(wfId)}
               formatStamp={formatStamp}
@@ -760,7 +784,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
       </section>
 
       {/* SECTION 2: REUSABLE WORKSPACE SKILLS (List + Owner-Only Authoring Editor) */}
-      <details className="work-disclosure" ref={skillsPanel}>
+      <details className="work-disclosure pr-skills" open={current==='skills'} hidden={current!=='skills'} ref={skillsPanel}>
         <summary>Workspace skills <span>{skillsUnavailable ? 'Unavailable' : skillsLoading ? 'Loading…' : skills.length}</span></summary>
         <div className="px-5 pb-5 sm:px-6">
           <p className="text-[13px] text-[#475569]">Skills add reusable instructions to a workflow and inherit its read-only tools.</p>
@@ -887,6 +911,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                   onChange={(e) => setSkillWorkflowFilter(e.target.value)}
                 >
                   <option value="all">All workflows</option>
+                  <option value="playbook-authoring">Playbook strategy</option>
                   {workflows.map((wf) => (
                     <option key={wf.id} value={wf.id}>
                       {wf.title}
@@ -912,7 +937,7 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                 </p>
                 <p className="mx-auto mt-1 max-w-md text-xs text-[#64748b]">
                   {skills.length === 0
-                    ? 'Create a draft skill for any built-in workflow, refine its instructions, and publish it to make it selectable in New case.'
+                    ? 'Create a draft skill for any built-in workflow, refine its instructions, and publish it to make it available to the workflow.'
                     : 'Clear the workflow or status filter to see all recorded skills.'}
                 </p>
               </div>
@@ -976,10 +1001,10 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                               type="button"
                               className="whitespace-nowrap font-semibold text-[#1d4ed8] hover:underline"
                               onClick={() =>
-                                onSelectWorkflowForNewCase(skill.workflow, skill.id)
+                                usePublishedSkill(skill.workflow, skill.id)
                               }
                             >
-                              Use in new case
+                              {skill.workflow==='playbook-authoring'?'Draft playbook':'Use in new case'}
                             </button>
                           )}
                           <button
@@ -1051,10 +1076,10 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                         type="button"
                         className="dm-button"
                         onClick={() =>
-                          onSelectWorkflowForNewCase(formWorkflow, editingSkillId)
+                          usePublishedSkill(formWorkflow, editingSkillId)
                         }
                       >
-                        Use in new case
+                        {formWorkflow==='playbook-authoring'?'Draft playbook':'Use in new case'}
                       </button>
                     )}
                     {editorMode === 'view' && canEditSkills && (
@@ -1109,7 +1134,8 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
                             setFormDirty(true);
                           }}
                         >
-                          {workflows.map((wf) => (
+                          <option value="playbook-authoring">Playbook strategy</option>
+                  {workflows.map((wf) => (
                             <option key={wf.id} value={wf.id}>
                               {wf.title}
                             </option>

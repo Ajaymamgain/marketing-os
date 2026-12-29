@@ -455,6 +455,20 @@ function handleDemoRequest(url: URL, method: string): Response {
   if (path === '/v1/imports') {
     return jsonResponse({ imports: [] });
   }
+  if (path === '/v1/operations/traces') {
+    return jsonResponse({runs:sampleCases.map(job=>{
+      const steps=(sampleCaseDetail(job.id)?.steps||[]).map((s,i)=>({
+        tool:s.tool,sequence:s.sequence,actor:s.actor,status:s.status,
+        created_at:new Date(Date.parse(job.created_at)+i*800).toISOString(),
+        completed_at:new Date(Date.parse(job.created_at)+i*800+600).toISOString(),
+        inputs:s.tool==='dm_strategy_preview'?{template:'CONTENT_NURTURE',min_fit:60,min_intent:35}:{workflow:job.workflow},
+        outputs:s.tool==='dm_strategy_preview'?{qualifying:100,excluded:105,published:false}:{success:s.status==='completed'},
+        failure:s.status==='failed'?job.last_error:undefined
+      }));
+      return {...job,steps,allowed:steps.map(s=>s.tool),skill:job.workflow,revision:1,failure:job.last_error,
+        ...(job.workflow==='playbook-authoring'?{playbook:job.target,template:'CONTENT_NURTURE'}:{})};
+    })});
+  }
   if (path === '/v1/operations/skills') {
     return jsonResponse({ skills: [], can_edit: false });
   }

@@ -1992,13 +1992,13 @@ export function OperationsJobsPanel({
                                   {inspectedJob.status === 'draft' ? 'Cancel draft' : 'Cancel run'}
                                 </button>
                               )}
-                            {SKILLS.some(s=>s.id===inspectedJob.workflow) && <button
+                            {(owner || SKILLS.some(s=>s.id===inspectedJob.workflow)) && <button
                               type="button"
                               className="od-btn"
                               onClick={() => handleOpenCaseVisualization(inspectedJob)}
                             >
                               <GitBranch size={14} aria-hidden="true" />
-                              Workflow view
+                              {owner ? "Inspect run" : "Workflow view"}
                             </button>}
                           </div>
                         </div>
@@ -2460,6 +2460,7 @@ export function OperationsJobsPanel({
           <OperationsAgentBoard
             selectedWorkflowId={boardWorkflow}
             setSelectedWorkflowId={setBoardWorkflow}
+            traceAccess={owner}
             workflows={SKILLS}
             workflowNames={WORKFLOW_NAMES}
             stateLoaded={Boolean(state)}
