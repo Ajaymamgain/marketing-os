@@ -1077,6 +1077,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
   const allowSkillChange = () => !skillSaving && !skillPublishing && (
     !hasUnsavedSkillChanges || window.confirm('Discard unsaved skill edits?')
   );
+  const showSkillRuns = (id:string) => {
+    const url = new URL(location.pathname,location.origin);
+    if(demoMode)url.searchParams.set('demo','1');
+    url.searchParams.set('desk','board');
+    url.searchParams.set('trace_skill',id);
+    url.hash='operations-desk';
+    location.assign(url.href);
+  };
   const closeSkills = () => {
     if (!allowSkillChange()) return;
     loadSkillIntoEditor(selectedSkill);
@@ -3208,6 +3216,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   Close
                 </button>
                 {isPublishedSkill && selectedSkill && !skillsLoading && !skillsError && <>
+                  {(canEdit||demoMode) && <button className="dm-button" onClick={()=>showSkillRuns(selectedSkill.id)}>View runs</button>}
                   {canEditSkills && <button className="dm-button" onClick={()=>{
                     setSelectedSkillId(null);setSkillName((selectedSkill.name.slice(0,113)+' (copy)'));
                     setSkillReviewConfirmed(false);setSkillFeedback(null);

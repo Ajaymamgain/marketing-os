@@ -59,3 +59,6 @@
  .pr-tools label{max-width:100%;flex-basis:100%}
  .pr-tools select{flex:1;max-width:45%}
 }
+.pr-inspector a.pr-reuse {display:inline-flex;align-items:center;gap:4px;font-weight:550;color:#07599c;min-height:34px}
+.pr-inspector a.pr-reuse:hover {text-decoration:underline}
+.pr-tools button[aria-label="Clear skill filter"] {background:#eaf5ff;color:#07599c;overflow-wrap:anywhere}

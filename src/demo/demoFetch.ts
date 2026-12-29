@@ -461,12 +461,12 @@ function handleDemoRequest(url: URL, method: string): Response {
         tool:s.tool,sequence:s.sequence,actor:s.actor,status:s.status,
         created_at:new Date(Date.parse(job.created_at)+i*800).toISOString(),
         completed_at:new Date(Date.parse(job.created_at)+i*800+600).toISOString(),
-        inputs:s.tool==='dm_strategy_preview'?{template:'CONTENT_NURTURE',min_fit:60,min_intent:35}:{workflow:job.workflow},
+        inputs:s.tool==='dm_strategy_preview'?{template:'CONTENT_NURTURE',min_fit:75,min_intent:70}:{workflow:job.workflow},
         outputs:s.tool==='dm_strategy_preview'?{qualifying:100,excluded:105,published:false}:{success:s.status==='completed'},
         failure:s.status==='failed'?job.last_error:undefined
       }));
       return {...job,steps,allowed:steps.map(s=>s.tool),skill:job.workflow,revision:1,failure:job.last_error,
-        ...(job.workflow==='playbook-authoring'?{playbook:job.target,template:'CONTENT_NURTURE'}:{})};
+        ...(job.workflow==='playbook-authoring'?{playbook:job.target,template:'CONTENT_NURTURE',skill_id:'sample-enterprise',skill:'Enterprise nurture',revision:3,allowed:['dm_operation_context','dm_strategy_preview','dm_operation_submit']}:{})};
     })});
   }
   if (path === '/v1/operations/skills') {

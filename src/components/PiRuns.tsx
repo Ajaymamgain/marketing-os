@@ -6,7 +6,7 @@ import './pi-runs.css';
 
 type Values=Record<string,string|number|boolean|number[]>;
 type Step={tool:string;actor?:string;created_at:string;completed_at?:string;sequence:number;status:string;failure?:string;inputs?:Values;outputs?:Values;mcp_tool?:string};
-type Run={id:string;workflow:string;source?:string;playbook?:string;template?:string;mode?:string;status:string;skill?:string;revision?:number;allowed?:string[];usage?:Values;created_at:string;updated_at:string;steps:Step[];failure?:string};
+type Run={id:string;workflow:string;source?:string;playbook?:string;template?:string;mode?:string;status:string;skill?:string;skill_id?:string;revision?:number;allowed?:string[];usage?:Values;created_at:string;updated_at:string;steps:Step[];failure?:string};
 const label=(s:string)=>s.replace(/[-_]/g,' ');
 const failed=(s:string)=>['blocked','failed','interrupted'].includes(s);
 function Icon({status}:{status:string}){
@@ -27,6 +27,7 @@ function Inspector({run,open}:{run:Run;open?:()=>void}){
  <header><div><small>{run.id.slice(0,16)} · {new Date(zero).toLocaleString()}</small><h3>{run.playbook||label(run.workflow)}</h3></div>
  {open&&<button onClick={open}>Open case <ChevronRight size={14}/></button>}</header>
  <div className="pr-status"><Icon status={run.status}/>{label(run.status)} · {run.mode||label(run.workflow)} · {run.steps.length} calls {run.usage?.model_calls!=null&&' · '+run.usage.model_calls+' model calls'}{run.usage?.total_tokens!=null&&' · '+run.usage.total_tokens+' tokens'}</div>
+ {run.skill_id && run.workflow==='playbook-authoring' && <a className="pr-reuse" href={location.pathname+'?'+new URLSearchParams({...(isDemoMode()?{demo:'1'}:{}),draft_skill:run.skill_id})+'#playbooks'}>Use this skill in a new draft <ChevronRight size={13}/></a>}
  {run.failure&&<p role="alert">{run.failure}</p>}
  <details><summary>Skill · {run.skill||'Not recorded'} {run.revision!=null?' · v'+run.revision:''}</summary>
  <p>Allowed tools for this run</p>{run.allowed?.length?run.allowed.map(t=><code key={t}>{t}</code>):'No tool list recorded.'}</details>
@@ -61,6 +62,8 @@ export function PiRuns({names,open,caseIds,pinned}:{names:Record<string,string>;
  const [filter,filterBy]=useState('all');
  const [workflow,choose]=useState('');
  const [query,search]=useState('');
+ const [skill,filterSkill]=useState(()=>new URLSearchParams(location.search).get('trace_skill')||'');
+ const scoped=runs.find(run=>run.skill_id===skill);
  const [source,setSource]=useState(()=>new URLSearchParams(location.search).get('trace_source')||'');
  const requested=pinned||new URLSearchParams(location.search).get('trace_job');
  const [id,pick]=useState(requested||'');
@@ -81,7 +84,7 @@ export function PiRuns({names,open,caseIds,pinned}:{names:Record<string,string>;
    void load();
    return ()=>{current=false;abort.abort();clearTimeout(timer)}
  },[tick]);
- const visible=runs.filter(r=>(!source||r.source===source)&&(!template||r.template===template)&&(!workflow||r.workflow===workflow)&&
+ const visible=runs.filter(r=>(!skill||r.skill_id===skill)&&(!source||r.source===source)&&(!template||r.template===template)&&(!workflow||r.workflow===workflow)&&
     (filter==='all'||(filter==='issues'?(failed(r.status)||r.steps.some(t=>failed(t.status))):r.status===filter))&&
     [r.playbook,r.skill,r.id,names[r.workflow],...r.steps.flatMap(s=>[s.tool,s.mcp_tool,s.inputs?.mcp_tool])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const selected=visible.find(r=>r.id===id)||(requested&&id===requested&&!runs.some(r=>r.id===requested)?undefined:visible[0]);
@@ -90,6 +93,7 @@ export function PiRuns({names,open,caseIds,pinned}:{names:Record<string,string>;
  <label><Search size={15}/><input placeholder="Search playbooks, skills, tools" aria-label="Search runs" type="search" value={query} onChange={e=>search(e.target.value)}/></label>
  <select aria-label="Workflow" value={workflow} onChange={e=>choose(e.target.value)}><option value="">All workflows</option>{Object.entries(names).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select>
  <select aria-label="Run status" value={filter} onChange={e=>filterBy(e.target.value)}><option value="all">All statuses</option><option value="issues">Errors & blocks</option><option value="running">Running</option><option value="awaiting_review">Awaiting review</option><option value="succeeded">Succeeded</option></select>
+ {skill&&<button aria-label="Clear skill filter" onClick={()=>{filterSkill('');const url=new URL(location.href);url.searchParams.delete('trace_skill');history.replaceState(history.state,'',url)}}>{scoped?.skill||'Selected skill'}{scoped?.revision!=null?' · v'+scoped.revision:''} ×</button>}
  {source&&<button onClick={()=>{setSource('');const url=new URL(location.href);url.searchParams.delete('trace_source');history.replaceState(history.state,'',url)}}>Published strategy ×</button>}
  {template&&<button onClick={()=>{limit('');const url=new URL(location.href);url.searchParams.delete('trace_template');history.replaceState(history.state,'',url)}}>{label(template)} ×</button>}
  {updated&&!error&&<small>Updated {updated}</small>}
@@ -101,9 +105,10 @@ export function PiRuns({names,open,caseIds,pinned}:{names:Record<string,string>;
  <div className="pr-list"><div className="pr-heading"><strong>Pi runs · {visible.length}</strong><span>Latest 50</span></div>
  {visible.map(r=><button key={r.id} aria-pressed={r===selected} onClick={()=>pick(r.id)}>
  <Icon status={r.status}/><span><strong>{r.playbook||names[r.workflow]||label(r.workflow)}</strong>
+ {r.skill_id && <small>{r.skill} · v{r.revision}</small>}
  <small>{label(r.status)} · {r.steps.length} calls</small><small>{new Date(r.created_at).toLocaleString()}</small></span><ChevronRight size={14}/></button>)}
  {!visible.length&&<p>No matching runs.</p>}</div>
- {selected?<Inspector key={selected.id} run={selected} open={caseIds.includes(selected.id)?()=>open(selected.id):undefined}/>:<div className="pr-blank"><Workflow size={26}/><h3>{runs.length?'No matching activity':'No recorded runs yet'}</h3><p>{runs.length?'Change the filters or clear the search.':'Start a case or draft a strategy in Playbooks. Recorded steps will appear here.'}</p><a href={link.href} className="dm-button">Open Playbooks</a></div>}
+ {selected?<Inspector key={selected.id} run={selected} open={caseIds.includes(selected.id)?()=>open(selected.id):undefined}/>:<div className="pr-blank"><Workflow size={26}/><h3>{skill&&!scoped?'No recent runs for this skill':runs.length?'No matching activity':'No recorded runs yet'}</h3><p>{skill&&!scoped?'This skill does not appear in the latest 50 runs. Use it in a draft or clear the skill filter.':runs.length?'Change the filters or clear the search.':'Start a case or draft a strategy in Playbooks. Recorded steps will appear here.'}</p><a href={link.href} className="dm-button">Open Playbooks</a></div>}
  </div></>}
  </section>
 }

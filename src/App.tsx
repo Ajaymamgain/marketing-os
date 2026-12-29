@@ -658,8 +658,10 @@ export function App() {
   useEffect(() => {
     const url = new URL(window.location.href);
     let mutated = false;
-    if (activeTab !== 'OPERATIONS_DESK') for (const key of ['trace_template','trace_source','trace_job']) url.searchParams.delete(key);
-    if (activeTab !== 'SIGNALS') url.searchParams.delete('draft_skill');
+    if (activeTab !== 'OPERATIONS_DESK') for (const key of ['trace_template','trace_source','trace_job','trace_skill']) {
+      if (url.searchParams.has(key)) {url.searchParams.delete(key);mutated = true;}
+    }
+    if (activeTab !== 'SIGNALS' && url.searchParams.has('draft_skill')) {url.searchParams.delete('draft_skill');mutated=true;}
     if (activeTab !== 'OPERATIONS_DESK' && url.searchParams.has('desk')) {
       url.searchParams.delete('desk');
       mutated = true;
