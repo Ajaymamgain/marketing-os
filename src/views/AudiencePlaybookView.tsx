@@ -1,3 +1,4 @@
+import {CampaignPlan,PlanSteps} from './CampaignPlan';
 import {AdPlan,type PlanRequest} from '../components/AdPlan';
 import {PlaybookTrace} from './PlaybookTrace';
 import {PlaybookGuide} from './PlaybookGuide';
@@ -284,6 +285,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
   const [customLoadError, setCustomLoadError] = useState<string | null>(null);
   const [customPlaybooks, setCustomPlaybooks] = useState<CustomPlaybook[]>([]);
+  const [campaign,openCampaign]=useState<{rule:CustomPlaybook;start:number}>();
+  const [guideVersion,refreshGuide]=useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [adRequest,planAds]=useState<PlanRequest>();
   useEffect(()=>{
@@ -693,7 +696,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
 
   const handleCreateCustom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (demoMode || !canEdit || isSavingCustom || !formName.trim()) return;
+    if ((!demoMode&&!canEdit)||isSavingCustom||!formName.trim())return;
+    if(demoMode){
+      setIsModalOpen(false);
+      openCampaign({start:1,rule:{id:'sample',name:formName,description:formDescription,action:formAction,lane:formLane,sla_hours:formSlaHours,noul_question:'progress',noul_operator:formNoulOperator,noul_threshold:formNoulThreshold,min_fit:formMinFit,min_intent:formMinIntent,is_active:false}});
+      return;
+    }
     setIsSavingCustom(true);
     setCustomError(null);
     try {
@@ -714,6 +722,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
       if(formChannels.length)setSavedDestinations(prev=>({...prev,[created.id]:{play_code:created.id,channels:formChannels,revision:1}}));
       setFormChannels([]);
       setSelectedStrategyKey('custom:'+created.id);
+      if(formChannels.length)openCampaign({rule:created,start:1});
       setCustomPlaybooks(prev=>[created,...prev.filter(p=>p.id!==created.id)]);
       setLibraryScope('all');setLibraryQuery('');
       setIsModalOpen(false);
@@ -1327,7 +1336,12 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         {surface==='library'&&<button onClick={()=>setSurface('sync')}><RefreshCw size={15}/>Conversions</button>}
         <button onClick={historyView}>Delivery history <ArrowRight size={14}/></button>
       </nav>
-      {surface==='library'&&canEdit&&!demoMode&&<PlaybookGuide go={id=>{
+      {surface==='library'&&canEdit&&!demoMode&&<PlaybookGuide key={guideVersion} rules={customPlaybooks} go={(id,code)=>{
+        if(id==='resume'||id==='review'){
+          const rule=customPlaybooks.find(x=>x.id===code);
+          if(rule){setLibraryScope('all');setLibraryQuery('');setSelectedStrategyKey('custom:'+rule.id);openCampaign({rule,start:id==='review'?3:0})}
+          return;
+        }
         if(id==='history')historyView();
         else if(id==='automation')onNavigateTab?.('AUTOMATION');
         else if(id==='audience'){newRule()}
@@ -1377,6 +1391,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         </div>
       )}
 
+      {campaign&&<CampaignPlan rule={campaign.rule} demo={demoMode} start={campaign.start} channels={savedDestinations[campaign.rule.id]?.channels||formChannels} close={()=>{openCampaign(undefined);refreshGuide(v=>v+1)}}/>}
       {adRequest&&<AdPlan request={adRequest} close={() => {
         planAds(undefined);
         const url=new URL(location.href);
@@ -1394,18 +1409,10 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         <h2 id="lp-title">Create playbook</h2>
         <p>What would you like to do?</p>
         <button type="button" onClick={()=>{strategyPicker.current?.close();planAds({})}}>
-          <Sparkles size={25}/><span><strong>Plan an ad audience with Pi</strong>Draft one rule for LinkedIn, Google Ads and Meta.</span>
+          <Sparkles size={25}/><span><strong>Start with Pi</strong>Describe an audience and review the proposed rule.</span>
         </button>
         <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('library');setLibraryQuery('');setLibraryScope('all');if(canEdit||demoMode)newRule()}}>
-          <Layers size={25}/><span><strong>Sync an audience</strong>Use one rule across Google Ads, LinkedIn and Meta.</span>
-        </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();preferRule('');setStartLinkedIn(false);setSurface('linkedin')}}>
-          <img src="/assets/provider-logos/linkedin_ads.png" width="30" alt="" />
-          <span><strong>LinkedIn Ads</strong>Prepare one image ad or create variations for several audience groups.</span>
-        </button>
-        <button type="button" onClick={()=>{strategyPicker.current?.close();preferRule('');setSurface('bulk')}}>
-          <img src="/assets/provider-logos/google_ads.png" width="30" alt="" />
-          <span><strong>Google Ads</strong>Pair approved audiences and keywords with search headlines.</span>
+          <Layers size={25}/><span><strong>Build a campaign playbook</strong>Define your audience, write ad copy and map CRM conversions.</span>
         </button>
         <button type="button" onClick={()=>{strategyPicker.current?.close();setSurface('preview');setIsStrategyDraftOpen(true)}}>
           <img src="/assets/provider-logos/marketo.png" width="30" alt=""/><span><strong>Marketo nurture</strong>Plan email follow-up and review account eligibility.</span>
@@ -1652,6 +1659,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         </p>
                       </div>
                       <div className="pb-inspector-actions">
+                        {(canEdit||demoMode)&&<button className="dm-button dm-button-primary" onClick={()=>openCampaign({rule:cpb,start:0})}>Open campaign plan <ArrowRight size={14}/></button>}
                         {(canEdit||demoMode)&&<button type="button" className="dm-button" onClick={()=>planAds({rule:cpb,channels:savedDestinations[cpb.id]?.channels})}><Sparkles size={14}/>Review with Pi</button>}
                         <button
                           type="button"
@@ -1677,11 +1685,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     {inspectorTabs(cpb.id)}
                     <div hidden={pane!=='channels'}>
                     {routing(cpb.id,false)}
-                    {cpb.is_active && cpb.lane==='MARKETING_LANE'&&(canEdit||demoMode)&&<div className="pb-builder-nav">
-                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('variants')}}>LinkedIn drafts</button>
-                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('bulk')}}>Google drafts</button>
-                      <button onClick={()=>setSurface('sync')}>Conversion tracking</button>
-                    </div>}
+
                     </div>
                     <div hidden={pane!=='audience'}>
                     <dl className="pb-inspector-facts" aria-label="Rule trigger conditions">
@@ -2840,7 +2844,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
         >
           <div className="dm-section-heading">
             <div>
-              <h2 id="dm-rule-title">Create audience strategy</h2>
+              <h2 id="dm-rule-title">Build a campaign playbook</h2>
             </div>
             <button
               type="button"
@@ -2854,6 +2858,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           <p className="dm-muted">
             {demoMode ? 'Preview a strategy with sample data. Saving and delivery are off.' : 'You can save before accounts arrive. This rule starts paused.'}
           </p>
+          <PlanSteps step={0}/>
           <form onSubmit={handleCreateCustom} className="dm-rule-form">
             {customError && (
               <p role="alert" className="dm-notice dm-notice-warning">
@@ -3010,9 +3015,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               <button
                 type="submit"
                 className="dm-button dm-button-primary"
-                disabled={demoMode || !canEdit || isSavingCustom || !formName.trim()}
+                disabled={(!demoMode&&!canEdit)||isSavingCustom||!formName.trim()||(demoMode&&!formChannels.length)}
               >
-                {isSavingCustom ? 'Saving…' : 'Save paused rule'}
+                {isSavingCustom ? 'Saving…' : demoMode?'Next · Creative':formChannels.length?'Save paused rule & continue':'Save audience only'}
               </button>
             </div>
           </form>

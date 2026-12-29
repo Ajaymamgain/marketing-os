@@ -1,0 +1,42 @@
+dialog.cp-plan{position:fixed;inset:0;margin:auto;background:#fff;color:#182438;width:min(790px,96vw);border:1px solid #dde4ed;border-radius:14px;max-height:92dvh;padding:0;font:inherit;font-size:14px;line-height:1.5;box-shadow:0 24px 80px #10233a33}
+dialog.cp-plan[open]{display:flex;flex-direction:column}
+.cp-plan::backdrop{background:#13254055}
+.cp-plan header,.cp-plan footer,.cp-plan header>span,.cp-steps button,.cp-facts{display:flex;align-items:center;gap:10px}
+.cp-plan header,.cp-plan footer{padding:18px 24px}
+.cp-plan header>div,.cp-plan footer>small{margin-right:auto;min-width:0}
+.cp-plan header>span{white-space:nowrap;color:#805114;background:#fff5df;padding:4px 10px;font-size:12px;border-radius:12px}
+.cp-plan h2{font-size:22px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.cp-plan h3{font-size:16px;font-weight:600;line-height:1.35}
+.cp-steps{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid #e5eaf0;background:#f8fafc}
+.cp-steps button{padding:12px 6px;justify-content:center;color:#506077;font-size:13px;font-weight:550;opacity:1}
+.cp-steps button span{border:1px solid #d7e0ea;border-radius:50%;min-width:22px;line-height:20px}
+.cp-steps button[aria-current]{background:#edf6ff;color:#085f9d;box-shadow:inset 0 -2px #1674bc}
+.cp-steps button[aria-current] span{background:#086ab4;border-color:#086ab4;color:white}
+.cp-content{padding:24px;overflow:auto;min-height:230px}
+.cp-content fieldset,.cp-split>div{display:grid;gap:14px;min-width:0;padding:0;border:none}
+.cp-content p,.cp-plan small{font-size:13px;color:#53637b}
+.cp-content a{text-decoration:underline;color:#075c9b}
+.cp-content [role=alert],.cp-content .cp-warn{color:#953e17;background:#fff6ec;padding:10px;border-radius:7px;margin-top:8px}
+.cp-content [role=status]{color:#146448;margin-top:10px}
+.cp-content label{font-size:14px;font-weight:550;display:block}
+.cp-content label small{float:right;font-weight:400}
+.cp-content :is(input:not([type=checkbox]),textarea,select){font:inherit;font-weight:400;display:block;width:100%;min-width:0;max-width:100%;padding:9px 10px;border:1px solid #ced9e5;border-radius:7px;background:white;margin-top:5px}
+.cp-content .cp-check{display:flex;align-items:center;gap:10px}
+.cp-content .cp-check input{width:17px;height:17px}
+.cp-split,.cp-fields{display:grid;gap:22px;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cp-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cp-proof,.cp-facts{padding:18px;background:#f7f9fc;border:1px solid #e3eaf2;border-radius:10px;overflow-wrap:anywhere}
+.cp-proof{display:grid;gap:10px}
+.cp-proof span{font-size:13px;color:#0867b5}
+.cp-facts{display:grid;grid-template-columns:repeat(4,1fr)}
+.cp-facts strong{display:block;font-size:20px;font-weight:600}
+.cp-plan footer{border-top:1px solid #e3eaf2;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:650px){.cp-content,.cp-plan header,.cp-plan footer{padding:14px}.cp-plan header>span{display:none}.cp-steps button{flex-direction:column;gap:4px;font-size:12px;padding:8px 1px}.cp-plan footer>small{width:100%}.cp-plan footer .dm-button{min-height:42px;font-size:13px;padding:8px}.cp-split,.cp-fields{grid-template-columns:minmax(0,1fr)}.cp-facts{grid-template-columns:1fr 1fr}.cp-plan h2{font-size:20px}.cp-content{min-height:0}.cp-content :is(input,textarea,select){font-size:16px!important}}
+.pb-guide.cp-guide>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));margin-top:14px;gap:8px}
+.pb-guide.cp-guide>div button{display:flex;text-align:left;justify-content:flex-start;align-items:flex-start;border-radius:8px;padding:12px;color:#243246;background:#fff;min-width:0;height:100%;line-height:1.4}
+.pb-guide.cp-guide button[data-next=true]{background:#eff7ff;border-color:#9ec8eb;color:#075c9b}
+.cp-guide svg{flex-shrink:0}
+.cp-guide span{min-width:0}
+.cp-guide span small{display:block;font-size:12px;font-weight:400;color:#556682;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.pb-guide.cp-guide p{margin-bottom:0}
+.pb-guide.cp-guide p button{display:inline;padding:0;border:none;color:#0867b5}

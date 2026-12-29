@@ -62,3 +62,8 @@
 .pr-inspector a.pr-reuse {display:inline-flex;align-items:center;gap:4px;font-weight:550;color:#07599c;min-height:34px}
 .pr-inspector a.pr-reuse:hover {text-decoration:underline}
 .pr-tools button[aria-label="Clear skill filter"] {background:#eaf5ff;color:#07599c;overflow-wrap:anywhere}
+.pr-result{padding:12px 14px;background:#f4f8fc;border-radius:8px;border:1px solid #dee8f2;font-size:14px;line-height:1.5;margin-bottom:12px;overflow-wrap:anywhere}
+.pr-inspector .pr-step small,.pr-inspector .pr-heading span{font-size:12px}
+.pr-inspector summary{font-size:13px}
+.pr-inspector .pr-status{text-transform:none}
+.pr-inspector summary,.pr-inspector .pr-status,.pr-inspector details{overflow-wrap:anywhere}
