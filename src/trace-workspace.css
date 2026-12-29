@@ -237,3 +237,10 @@
   .skill-browser .sd-dialog-footer .sd-actions-row {flex-wrap:wrap}
   .skill-browser .sd-dialog-body > * {flex-shrink:0}
 }
+.skill-starters {display:grid;gap:7px}
+.skill-starters h4 {font-size:13px;font-weight:600;color:#4c6077}
+.skill-starters button {background:#fff;padding:10px 12px;border:1px solid #dee6ef;border-radius:7px;text-align:left}
+.skill-starters button:hover {background:#edf7ff;border-color:#a8ccee}
+.skill-starters span {display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;color:#1c3958}
+.skill-starters small {display:block;color:#536376;font-size:12px;line-height:1.45;margin-top:4px}
+.skill-tools code {overflow-wrap:anywhere;min-width:0}

@@ -1074,6 +1074,22 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     setSkillFeedback(null);
   };
 
+  const toolPermissions = <>
+                    <h4>{demoMode?'Sample MCP tools':'Allowed MCP tools'}</h4>
+                    {!toolScope ? <p>Checking workflow permissions…</p> : !toolScope.length ? <p>Tool permissions unavailable. Check the agent board.</p> :
+                      <ol className="skill-tools">{toolScope.map(tool=><li key={tool}>
+                        <strong>{({dm_operation_context:'Read the brief',dm_strategy_preview:'Preview eligibility',dm_operation_submit:'Submit for review'} as Record<string,string>)[tool]||'Workflow tool'}</strong>
+                        <code>{tool}</code>
+                      </li>)}</ol>}
+  </>;
+  const skillStarters = [
+    {name:'Enterprise nurture',description:'Prioritize accounts with strong fit and sustained interest.',
+      instructions:'For new drafts, use content nurture with minimum fit 75 and intent 70. Use the selected buying need. Explain the qualifying count and the main exclusions from the preview. Flag missing consent and buying group coverage. For reviews, keep the current rule unchanged. For revisions, change only the requested criteria.'},
+    {name:'Webinar follow-up',description:'Follow up with eligible contacts after an event.',
+      instructions:'For new drafts, choose event follow-up with minimum fit 70 and intent 60. Require recent event activity. Check the eligibility preview for missing activity and consent. If the goal names an event that the available evidence cannot distinguish, flag this limitation before recommending delivery. Preserve the original criteria during review.'},
+    {name:'Reactivation',description:'Review renewed interest before resuming nurture.',
+      instructions:'For new drafts, start with content nurture, fit 65 and intent 55. Review recent activity, consent and coverage. Explain exclusions using the preview. If historical inactivity cannot be verified, state that limitation and request a segment review. Do not infer dormancy from a low score. Preserve existing criteria during review.'},
+  ];
   const allowSkillChange = () => !skillSaving && !skillPublishing && (
     !hasUnsavedSkillChanges || window.confirm('Discard unsaved skill edits?')
   );
@@ -3019,7 +3035,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   <button
                     type="button"
                     className="dm-button dm-button-secondary"
-                    onClick={() => setSkillsRetry((v) => v + 1)}
+                    onClick={() => {if(allowSkillChange())setSkillsRetry((v) => v + 1)}}
                   >
                     Retry
                   </button>
@@ -3044,8 +3060,8 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     <button
                       type="button"
                       className="dm-button dm-button-secondary"
-                      disabled={skillsLoading||skillSaving||skillPublishing||hasUnsavedSkillChanges}
-                      onClick={() => setSkillsRetry((v) => v + 1)}
+                      disabled={skillsLoading||skillSaving||skillPublishing}
+                      onClick={() => {if(allowSkillChange())setSkillsRetry((v) => v + 1)}}
                     >
                       <RefreshCw
                         size={14}
@@ -3074,7 +3090,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                 ) : authoringSkills.length === 0 ? (
                   <p className="sd-section-sub">
                     No drafting skills yet.{' '}
-                    {canEditSkills ? 'Create a draft below to guide assisted strategy drafting.' : ''}
+                    {canEditSkills ? 'Start with an example or write your own instructions.' : ''}
                   </p>
                 ) : (
                   <div className="skill-list" role="group" aria-label="Select a skill">
@@ -3099,6 +3115,18 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     })}
                   </div>
                 )}
+                {canEditSkills && !skillsLoading && <div className="skill-starters">
+                  <h4>Start from an example</h4>
+                  {skillStarters.map(item=><button type="button" key={item.name} disabled={skillPublishing||skillSaving}
+                    onClick={()=>{
+                      if(!allowSkillChange())return;
+                      loadSkillIntoEditor(null);
+                      setSkillName(item.name);setSkillDescription(item.description);setSkillInstructions(item.instructions);
+                      requestAnimationFrame(()=>skillsDialogRef.current?.querySelector<HTMLInputElement>('#pb-skill-name')?.focus());
+                    }}>
+                    <span>{item.name} <ArrowRight size={14}/></span><small>{item.description}</small>
+                  </button>)}
+                </div>}
               </section>
 
               {skillsLoading ? <div role="status" className="pb-empty">Loading instructions…</div> :
@@ -3110,12 +3138,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                     <p>{selectedSkill.description}</p>
                     <h4>Instructions</h4>
                     <p className="skill-copy">{selectedSkill.instructions}</p>
-                    <h4>{demoMode?'Sample MCP tools':'Allowed MCP tools'}</h4>
-                    {!toolScope ? <p>Checking workflow permissions…</p> : !toolScope.length ? <p>Tool permissions unavailable. Check the agent board.</p> :
-                      <ol className="skill-tools">{toolScope.map(tool=><li key={tool}>
-                        <strong>{({dm_operation_context:'Read the brief',dm_strategy_preview:'Preview eligibility',dm_operation_submit:'Submit for review'} as Record<string,string>)[tool]||'Workflow tool'}</strong>
-                        <code>{tool}</code>
-                      </li>)}</ol>}
+                    {toolPermissions}
                     <h4>Scope</h4>
                     <p>Guides the draft. Audience rules, connected destinations and delivery permissions are checked separately.</p>
                   </> : <p>Select a skill to read its instructions.</p>}
@@ -3123,11 +3146,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
               ) : <section className="sd-section skill-detail" aria-labelledby="pb-skill-editor-heading">
                 <div className="sd-section-head">
                   <h3 id="pb-skill-editor-heading">
-                    {selectedSkill
-                      ? isPublishedSkill
-                        ? `${selectedSkill.name} (published · immutable)`
-                        : `Edit draft: ${selectedSkill.name}`
-                      : 'New draft skill'}
+                    {selectedSkill ? 'Edit draft · '+selectedSkill.name : 'New drafting skill'}
                   </h3>
                   <span className="sd-char-count">
                     {skillInstructions.length} / 4000
@@ -3185,6 +3204,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                   />
                 </label>
 
+                <div>{toolPermissions}</div>
                 {selectedSkill && selectedSkill.status === 'draft' && canEditSkills && (
                   <label className="flex items-start gap-2 text-sm text-[#334155]">
                     <input
