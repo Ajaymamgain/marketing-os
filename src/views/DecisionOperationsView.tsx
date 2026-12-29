@@ -70,11 +70,16 @@ export const DecisionOperationsView: React.FC<Props> = ({
   const [filter, setFilter] = useState<DecisionFilter>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<DecisionSort>('score');
+  const [attempt,retry]=useState(0);
   const [limit, setLimit] = useState(20);
 
   useEffect(() => {
     let active = true;
-    fetchDecisionRecommendations()
+    const request=new AbortController();
+    setError('');
+    setLoading(true);
+    setItems([]);
+    fetchDecisionRecommendations(request.signal)
       .then((rows) => {
         if (active) {
           setItems(rows);
@@ -92,8 +97,9 @@ export const DecisionOperationsView: React.FC<Props> = ({
       });
     return () => {
       active = false;
+      request.abort();
     };
-  }, [accounts]);
+  }, [accounts,attempt]);
 
   const accountById = useMemo(
     () =>
@@ -290,7 +296,7 @@ export const DecisionOperationsView: React.FC<Props> = ({
 
       {error && (
         <div className="dm-notice dm-notice-error" role="alert">
-          {error}
+          {error} <button className="dm-button" onClick={()=>retry(n=>n+1)}>Retry decisions</button>
         </div>
       )}
 
@@ -310,8 +316,16 @@ export const DecisionOperationsView: React.FC<Props> = ({
         </div>
       )}
 
-      {!loading && (
-        <div className="queue-list">
+      {!loading && !error && visible.length>0 && (
+        <div className="queue-list" onKeyDown={e=>{
+          if(!(e.target instanceof HTMLElement)||!e.target.matches('summary'))return;
+          const rows=Array.from(e.currentTarget.querySelectorAll('summary'));
+          const index=rows.indexOf(e.target);
+          if(index<0||e.metaKey||e.ctrlKey||e.altKey)return;
+          if(e.key==='Escape'){rows[index].parentElement?.removeAttribute('open');return}
+          const next=({ArrowDown:index+1,ArrowUp:index-1,Home:0,End:rows.length-1} as Record<string,number>)[e.key];
+          if(next!==undefined){e.preventDefault();rows[next]?.focus()}
+        }}>
           <div className="queue-labels" aria-hidden="true">
             <span>Account &amp; need</span>
             <span>Recommended action</span>
@@ -322,7 +336,8 @@ export const DecisionOperationsView: React.FC<Props> = ({
           {visible.slice(0, limit).map((item) => {
             const account = accountById.get(item.demand_unit_key);
             const action = actionFor(item, account);
-            const hasHold = action.tone === 'hold';
+            const hasHold = held(item);
+            const overdue = !hasHold && item.overdue_tasks > 0;
             const actionHref = buildWorkspaceHref({
               hash: action.target === 'preview' ? 'playbooks' : action.target,
               params: {
@@ -359,17 +374,13 @@ export const DecisionOperationsView: React.FC<Props> = ({
                     <span className="sr-only">Score </span>
                     {item.composite_score.toFixed(1)}
                   </span>
-                  <span className={hasHold ? 'q-hold' : 'q-ready'}>
-                    {hasHold ? (
+                  <span className={hasHold || overdue ? 'q-hold' : 'q-ready'}>
+                    {hasHold || overdue ? (
                       <CirclePause size={15} />
                     ) : (
                       <CircleCheck size={15} />
                     )}
-                    {!hasHold
-                      ? 'Review'
-                      : item.overdue_tasks && !item.blockers.length
-                        ? 'Overdue'
-                        : 'Hold'}
+                    {hasHold ? 'Hold' : overdue ? 'Overdue' : 'Review'}
                   </span>
                   <ChevronDown size={15} className="q-chevron" />
                 </summary>
@@ -464,7 +475,8 @@ export const DecisionOperationsView: React.FC<Props> = ({
 
       {!loading && !error && !visible.length && (
         <div className="dm-card dm-empty space-y-2">
-          <p>No decisions match these criteria.</p>
+          <p>{hasFilters?'No decisions match these criteria.':focusedDomain?'No decisions for this account yet.':'No scored decisions yet.'}</p>
+          {!hasFilters&&<a className="dm-button" href="#playbooks">Open Playbooks</a>}
           {hasFilters && (
             <button
               type="button"

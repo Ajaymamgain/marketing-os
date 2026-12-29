@@ -891,9 +891,25 @@ export interface DecisionRecommendation {
   composite_score: number; coverage_score: number; open_tasks: number; overdue_tasks: number;
   blockers: Array<{ code: string; message: string }>; recommended_action: string;
 }
-export async function fetchDecisionRecommendations(): Promise<DecisionRecommendation[]> {
-  const data = await productGet('/v1/operator/recommendations?limit=200');
-  return data.recommendations;
+export async function fetchDecisionRecommendations(signal?:AbortSignal): Promise<DecisionRecommendation[]> {
+  const rows:DecisionRecommendation[]=[];
+  const seen=new Set<string>();
+  let total:number|undefined;
+  do {
+    const page=await productGet('/v1/operator/recommendations?limit=200&offset='+rows.length,signal);
+    if(!Array.isArray(page.recommendations))throw new Error('Invalid decision list. Retry to reload.');
+    total ??= page.total ?? page.recommendations.length;
+    if(!Number.isSafeInteger(total)||Number(total)<0||page.total!=null&&total!==page.total||
+       (!page.recommendations.length&&rows.length!==total))
+      throw new Error('The decision list changed while loading. Refresh the list.');
+    for(const row of page.recommendations){
+      if(!row?.demand_unit_key||seen.has(row.demand_unit_key)||rows.length>=total!)
+        throw new Error('The decision list changed while loading. Refresh the list.');
+      seen.add(row.demand_unit_key);
+      rows.push(row);
+    }
+  }while(rows.length<total!);
+  return rows;
 }
 
 export interface ActivityRule {

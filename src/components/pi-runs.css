@@ -67,3 +67,9 @@
 .pr-inspector summary{font-size:13px}
 .pr-inspector .pr-status{text-transform:none}
 .pr-inspector summary,.pr-inspector .pr-status,.pr-inspector details{overflow-wrap:anywhere}
+.pr-controls{display:flex;flex-wrap:wrap;gap:6px}
+.pr-list>.pr-heading{position:sticky;top:0;z-index:1;background:#f7f9fc}
+.pr :is(button,summary):focus-visible,.dm-queue .queue-row>summary:focus-visible{outline:2px solid #1173bb;outline-offset:-3px}
+.pr>.pr-tools+ p[role=status]{padding:16px}
+.pr-list button:focus-visible{scroll-margin-top:48px}
+@media(max-width:650px){.pr .pr-tools :is(button,select,label),.pr .pr-controls button{min-height:42px}}

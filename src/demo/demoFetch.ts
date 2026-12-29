@@ -394,7 +394,11 @@ function handleDemoRequest(url: URL, method: string): Response {
 
   // Decision Operations, Automation Status, Funnel Metrics, Rules
   if (path === '/v1/operator/recommendations') {
-    return jsonResponse(buildDemoDecisionRecommendations());
+    const rows=buildDemoDecisionRecommendations().recommendations;
+    const offset=Number(url.searchParams.get('offset')||0);
+    const limit=Number(url.searchParams.get('limit')||20);
+    const recommendations=rows.slice(offset,offset+limit);
+    return jsonResponse({success:true,total:rows.length,count:recommendations.length,recommendations});
   }
   if (path === '/v1/operator/status') {
     return jsonResponse({
