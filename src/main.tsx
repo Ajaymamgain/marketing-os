@@ -16,3 +16,4 @@ createRoot(document.getElementById('root')!).render(
     <WorkspaceErrorBoundary><App /></WorkspaceErrorBoundary>
   </StrictMode>,
 );
+import './trace-workspace.css';

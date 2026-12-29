@@ -1,3 +1,4 @@
+import {PlaybookTrace} from './PlaybookTrace';
 import {PlaybookGuide} from './PlaybookGuide';
 import {AudienceChecks} from './AudienceChecks';
 import {AudienceReview} from './AudienceReview';
@@ -934,8 +935,19 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     );
   }, [visibleStrategies, selectedStrategyKey]);
 
-  const eligibleUnitsForManaged = accounts.filter(a => a.committee.coverageScore > 0 &&
-    a.scoreAudit?.routingState !== 'HOLD' && a.scoreAudit?.recommendedPlay===selectedStrategy?.item.id);
+  const [pane,changePane]=useState<'audience'|'channels'>('audience');
+  const inspectedCode=selectedStrategy?.item.id;
+  useEffect(()=>changePane('audience'),[inspectedCode]);
+  function inspectorTabs(code:string){
+    const saved=savedDestinations[code]?.channels||[];
+    const draft=destinationDrafts[code]??saved;
+    const modified=JSON.stringify([...draft].sort())!==JSON.stringify([...saved].sort());
+    return <nav className="pt-tabs" aria-label="Playbook details">
+      <button aria-pressed={pane==='audience'} onClick={()=>changePane('audience')}>Audience</button>
+      <button aria-pressed={pane==='channels'} onClick={()=>changePane('channels')}>Destinations {draft.length||''}{modified?' · Unsaved':''}</button>
+      <button onClick={()=>onNavigateTab?.('LIFT')}>Lift <ArrowRight size={13}/></button>
+    </nav>
+  }
 
   const buildConnectionsUrl = (provider: 'google-ads' | 'linkedin-ads' | 'meta-ads') => {
     const params = new URLSearchParams();
@@ -1187,11 +1199,11 @@ export const AudiencePlaybookView: React.FC<Props> = ({
     </section>
   }
   return (
-    <div className="dm-playbooks pb-workspace">
+    <div className="dm-playbooks pb-workspace" data-view={surface}>
       <header className="dm-page-head pb-workspace-heading">
         <div>
-          <h1>{surface==='library'?'Strategies':marketo?'Marketo nurture':surface==='sync'?'Conversion sync':'Campaign builder'}</h1>
-          <p>{surface==='library'?'Define who qualifies and choose where to sync the audience.':
+          <h1>{surface==='library'?'Playbooks':marketo?'Marketo nurture':surface==='sync'?'Conversion sync':'Campaign builder'}</h1>
+          <p>{surface==='library'?'Inspect eligibility and configure destinations.':
             marketo?'Check who qualifies for nurture and choose the Marketo list.':
             surface==='bulk'||surface==='variants'?'Choose a rule, add messages and review paused drafts.':
             surface==='linkedin'?'Review the audience, image ad and conversion settings before saving a draft.':
@@ -1335,7 +1347,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
           <aside className="dm-panel pb-rail" aria-label="Playbook strategies">
             <div className="pb-rail-head">
               <div className="pb-rail-title-row">
-                <h2>Playbook library</h2>
+                <h2>Library · {visibleStrategies.length}</h2>
                 <button className="pb-skills-link" type="button" aria-label="Manage drafting skills"
                   onClick={()=>{setSkillFeedback(null);setSkillReviewConfirmed(false);setIsSkillsOpen(true)}}>
                   <Sparkles size={14} aria-hidden/> Drafting skills
@@ -1428,14 +1440,14 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                           className={`pb-strategy-row ${isSelected ? 'is-selected' : ''}`}
                           onClick={() => inspectStrategy(entry.id)}
                         >
-                          <span className="pb-strategy-row-top">
+                          <span className="pb-strategy-row-top"><Layers size={14} aria-hidden/>
                             <strong>{pb.name}</strong>
                           </span>
                           <span className="pb-strategy-row-meta">
                             <span className="pb-state-dot" data-active={pb.is_active}>{pb.is_active ? 'Enabled' : 'Paused'}</span>
                             <span aria-hidden="true">·</span>
                             <span className={summary ? 'pb-readiness-ready' : 'pb-readiness-muted'}>
-                              {summary || 'Choose channels'}
+                              {summary || 'No destinations'}
                             </span>
                           </span>
                         </button>
@@ -1453,7 +1465,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                         className={`pb-strategy-row ${isSelected ? 'is-selected' : ''}`}
                         onClick={() => inspectStrategy(entry.id)}
                       >
-                        <span className="pb-strategy-row-top">
+                        <span className="pb-strategy-row-top"><Layers size={14} aria-hidden/>
                           <strong>{cpb.name}</strong>
                           <span className="pb-strategy-kind">Custom</span>
                         </span>
@@ -1502,44 +1514,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </div>
                     </div>
 
-                    <div className="pb-match-band">
-                      <div><strong>{eligibleUnitsForManaged.length.toLocaleString()}</strong> of {accounts.length.toLocaleString()} demand units match</div>
-                      {accounts.length > 0 && <progress aria-label="Matching demand units" value={eligibleUnitsForManaged.length} max={accounts.length}/>}
-                    </div>
-                    {routing(pb.id,true)}
-
-                    <div className="pb-shortlist">
-                      <h3>Matching accounts</h3>
-                      <p>
-                        Accounts currently matching this strategy by fit, intent, and buying group
-                        coverage.
-                      </p>
-                      {eligibleUnitsForManaged.slice(0, 5).map((a) => (
-                        <div
-                          key={a.id}
-                          className="flex items-center justify-between gap-3 rounded-md border border-[#e2e8f0] bg-white px-3 py-2 text-sm"
-                        >
-                          <div className="min-w-0">
-                            <strong className="block truncate">{a.accountName}</strong>
-                            <span className="block truncate text-[#475569]">{a.solutionTarget}</span>
-                          </div>
-                          <b className="tabular-nums">{a.compositeScore.toFixed(1)}</b>
-                        </div>
-                      ))}
-                      {!eligibleUnitsForManaged.length && (
-                        <p>
-                          {!accounts.length && !loading
-                            ? 'Ready for future accounts. Matching account evidence appears once accounts are scored.'
-                            : 'No matching recommendations with buying group coverage.'}
-                        </p>
-                      )}
-                      {eligibleUnitsForManaged.length > 5 && (
-                        <small>Showing the first 5 matches of {eligibleUnitsForManaged.length}.</small>
-                      )}
-                    </div>
-                    <div className="pb-shortcuts">
-                      <button type="button" className="dm-button" onClick={()=>onNavigateTab?.('LIFT')}>View lift</button>
-                    </div>
+                    {inspectorTabs(pb.id)}
+                    <div hidden={pane!=='audience'}><PlaybookTrace key={pb.id} units={accounts} code={pb.id} inspect={unit=>{focusAccount(unit);onNavigateTab?.('DEMAND_UNITS')}}/></div>
+                    <div hidden={pane!=='channels'}>{routing(pb.id,true)}</div>
                   </>
                 );
               })()
@@ -1586,6 +1563,16 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </div>
                     </div>
 
+                    {inspectorTabs(cpb.id)}
+                    <div hidden={pane!=='channels'}>
+                    {routing(cpb.id,false)}
+                    {cpb.is_active && cpb.lane==='MARKETING_LANE'&&(canEdit||demoMode)&&<div className="pb-builder-nav">
+                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('variants')}}>LinkedIn drafts</button>
+                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('bulk')}}>Google drafts</button>
+                      <button onClick={()=>setSurface('sync')}>Conversion tracking</button>
+                    </div>}
+                    </div>
+                    <div hidden={pane!=='audience'}>
                     <dl className="pb-inspector-facts" aria-label="Rule trigger conditions">
                       <div>
                         <dt>Operating lane &amp; SLA</dt>
@@ -1607,49 +1594,9 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                       </div>
                     </dl>
 
-                    {routing(cpb.id,false)}
-                    {cpb.is_active && cpb.lane==='MARKETING_LANE'&&(canEdit||demoMode)&&<div className="pb-builder-nav">
-                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('variants')}}>LinkedIn drafts</button>
-                      <button onClick={()=>{preferRule('library:'+cpb.id);setSurface('bulk')}}>Google drafts</button>
-                      <button onClick={()=>setSurface('sync')}>Conversion tracking</button>
-                    </div>}
                     <div className="dm-notice" role="status">
                       <strong>Action note:</strong> {cpb.action}
                     </div>
-
-                    <ol className="pb-workflow-steps" aria-label="Custom rule sequence">
-                      <li className="pb-workflow-step">
-                        <span className="pb-workflow-step-num">01 · Choose audience</span>
-                        <h3>Matched demand units</h3>
-                        <p>
-                          {matchCount} demand {matchCount === 1 ? 'unit meets' : 'units meet'} this
-                          rule with a current Decision evaluation and coverage above zero.
-                        </p>
-                      </li>
-                      <li className="pb-workflow-step">
-                        <span className="pb-workflow-step-num">02 · Check eligibility</span>
-                        <h3>Inspect account evidence</h3>
-                        <p>
-                          Select a qualifying account below to focus it and inspect its full score,
-                          consent exclusions, and decision trace.
-                        </p>
-                        <button
-                          type="button"
-                          className="pb-link pb-workflow-step-link"
-                          onClick={() => setSurface('preview')}
-                        >
-                          Check eligibility <ArrowRight size={14} aria-hidden="true" />
-                        </button>
-                      </li>
-                      <li className="pb-workflow-step">
-                        <span className="pb-workflow-step-num">03 · Review delivery</span>
-                        <h3>Eligibility preview only</h3>
-                        <p>
-                          Custom rules identify accounts for review and do not write directly to
-                          Marketo lists. Use a managed strategy for list reconciliation.
-                        </p>
-                      </li>
-                    </ol>
 
                     <div className="pb-matches-section">
                       <div className="pb-matches-head">
@@ -1687,6 +1634,7 @@ export const AudiencePlaybookView: React.FC<Props> = ({
                             : 'No demand units currently satisfy this rule with a supported Decision evaluation.'}
                         </p>
                       )}
+                    </div>
                     </div>
                   </>
                 );
