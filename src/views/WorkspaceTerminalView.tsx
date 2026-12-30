@@ -1,3 +1,4 @@
+import {WorkspaceSettings,workspaceKey} from '../components/WorkspaceSettings';
 import { isDemoMode } from '../demo/demoMode';
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, RefreshCw, ArrowRight } from 'lucide-react';
@@ -6,7 +7,8 @@ import {
   WorkspaceAccess,
 } from '../services/api';
 
-export const WorkspaceTerminalView: React.FC = () => {
+export const WorkspaceTerminalView: React.FC = () => workspaceKey || isDemoMode() ? <WorkspaceSettings demo={isDemoMode()}/> : <LocalAccess/>;
+const LocalAccess = () => {
   const demo = isDemoMode();
   const [access, setAccess] = useState<WorkspaceAccess | null>(null);
   const [error, setError] = useState('');
