@@ -1,3 +1,4 @@
+import {StrategyQuality} from './StrategyQuality';
 import { DraftingSkillChoice } from './DraftingSkillChoice';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, RefreshCw, Sparkles, X } from 'lucide-react';
@@ -1452,6 +1453,7 @@ export const StrategyDraftPanel: React.FC<StrategyDraftPanelProps> = ({
                     </div>
                   </div>
 
+                  {previewIsFresh && <StrategyQuality evidence={{qualifying:preview.qualifying,excluded:preview.excluded,contacts:qualifyingContactTotal,blocked:preview.publish_blocker}}/>}
                   {previewIsFresh && preview.qualifying === 0 && (
                     <p
                       role="status"

@@ -1,3 +1,4 @@
+import {StrategyQuality} from './StrategyQuality';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, RefreshCw, Upload } from 'lucide-react';
 import {
@@ -785,6 +786,7 @@ export const PlaybookLiftPanel: React.FC = () => {
                 <p className="pl-recommendation">
                   {activeStudy.recommendation}
                 </p>
+                <StrategyQuality study={activeStudy}/>
                 <p className="pl-provenance-note">
                   {activeStudy.mode === 'simulated'
                     ? 'Simulated study only: results illustrate how targeting rules behave under synthetic conditions and do not claim observed production lift.'

@@ -1,3 +1,4 @@
+import {StrategyQuality,PiBenchmark} from './StrategyQuality';
 import React,{useEffect,useState} from 'react';
 import {ChevronRight,RefreshCw,Search,AlertCircle,CheckCircle2,Clock3,Workflow} from 'lucide-react';
 import {buildWorkspaceHref,isDemoMode} from '../demo/demoMode';
@@ -62,6 +63,8 @@ function Inspector({run,open}:{run:Run;open?:()=>void}){
  {notice&&<p role="status">{notice}</p>}
  <div className="pr-status"><Icon status={run.status}/>{label(run.status)} · {run.mode||label(run.workflow)} · {run.steps.length} steps</div>
  <div className="pr-result" role="status">{outcome(run)}</div>
+ {(()=>{const evidence=[...run.steps].reverse().find(s=>s.status==='completed'&&s.tool==='dm_strategy_preview')?.outputs;
+ return evidence?<StrategyQuality evidence={{qualifying:evidence.qualifying,excluded:evidence.excluded,platforms:run.platforms,...(run.mode==='revise'?{added:evidence.added,dropped:evidence.dropped,retained:evidence.retained}:{})}}/>:null})()}
  {run.platforms&&<div className="pr-status">{run.platforms.join(' · ')} · Planning only {run.status==='awaiting_review'&&<a className="pr-reuse" href={buildWorkspaceHref({hash:'playbooks',params:{ad_job:run.id}})}>Open preview ↗</a>}</div>}
  {run.skill_id && run.workflow==='playbook-authoring' && <a className="pr-reuse" href={location.pathname+'?'+new URLSearchParams({...(isDemoMode()?{demo:'1'}:{}),[run.platforms?'ad_skill':'draft_skill']:run.skill_id})+'#playbooks'}>Use this skill in a new draft <ChevronRight size={13}/></a>}
 
@@ -147,6 +150,7 @@ export function PiRuns({names,open,caseIds,pinned}:{names:Record<string,string>;
    selectRun(selected.id);
  },[selected?.id,id,loading,error]);
  return <section className="pr" aria-label="Pi runs">
+ <PiBenchmark/>
  <div className="pr-tools">
  <label><Search size={15}/><input placeholder="Find a playbook, skill or step" aria-label="Search runs" type="search" value={query} onChange={e=>search(e.target.value)}/></label>
  <select aria-label="Workflow" value={workflow} onChange={e=>choose(e.target.value)}><option value="">All workflows</option>{Object.entries(names).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select>

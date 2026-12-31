@@ -1,0 +1,55 @@
+details.sq-review {
+  margin: 12px 0;
+  border: 1px solid #dae2ed;
+  background: #fff;
+  color: #172438;
+  border-radius: 10px;
+  padding: 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sq-review summary {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 13px 0;
+  cursor: pointer;
+}
+.sq-review summary span {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #536478;
+}
+.sq-review .sq-item {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #e6ebf2;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.sq-review .sq-item svg {
+  margin-top: 3px;
+}
+.sq-review .sq-item b {
+  color: #172438;
+  font-weight: 600;
+}
+.sq-review a {
+  color: #075ea5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sq-review small {
+  display: block;
+  padding: 12px 0;
+  color: #526277;
+  font-size: 12px;
+  line-height: 1.5;
+  text-transform: none;
+  letter-spacing: 0;
+}

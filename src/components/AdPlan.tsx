@@ -1,3 +1,4 @@
+import {StrategyQuality} from './StrategyQuality';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowRight, Sparkles, X} from 'lucide-react';
 import {fetchPlaybookAuthoringSkills,fetchStrategyJob,postStrategyAction,type AuthoringSkillRecord} from './StrategyDraftPanel';
@@ -80,6 +81,7 @@ export function AdPlan({request,close,apply}:{request:PlanRequest;close:()=>void
     <p>Fit ≥ {plan.min_fit} · Intent ≥ {plan.min_intent} · Progress {plan.noul_operator} {Math.round(plan.noul_threshold*100)}% · {plan.lane.replaceAll('_',' ').toLowerCase()}</p>
     <strong>{plan.qualifying} matching demand units · {plan.excluded} excluded</strong>
     {plan.mode==='revise'&&<p>{plan.transitions.added} added · {plan.transitions.dropped} dropped · {plan.transitions.retained} retained</p>}
+    <StrategyQuality evidence={{qualifying:plan.qualifying,excluded:plan.excluded,platforms:plan.channels,...(plan.mode==='revise'?plan.transitions:{})}}/>
     {plan.blocker_counts.map(b=><p key={b.reason}>{b.reason} ({b.count})</p>)}
     {!plan.qualifying&&!plan.excluded&&<p>No demand units yet. You can save the rule before accounts arrive.</p>}
    </section>}
