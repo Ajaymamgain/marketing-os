@@ -1,4 +1,4 @@
-import PrivatePacing from "./PrivatePacing";
+import WorkspaceBenchmark from "./WorkspaceBenchmark";
 import {isDemoMode} from "../demo/demoMode";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
@@ -539,7 +539,7 @@ export function CmoBoard() {
           Export CSV
         </button>}
       </nav>
-      {view === "My data" ? <PrivatePacing/> : view === "Overview" ? (
+      {view === "My data" ? <WorkspaceBenchmark/> : view === "Overview" ? (
         <Overview
           onResult={(v) => inspect(v)}
           onCase={(r) => inspect("All results", "", r)}
