@@ -1,4 +1,4 @@
-import {StrategyQuality,PiBenchmark} from './StrategyQuality';
+import {StrategyQuality} from './StrategyQuality';
 import React,{useEffect,useState} from 'react';
 import {ChevronRight,RefreshCw,Search,AlertCircle,CheckCircle2,Clock3,Workflow} from 'lucide-react';
 import {buildWorkspaceHref,isDemoMode} from '../demo/demoMode';
@@ -150,7 +150,6 @@ export function PiRuns({names,open,caseIds,pinned}:{names:Record<string,string>;
    selectRun(selected.id);
  },[selected?.id,id,loading,error]);
  return <section className="pr" aria-label="Pi runs">
- <PiBenchmark/>
  <div className="pr-tools">
  <label><Search size={15}/><input placeholder="Find a playbook, skill or step" aria-label="Search runs" type="search" value={query} onChange={e=>search(e.target.value)}/></label>
  <select aria-label="Workflow" value={workflow} onChange={e=>choose(e.target.value)}><option value="">All workflows</option>{Object.entries(names).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select>

@@ -102,6 +102,7 @@ const AccountSegmentsView = lazy(() =>
 const ConversionWorkspaceView = lazy(() =>
   import('./views/ConversionWorkspaceView').then((m) => ({ default: m.ConversionWorkspaceView }))
 );
+const SearchVisibility = lazy(() => import('./views/SearchVisibility'));
 const CompetitorAds = lazy(() => import('./views/CompetitorAds'));
 const CompanyIntelligenceView = lazy(() =>
   import('./views/CompanyIntelligenceView').then((m) => ({ default: m.CompanyIntelligenceView }))
@@ -531,6 +532,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                       )}
 
                       {activeTab === 'SEGMENTS' && <AccountSegmentsView key={refreshNonce} />}
+                      {activeTab === 'SEARCH_VISIBILITY' && <SearchVisibility key={refreshNonce} />}
                       {activeTab === 'COMPETITOR_ADS' && <CompetitorAds key={refreshNonce} />}
                       {activeTab === 'INTELLIGENCE' && (
                         <CompanyIntelligenceView
@@ -756,7 +758,7 @@ export function App() {
     // for AccountContextBar and AccountDrawer without blocking the independent screen.
     if (independentView) {
       setIsLoading(false);
-      if (activeTab === 'COMPETITOR_ADS') return;
+      if (activeTab === 'COMPETITOR_ADS' || activeTab === 'SEARCH_VISIBILITY') return;
       if (accounts.length === 0) {
         let live = true;
         fetchDemandUnits()

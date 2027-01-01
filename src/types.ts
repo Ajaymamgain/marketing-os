@@ -238,6 +238,7 @@ export type ActiveNavTab =
   | 'RULES'
   | 'INTELLIGENCE'
   | 'COMPETITOR_ADS'
+  | 'SEARCH_VISIBILITY'
   | 'SEGMENTS'
   | 'CONNECTORS'
   | 'TASKS'

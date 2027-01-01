@@ -1,3 +1,4 @@
+import {CmoBoard} from './CmoBoard';
 import {PiRuns} from './PiRuns';
 import {isDemoMode} from '../demo/demoMode';
 import './agent-studio.css';
@@ -224,7 +225,17 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
     url.hash='playbooks';
     location.assign(url);
   }
-  const [view,show]=useState<'runs'|'agents'|'skills'>('runs');
+  type BoardView='runs'|'agents'|'skills'|'benchmark';
+  const [view,setView]=useState<BoardView>(()=>new URLSearchParams(location.search).get('benchmark')==='cmo'?'benchmark':'runs');
+  function show(next:BoardView){
+    const url=new URL(location.href);
+    if(next==='benchmark') {
+      url.searchParams.set('benchmark','cmo');
+      url.searchParams.delete('trace_job');
+    } else url.searchParams.delete('benchmark');
+    if(url.href!==location.href) history.replaceState(history.state,'',url);
+    setView(next);
+  }
   const allowed=traceAccess||isDemoMode();
   const current=allowed?view:view==='runs'?'agents':view;
   useEffect(()=>{if(externalVizFocusTick)show('runs')},[externalVizFocusTick]);
@@ -558,7 +569,9 @@ export const OperationsAgentBoard: React.FC<OperationsAgentBoardProps> = ({
         {allowed&&<button aria-pressed={current==='runs'} onClick={()=>show('runs')}>Runs</button>}
         <button aria-pressed={current==='agents'} onClick={()=>show('agents')}>Workflows</button>
         <button aria-pressed={current==='skills'} onClick={()=>show('skills')}>Skills</button>
+        <button aria-pressed={current==='benchmark'} onClick={()=>show('benchmark')}>CMO-Bench</button>
       </nav>
+      {isActive&&current==='benchmark'&&<CmoBoard/>}
       {isActive&&current==='runs'&&<PiRuns key={externalVizFocusTick} names={workflowNames} caseIds={jobs.map(j=>j.id)} pinned={externalPinnedCaseId} open={onInspectJobInInbox}/>}
       <section hidden={current!=='agents'} className="agent-studio" aria-labelledby="ops-agent-board-heading">
         <h3 id="ops-agent-board-heading" className="sr-only">Agent board</h3>
