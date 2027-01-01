@@ -134,7 +134,7 @@ const title = (r: Row) =>
     .replaceAll("-", " ")
     .replace(/^(.)|\b(b2b|otc)\b/gi, (c) => c.toUpperCase());
 const results = ["Improved", "Unchanged", "Declined"];
-const views = ["My data", "Overview", "Skills", "Breakdown", "Case matrix"] as const;
+const views = ["Workspace", "Overview", "Skills", "Breakdown", "Case matrix"] as const;
 type Group = "domain" | "channel" | "stage";
 type View = (typeof views)[number];
 const sorted = rows
@@ -447,7 +447,7 @@ function Breakdown({
 }
 
 export function CmoBoard() {
-  const [view, setView] = useState<View>(()=>isDemoMode()?"Overview":"My data");
+  const [view, setView] = useState<View>(()=>isDemoMode()?"Overview":"Workspace");
   const [group, setGroup] = useState<Group>("domain");
   const [focus, setFocus] = useState("");
   const [focusCase, setFocusCase] = useState<Row | null>(null);
@@ -482,12 +482,12 @@ export function CmoBoard() {
     <section className="cm-board" aria-label="CMO-Bench comparison">
       <header>
         <div>
-          <h3>{view==="My data"?"Marketing benchmarks":"CMO-Bench"}</h3>
+          <h3>{view==="Workspace"?"Marketing benchmarks":"CMO-Bench"}</h3>
           <p>
-            {view==="My data"?"Private Pi evaluation · Advisory only":`Offline Pi evaluation · ${complete.length} of ${rows.length} paired cases`}
+            {view==="Workspace"?"Automatic reporting · Advisory only":`Offline Pi evaluation · ${complete.length} of ${rows.length} paired cases`}
           </p>
         </div>
-        {view!=="My data" && <button className="cm-enabled" onClick={() => setView("Skills")}>
+        {view!=="Workspace" && <button className="cm-enabled" onClick={() => setView("Skills")}>
           {diagnostic.preview
             ? "Evaluation preview"
             : activeSkills.length +
@@ -497,7 +497,7 @@ export function CmoBoard() {
           <ChevronRight size={15} />
         </button>}
       </header>
-      {view !== "My data" && <div className="cm-kpis">
+      {view !== "Workspace" && <div className="cm-kpis">
         {[
           ["Baseline", pct(mean("before"))],
           [
@@ -523,7 +523,7 @@ export function CmoBoard() {
         ))}
       </div>}
       <nav aria-label="Benchmark views" className="cm-views">
-        {views.filter(v=>v!=="My data"||!isDemoMode()).map((v) => (
+        {views.filter(v=>v!=="Workspace"||!isDemoMode()).map((v) => (
           <button
             key={v}
             aria-pressed={view === v}
@@ -532,14 +532,14 @@ export function CmoBoard() {
             {v==="Overview"&&!isDemoMode()?"CMO-Bench":v}
           </button>
         ))}
-        {view!=="My data" && <button
+        {view!=="Workspace" && <button
           onClick={() => exportCases(view === "Case matrix" ? visible : rows)}
           disabled={view === "Case matrix" && !visible.length}
         >
           Export CSV
         </button>}
       </nav>
-      {view === "My data" ? <WorkspaceBenchmark/> : view === "Overview" ? (
+      {view === "Workspace" ? <WorkspaceBenchmark/> : view === "Overview" ? (
         <Overview
           onResult={(v) => inspect(v)}
           onCase={(r) => inspect("All results", "", r)}
@@ -622,7 +622,7 @@ export function CmoBoard() {
           )}
         </>
       )}
-      {view!=="My data" && <details className="cm-method">
+      {view!=="Workspace" && <details className="cm-method">
         <summary>How Pi was evaluated</summary>
         <p>
           Pi ({diagnostic.model}) received the same brief and ranked excerpts

@@ -14,7 +14,20 @@ type Result = {
   campaigns?:number;
   rising?:number;
 };
-type Snapshot={checked:string;skills:{campaign:Result;quality:Result}};
+const providers={google:"Google Ads",linkedin:"LinkedIn Ads",marketo:"Marketo"};
+type Provider=keyof typeof providers;
+type Source={status:string;observations?:number;result?:Result};
+const reasons:Record<string,string>={
+  reconnect:"Reconnect with reporting access",
+  google_scope_and_token:"Google Ads reporting access and developer token required",
+  developer_token:"Google Ads developer token required",
+  select_account:"Confirm the selected test advertiser",
+  provider_error:"Report unavailable · automatic retry scheduled",
+  page_limit:"Report incomplete · page limit reached",
+  no_tql:"No TQL dates recorded",
+  empty:"No matching records for this period",
+};
+type Snapshot={checked:string;start:string;end:string;sources:Record<Provider,Source>;skills:{campaign:Result;quality:Result}};
 
 export default function WorkspaceBenchmark(){
   const [data,setData]=useState<Snapshot|null>(null);
@@ -32,7 +45,7 @@ export default function WorkspaceBenchmark(){
           setStatus("Automatic benchmarking is unavailable for this workspace.");
           return;
         }
-        if(!snapshot.skills?.campaign||!snapshot.skills?.quality)throw Error();
+        if(!snapshot.sources?.google||!snapshot.sources?.linkedin||!snapshot.sources?.marketo)throw Error();
         setData(snapshot);
       }catch{
         if(!controller.signal.aborted){
@@ -47,13 +60,21 @@ export default function WorkspaceBenchmark(){
   },[]);
   if(!data)return <p role="status">{status}</p>;
   return <section className="pp-report" aria-label="Workspace benchmark">
-    <h3>Weekly performance</h3>
+    <div className="pp-heading"><h3>Weekly performance</h3><a href="#connections">Manage connections</a></div>
+    <p>{data.start} – {data.end} · 19 complete weeks</p>
     <p>Automatic check every day at 04:10 UTC · Last checked {new Date(data.checked).toLocaleString()}</p>
     <div className="pp-cards">
-      {(["campaign","quality"] as const).map(k=>{
-        const s=data.skills[k], cost=k==="campaign",unit=cost?"%":" pp";
+      {(Object.keys(providers) as Provider[]).map(k=>{
+        const src=data.sources[k], s=src.result, cost=k!=="marketo",unit=cost?"%":" pp";
+        const title=providers[k];
+        if(src.status!=="received"||!s)return <div key={k} className="pp-result">
+          <strong>{title}</strong><small>{cost?"Campaign cost per click":"Lead quality"}</small>
+          <p>{reasons[src.status]||"Unable to verify this report"}</p>
+          {src.observations!==undefined&&<span>{src.observations} observations</span>}
+          {["reconnect","select_account","google_scope_and_token"].includes(src.status)&&cost&&<a href={"?provider="+k+"-ads#connections"}>Review {title} access</a>}
+        </div>;
         return <div key={k} className="pp-result">
-          <strong>{cost?"Campaign cost per click":"Lead quality"}</strong>
+          <strong>{title} · {cost?"Campaign cost per click":"Lead quality"}</strong>
           <small>{s.status==="qualified"?"Advisory · passed":s.status==="held"?"On hold · below threshold":s.status==="waiting"?"Waiting for history":"Insufficient comparable campaigns"}</small>
           {s.status==="waiting"?<>
             <progress value={s.weeks} max={19} aria-label={cost?"Cost history":"Lead history"}/>
@@ -69,6 +90,6 @@ export default function WorkspaceBenchmark(){
         </div>
       })}
     </div>
-    <p>Pi reads completed daily workspace reports. Four weeks inform each estimate. The next 15 weekly comparisons must show lower overall error and at least eight wins to keep the skill qualified. No campaigns or audiences are changed.</p>
+    <p>Pi reads daily campaign costs and clicks from each advertiser separately. Marketo uses MQL dates and Qualified_Date__c for TQLs. Four weeks inform each estimate. The next 15 weekly comparisons must show lower overall error and at least eight wins to keep the skill qualified. No campaigns or audiences are changed.</p>
   </section>;
 }
