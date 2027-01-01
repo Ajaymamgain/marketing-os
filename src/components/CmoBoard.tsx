@@ -134,7 +134,7 @@ const title = (r: Row) =>
     .replaceAll("-", " ")
     .replace(/^(.)|\b(b2b|otc)\b/gi, (c) => c.toUpperCase());
 const results = ["Improved", "Unchanged", "Declined"];
-const views = ["Overview", "Skills", "Breakdown", "Case matrix", "My data"] as const;
+const views = ["My data", "Overview", "Skills", "Breakdown", "Case matrix"] as const;
 type Group = "domain" | "channel" | "stage";
 type View = (typeof views)[number];
 const sorted = rows
@@ -447,7 +447,7 @@ function Breakdown({
 }
 
 export function CmoBoard() {
-  const [view, setView] = useState<View>("Overview");
+  const [view, setView] = useState<View>(()=>isDemoMode()?"Overview":"My data");
   const [group, setGroup] = useState<Group>("domain");
   const [focus, setFocus] = useState("");
   const [focusCase, setFocusCase] = useState<Row | null>(null);
@@ -482,13 +482,12 @@ export function CmoBoard() {
     <section className="cm-board" aria-label="CMO-Bench comparison">
       <header>
         <div>
-          <h3>CMO-Bench</h3>
+          <h3>{view==="My data"?"Marketing benchmarks":"CMO-Bench"}</h3>
           <p>
-            Offline Pi evaluation · {complete.length} of {rows.length} paired
-            cases
+            {view==="My data"?"Private Pi evaluation · Advisory only":`Offline Pi evaluation · ${complete.length} of ${rows.length} paired cases`}
           </p>
         </div>
-        <button className="cm-enabled" onClick={() => setView("Skills")}>
+        {view!=="My data" && <button className="cm-enabled" onClick={() => setView("Skills")}>
           {diagnostic.preview
             ? "Evaluation preview"
             : activeSkills.length +
@@ -496,7 +495,7 @@ export function CmoBoard() {
               diagnostic.skills.length +
               " specialists active"}{" "}
           <ChevronRight size={15} />
-        </button>
+        </button>}
       </header>
       {view !== "My data" && <div className="cm-kpis">
         {[
@@ -530,7 +529,7 @@ export function CmoBoard() {
             aria-pressed={view === v}
             onClick={() => (v === "Case matrix" ? inspect() : setView(v))}
           >
-            {v}
+            {v==="Overview"&&!isDemoMode()?"CMO-Bench":v}
           </button>
         ))}
         {view!=="My data" && <button
@@ -623,7 +622,7 @@ export function CmoBoard() {
           )}
         </>
       )}
-      <details className="cm-method">
+      {view!=="My data" && <details className="cm-method">
         <summary>How Pi was evaluated</summary>
         <p>
           Pi ({diagnostic.model}) received the same brief and ranked excerpts
@@ -660,7 +659,7 @@ export function CmoBoard() {
           </a>
           .
         </p>
-      </details>
+      </details>}
     </section>
   );
 }

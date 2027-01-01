@@ -1,3 +1,4 @@
+import {SkillResults,readSkills,type SkillWeek} from "./SkillResults";
 import {useState} from "react";
 import "./private-pacing.css";
 
@@ -30,7 +31,8 @@ function parse(text:string):Week[]{
 }
 
 export default function PrivatePacing({initial}:{initial?:string}){
- const [rows,setRows]=useState<Week[]>(()=>initial?parse(initial):[]);
+ const [skills,setSkills]=useState<SkillWeek[]>(()=>initial?readSkills(initial):[]);
+ const [rows,setRows]=useState<Week[]>(()=>initial&&!skills.length?parse(initial):[]);
  const [error,setError]=useState(false);
  const [metric,select]=useState<Metric>("spend");
  const scores=metrics.map(k=>{
@@ -39,14 +41,15 @@ export default function PrivatePacing({initial}:{initial?:string}){
    return {k,errors};
  });
  const max=Math.max(1,...scores.flatMap(s=>s.errors.map(n=>n??0)));
+ if(skills.length)return <SkillResults rows={skills} clear={initial?undefined:()=>setSkills([])}/>;
  return <section className="pp-report" aria-label="Private pacing results">
- <div className="pp-heading"><h3>Weekly pacing</h3>{!initial&&rows.length>0&&<button onClick={()=>setRows([])}>Clear results</button>}</div>
- {!rows.length?<><p>Compare Pi with a forecast that repeats last week’s totals. Open the weekly.json result from a local pacing run. The file stays in this browser tab. Closing this view clears it.</p>
+ <div className="pp-heading"><h3>{rows.length?"Weekly pacing":"Evaluate your marketing skills"}</h3>{!initial&&rows.length>0&&<button onClick={()=>setRows([])}>Clear results</button>}</div>
+ {!rows.length?<><p>Open skills.json from a private benchmark run to compare Pi with last week across budget pacing, campaign costs, lead quality, funnel leakage and won bookings. Older weekly.json reports are also supported. The file stays in this browser tab. Closing this view clears it.</p>
  <label>Open private result <input type="file" accept=".json" onChange={async e=>{
    const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(!file)return;
-   try{if(file.size>64000)throw Error();setRows(parse(await file.text()));setError(false)}
+   try{if(file.size>64000)throw Error();const text=await file.text();const next=readSkills(text);if(next.length)setSkills(next);else setRows(parse(text));setError(false)}
    catch{setError(true)}
- }}/></label>{error&&<p role="alert">Choose a valid weekly.json with 15 consecutive weeks of forecasts and actuals.</p>}</>:<>
+ }}/></label>{error&&<p role="alert">Choose a valid skills.json or weekly.json with 15 consecutive weeks of forecasts and actuals.</p>}</>:<>
  <p>15 weekly forecasts · {rows[0].start} to {new Date(Date.parse(rows[14].start)+6*86400000).toISOString().slice(0,10)} · Each prediction uses only the previous four complete weeks.</p>
  <h4>Forecast error · lower is better</h4>
  <div className="pp-cards">{scores.map(({k,errors})=>{
