@@ -16,7 +16,7 @@ type Result = {
 };
 const providers={google:"Google Ads",linkedin:"LinkedIn Ads",marketo:"Marketo"};
 type Provider=keyof typeof providers;
-type Source={status:string;observations?:number;result?:Result};
+type Source={coverage?:{activities?:number;leads?:number;latestMql?:string;latestTql?:string};status:string;observations?:number;result?:Result};
 const reasons:Record<string,string>={
   reconnect:"Reconnect with reporting access",
   google_scope_and_token:"Google Ads reporting access and developer token required",
@@ -69,8 +69,13 @@ export default function WorkspaceBenchmark(){
         const title=providers[k];
         if(src.status!=="received"||!s)return <div key={k} className="pp-result">
           <strong>{title}</strong><small>{cost?"Campaign cost per click":"Lead quality"}</small>
-          <p>{reasons[src.status]||"Unable to verify this report"}</p>
-          {src.observations!==undefined&&<span>{src.observations} observations</span>}
+          {k==="marketo"&&src.status==="empty"&&src.coverage?.leads!==undefined ? <>
+            <p>Connected · {src.coverage.activities} activities since {data.start} · {src.coverage.leads} leads checked</p>
+            <span>Latest MQL<b>{src.coverage.latestMql??"None found"}</b></span>
+            <span>Latest TQL<b>{src.coverage.latestTql??"None found"}</b></span>
+            <p>No qualification dates in these 19 weeks.</p>
+          </> : <p>{reasons[src.status]||"Unable to verify this report"}</p>}
+          {src.observations!==undefined&&!(k==="marketo"&&src.status==="empty")&&<span>{src.observations} observations</span>}
           {["reconnect","select_account","google_scope_and_token"].includes(src.status)&&cost&&<a href={"?provider="+k+"-ads#connections"}>Review {title} access</a>}
         </div>;
         return <div key={k} className="pp-result">
