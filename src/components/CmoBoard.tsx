@@ -1,5 +1,7 @@
+import PrivatePacing from "./PrivatePacing";
+import {isDemoMode} from "../demo/demoMode";
 import { useState } from "react";
-import { ChevronRight, ArrowUpRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { diagnostic } from "./cmoSnapshot";
 import "./cmo-board.css";
 
@@ -12,6 +14,7 @@ type Arm = {
 type Result = {
   before: Arm;
   after: Arm;
+  general: Arm;
   dimensions: {
     name: string;
     criteria: { name: string; id: string; weight: number }[];
@@ -90,7 +93,8 @@ function CaseRow({ row: r, expanded }: { row: Row; expanded: boolean }) {
         {x && (
           <>
             <p>
-              Passed {x.before.passed.length} → {x.after.passed.length}{" "}
+              General skill score {pct(x.general.score)}. Baseline → specialist
+              passed {x.before.passed.length} → {x.after.passed.length}{" "}
               criteria. Unsupported passes rejected by the verifier{" "}
               {x.before.rejected} → {x.after.rejected}. Missing verdicts{" "}
               {x.before.missing} → {x.after.missing}.
@@ -130,7 +134,7 @@ const title = (r: Row) =>
     .replaceAll("-", " ")
     .replace(/^(.)|\b(b2b|otc)\b/gi, (c) => c.toUpperCase());
 const results = ["Improved", "Unchanged", "Declined"];
-const views = ["Overview", "Breakdown", "Case matrix"] as const;
+const views = ["Overview", "Skills", "Breakdown", "Case matrix", "My data"] as const;
 type Group = "domain" | "channel" | "stage";
 type View = (typeof views)[number];
 const sorted = rows
@@ -146,7 +150,8 @@ function exportCases(cases: Row[]) {
       "Files",
       "Criteria",
       "Baseline %",
-      "Candidate %",
+      "General %",
+      "Specialist %",
       "Change (pp)",
       "Passed before",
       "Passed after",
@@ -160,9 +165,12 @@ function exportCases(cases: Row[]) {
         r.channel,
         r.files,
         r.total,
-        ...[r.result!.before.score, r.result!.after.score, diff(r.result!)].map(
-          (v) => (v * 100).toFixed(2),
-        ),
+        ...[
+          r.result!.before.score,
+          r.result!.general.score,
+          r.result!.after.score,
+          diff(r.result!),
+        ].map((v) => (v * 100).toFixed(2)),
         r.result!.before.passed.length,
         r.result!.after.passed.length,
       ]),
@@ -185,6 +193,83 @@ function exportCases(cases: Row[]) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+const activeSkills = diagnostic.skills.filter(
+  (s) => s.active && !diagnostic.preview,
+);
+const skillNames: Record<string, string> = {
+  "market-strategy": "Market positioning",
+  "media-planning": "Budget allocation",
+  "creator-partnerships": "Creator selection",
+  "content-creation": "Campaign copy",
+  "media-operations": "Spend and pacing",
+  "measurement-review": "Incrementality analysis",
+};
+function SkillReview({ inspect }: { inspect: (domain: string) => void }) {
+  return (
+    <section className="cm-specialists">
+      <h4>Skill decisions</h4>
+      <p>
+        Pi uses a specialist only when its average beats the baseline for its
+        discipline. Each case counts equally. Select a row to review its cases.
+      </p>
+      <div className="cm-skill-head">
+        <span>Discipline</span>
+        <span>Baseline</span>
+        <span>General</span>
+        <span>Specialist</span>
+        <span>Change</span>
+        <span>Pi uses</span>
+      </div>
+      {diagnostic.skills.map((s) => {
+        const ready = s.completed === s.count;
+        const average = (sum: number) =>
+          ready ? pct(sum / s.count / 1e6) : "—";
+        const change = (s.after - s.before) / s.count / 1e6;
+        const active = s.active && !diagnostic.preview;
+        return (
+          <button key={s.key} onClick={() => inspect(s.domain)}>
+            <span>
+              {s.domain}
+              <small>
+                {skillNames[s.key]} · {s.count}{" "}
+                {s.count === 1 ? "case" : "cases"}
+              </small>
+            </span>
+            <span data-label="Baseline">{average(s.before)}</span>
+            <span data-label="General">{average(s.general)}</span>
+            <span data-label="Specialist">{average(s.after)}</span>
+            <strong
+              data-label="Change"
+              data-change={
+                !ready || !change
+                  ? "Unchanged"
+                  : change > 0
+                    ? "Improved"
+                    : "Declined"
+              }
+            >
+              {ready ? delta(change) : "—"}
+            </strong>
+            <span className="cm-used" data-active={active}>
+              {diagnostic.preview
+                ? "Preview"
+                : active
+                  ? "Specialist"
+                  : "Baseline"}{" "}
+              <ChevronRight size={14} />
+            </span>
+          </button>
+        );
+      })}
+      <p>
+        General is the earlier single marketing skill. Change compares the
+        specialist with baseline. These small case counts give an initial
+        signal, not a forecast of campaign performance.
+      </p>
+    </section>
+  );
+}
+
 function Overview({
   onResult,
   onCase,
@@ -325,7 +410,7 @@ function Breakdown({
       <p>Each case counts equally. Select a group to see its cases.</p>
       <div className="cm-legend">
         <span>Baseline</span>
-        <span>Candidate</span>
+        <span>Specialist</span>
       </div>
       {groups.map(({ label, n, a, b }) => (
         <button key={label} onClick={() => inspect(label)}>
@@ -399,25 +484,34 @@ export function CmoBoard() {
         <div>
           <h3>CMO-Bench</h3>
           <p>
-            Offline Pi evaluation · Candidate inactive · {complete.length} of{" "}
-            {rows.length} paired cases
+            Offline Pi evaluation · {complete.length} of {rows.length} paired
+            cases
           </p>
         </div>
-        <a
-          href="https://marketinglastexam.ai/#leaderboard"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Public leaderboard <ArrowUpRight size={14} />
-        </a>
+        <button className="cm-enabled" onClick={() => setView("Skills")}>
+          {diagnostic.preview
+            ? "Evaluation preview"
+            : activeSkills.length +
+              " of " +
+              diagnostic.skills.length +
+              " specialists active"}{" "}
+          <ChevronRight size={15} />
+        </button>
       </header>
-      <div className="cm-kpis">
+      {view !== "My data" && <div className="cm-kpis">
         {[
           ["Baseline", pct(mean("before"))],
-          ["Candidate", pct(mean("after"))],
-          ["Change", delta(change)],
           [
-            "Criteria passed",
+            "General",
+            pct(
+              complete.reduce((n, r) => n + r.general.score, 0) /
+                complete.length,
+            ),
+          ],
+          ["Specialist", pct(mean("after"))],
+          ["vs. baseline", delta(change)],
+          [
+            "Passed · baseline → specialist",
             (["before", "after"] as const)
               .map((k) => complete.reduce((s, r) => s + r[k].passed.length, 0))
               .join(" → "),
@@ -428,9 +522,9 @@ export function CmoBoard() {
             <strong>{v}</strong>
           </div>
         ))}
-      </div>
+      </div>}
       <nav aria-label="Benchmark views" className="cm-views">
-        {views.map((v) => (
+        {views.filter(v=>v!=="My data"||!isDemoMode()).map((v) => (
           <button
             key={v}
             aria-pressed={view === v}
@@ -439,17 +533,24 @@ export function CmoBoard() {
             {v}
           </button>
         ))}
-        <button
+        {view!=="My data" && <button
           onClick={() => exportCases(view === "Case matrix" ? visible : rows)}
           disabled={view === "Case matrix" && !visible.length}
         >
           Export CSV
-        </button>
+        </button>}
       </nav>
-      {view === "Overview" ? (
+      {view === "My data" ? <PrivatePacing/> : view === "Overview" ? (
         <Overview
           onResult={(v) => inspect(v)}
           onCase={(r) => inspect("All results", "", r)}
+        />
+      ) : view === "Skills" ? (
+        <SkillReview
+          inspect={(label) => {
+            setGroup("domain");
+            inspect("All results", label);
+          }}
         />
       ) : view === "Breakdown" ? (
         <Breakdown
@@ -501,8 +602,8 @@ export function CmoBoard() {
           <div className="cm-grid cm-head">
             <span>Case</span>
             <span className="cm-domain">Discipline</span>
-            <span>Before</span>
-            <span>After</span>
+            <span>Baseline</span>
+            <span>Specialist</span>
             <span>Change</span>
           </div>
           {visible.map((r) => (
@@ -525,16 +626,15 @@ export function CmoBoard() {
       <details className="cm-method">
         <summary>How Pi was evaluated</summary>
         <p>
-          Both versions of Pi ({diagnostic.model}) received the same brief and
-          ranked excerpts from each file in a 124-file local index. Only the
-          second version received additional guidance on evidence, audience,
-          trade-offs, budget and holdouts. The judge graded English
-          deliverables. The tests used text extraction and OCR, so visual
-          details can be missed.
+          Pi ({diagnostic.model}) received the same brief and ranked excerpts
+          from each file in a 124-file index for all three runs. The baseline
+          used no added guidance. General used one shared guide. Specialist used
+          one guide per discipline. The judge graded English deliverables. The
+          tests used text extraction and OCR, so visual details can be missed.
         </p>
         <p>
-          Both versions used shorter report fields for cases 14, 16 and 17 and
-          shorter judge responses for cases 07, 14, 16 and 17 after output
+          All three versions used shorter report fields for cases 14, 16 and 17
+          and shorter judge responses for cases 07, 14, 16 and 17 after output
           limits interrupted those runs.
         </p>
         <p>
@@ -542,8 +642,8 @@ export function CmoBoard() {
           score is the share of criterion weight passed. Cases count equally in
           the overall mean. Changes are percentage points (pp). Filters affect
           only the matrix. Kept means passed twice. Missed means failed twice. A
-          single run can vary. This offline evaluation is separate from the
-          official leaderboard and live campaign results.
+          single run can vary. The comparisons use all specialist scores,
+          including those that stayed inactive. No live campaign data was used.
         </p>
         <p>
           Adapted from{" "}

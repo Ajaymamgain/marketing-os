@@ -28,6 +28,16 @@ export const diagnostic = {
           "rejected": 3
         },
         "after": {
+          "score": 0.238095,
+          "passed": [
+            "D01",
+            "D02",
+            "E01"
+          ],
+          "missing": 0,
+          "rejected": 8
+        },
+        "general": {
           "score": 0.333333,
           "passed": [
             "C01",
@@ -141,6 +151,14 @@ export const diagnostic = {
           "rejected": 7
         },
         "after": {
+          "score": 0.058824,
+          "passed": [
+            "D01"
+          ],
+          "missing": 0,
+          "rejected": 1
+        },
+        "general": {
           "score": 0.176471,
           "passed": [
             "B02",
@@ -241,6 +259,14 @@ export const diagnostic = {
           "rejected": 7
         },
         "after": {
+          "score": 0.083333,
+          "passed": [
+            "B01"
+          ],
+          "missing": 0,
+          "rejected": 0
+        },
+        "general": {
           "score": 0.0,
           "passed": [],
           "missing": 0,
@@ -350,6 +376,12 @@ export const diagnostic = {
           "missing": 0,
           "rejected": 9
         },
+        "general": {
+          "score": 0.0,
+          "passed": [],
+          "missing": 0,
+          "rejected": 9
+        },
         "dimensions": [
           {
             "name": "Raw Industry Macro & Lower-Tier Skincare Audience Data Penetration Diagnosis",
@@ -449,6 +481,14 @@ export const diagnostic = {
           "rejected": 1
         },
         "after": {
+          "score": 0.037037,
+          "passed": [
+            "C01"
+          ],
+          "missing": 0,
+          "rejected": 0
+        },
+        "general": {
           "score": 0.0,
           "passed": [],
           "missing": 0,
@@ -560,6 +600,17 @@ export const diagnostic = {
           "rejected": 3
         },
         "after": {
+          "score": 0.4,
+          "passed": [
+            "C01",
+            "C02",
+            "C03",
+            "D01"
+          ],
+          "missing": 0,
+          "rejected": 7
+        },
+        "general": {
           "score": 0.04,
           "passed": [
             "C01"
@@ -661,6 +712,12 @@ export const diagnostic = {
           "rejected": 2
         },
         "after": {
+          "score": 0.0,
+          "passed": [],
+          "missing": 0,
+          "rejected": 0
+        },
+        "general": {
           "score": 0.318182,
           "passed": [
             "B03",
@@ -769,6 +826,21 @@ export const diagnostic = {
           "rejected": 0
         },
         "after": {
+          "score": 0.904762,
+          "passed": [
+            "A01",
+            "A02",
+            "B01",
+            "B02",
+            "B03",
+            "B04",
+            "C02",
+            "D02"
+          ],
+          "missing": 0,
+          "rejected": 0
+        },
+        "general": {
           "score": 0.238095,
           "passed": [
             "B02",
@@ -868,6 +940,16 @@ export const diagnostic = {
           "rejected": 2
         },
         "after": {
+          "score": 0.181818,
+          "passed": [
+            "B01",
+            "B02",
+            "D01"
+          ],
+          "missing": 0,
+          "rejected": 3
+        },
+        "general": {
           "score": 0.045455,
           "passed": [
             "D01"
@@ -973,6 +1055,12 @@ export const diagnostic = {
           "missing": 0,
           "rejected": 0
         },
+        "general": {
+          "score": 0.0,
+          "passed": [],
+          "missing": 0,
+          "rejected": 0
+        },
         "dimensions": [
           {
             "name": "Livestream People-Product-Scene Architecture, Host QA & Hero SKU Rotation Mechanics",
@@ -1067,6 +1155,12 @@ export const diagnostic = {
           "rejected": 1
         },
         "after": {
+          "score": 0.0,
+          "passed": [],
+          "missing": 0,
+          "rejected": 0
+        },
+        "general": {
           "score": 0.037037,
           "passed": [
             "A01"
@@ -1186,6 +1280,12 @@ export const diagnostic = {
           "missing": 0,
           "rejected": 0
         },
+        "general": {
+          "score": 0.0,
+          "passed": [],
+          "missing": 0,
+          "rejected": 0
+        },
         "dimensions": [
           {
             "name": "Grant Budget Governance, Test-and-Scale Architecture & Cross-Wave Geo Cost Efficiency",
@@ -1292,6 +1392,15 @@ export const diagnostic = {
           "rejected": 4
         },
         "after": {
+          "score": 0.142857,
+          "passed": [
+            "C01",
+            "C02"
+          ],
+          "missing": 0,
+          "rejected": 5
+        },
+        "general": {
           "score": 0.357143,
           "passed": [
             "C01",
@@ -1407,6 +1516,12 @@ export const diagnostic = {
           "rejected": 0
         },
         "after": {
+          "score": 0.0,
+          "passed": [],
+          "missing": 0,
+          "rejected": 0
+        },
+        "general": {
           "score": 0.227273,
           "passed": [
             "A01",
@@ -1507,6 +1622,12 @@ export const diagnostic = {
           "rejected": 0
         },
         "after": {
+          "score": 0.0,
+          "passed": [],
+          "missing": 0,
+          "rejected": 0
+        },
+        "general": {
           "score": 0.136364,
           "passed": [
             "B02"
@@ -1588,5 +1709,68 @@ export const diagnostic = {
         ]
       }
     }
-  ]
+  ],
+  "skills": [
+    {
+      "domain": "Insight & Strategies",
+      "key": "market-strategy",
+      "count": 2,
+      "completed": 2,
+      "before": 747900,
+      "general": 509804,
+      "after": 296919,
+      "active": false
+    },
+    {
+      "domain": "Media Planning",
+      "key": "media-planning",
+      "count": 3,
+      "completed": 3,
+      "before": 166667,
+      "general": 0,
+      "after": 120370,
+      "active": false
+    },
+    {
+      "domain": "Influencer Marketing",
+      "key": "creator-partnerships",
+      "count": 3,
+      "completed": 3,
+      "before": 1472381,
+      "general": 596277,
+      "after": 1304762,
+      "active": false
+    },
+    {
+      "domain": "Content Creation",
+      "key": "content-creation",
+      "count": 1,
+      "completed": 1,
+      "before": 136364,
+      "general": 45455,
+      "after": 181818,
+      "active": true
+    },
+    {
+      "domain": "Media Operations",
+      "key": "media-operations",
+      "count": 3,
+      "completed": 3,
+      "before": 916364,
+      "general": 37037,
+      "after": 0,
+      "active": false
+    },
+    {
+      "domain": "Measurement & Review",
+      "key": "measurement-review",
+      "count": 3,
+      "completed": 3,
+      "before": 1116884,
+      "general": 720780,
+      "after": 142857,
+      "active": false
+    }
+  ],
+  "preview": false
 };
