@@ -42,7 +42,7 @@ const pageIcons = {
   ACCOUNTS: Grid2X2,
   INTELLIGENCE: Telescope,
   COMPETITOR_ADS: GalleryHorizontalEnd,
-  SEARCH_VISIBILITY: Telescope,
+  CMO_BENCH: ChartNoAxesCombined,
   DEMAND_UNITS: Gauge,
   SEGMENTS: Shapes,
   JOURNEY: Route,

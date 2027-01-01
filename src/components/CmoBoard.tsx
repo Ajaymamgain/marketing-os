@@ -51,15 +51,15 @@ function Score({ arm }: { arm: Arm }) {
     </span>
   );
 }
-function CaseRow({ row: r }: { row: Row }) {
+function CaseRow({ row: r, expanded }: { row: Row; expanded: boolean }) {
   const x = r.result;
   return (
-    <details className="cm-case">
+    <details className="cm-case" open={expanded}>
       <summary className="cm-grid">
         <span className="cm-title">
           <ChevronRight size={15} />
           <span>
-            {r.task.slice(4, 6)} · {r.task.slice(7).replaceAll("-", " ")}
+            {r.task.slice(4, 6)} · {title(r)}
             <small>
               {r.channel} · {r.stage}
             </small>
@@ -124,13 +124,265 @@ function CaseRow({ row: r }: { row: Row }) {
     </details>
   );
 }
+const title = (r: Row) =>
+  r.task
+    .slice(7)
+    .replaceAll("-", " ")
+    .replace(/^(.)|\b(b2b|otc)\b/gi, (c) => c.toUpperCase());
+const results = ["Improved", "Unchanged", "Declined"];
+const views = ["Overview", "Breakdown", "Case matrix"] as const;
+type Group = "domain" | "channel" | "stage";
+type View = (typeof views)[number];
+const sorted = rows
+  .filter((r) => r.result)
+  .sort((a, b) => diff(a.result!) - diff(b.result!));
+function exportCases(cases: Row[]) {
+  const data = [
+    [
+      "Case",
+      "Discipline",
+      "Stage",
+      "Channel",
+      "Files",
+      "Criteria",
+      "Baseline %",
+      "Candidate %",
+      "Change (pp)",
+      "Passed before",
+      "Passed after",
+    ],
+    ...cases
+      .filter((r) => r.result)
+      .map((r) => [
+        title(r),
+        r.domain,
+        r.stage,
+        r.channel,
+        r.files,
+        r.total,
+        ...[r.result!.before.score, r.result!.after.score, diff(r.result!)].map(
+          (v) => (v * 100).toFixed(2),
+        ),
+        r.result!.before.passed.length,
+        r.result!.after.passed.length,
+      ]),
+  ];
+  const blob = new Blob(
+    [
+      data
+        .map((line) =>
+          line
+            .map((v) => '"' + String(v).replaceAll('"', '""') + '"')
+            .join(","),
+        )
+        .join("\r\n"),
+    ],
+    { type: "text/csv;charset=utf-8" },
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "pi-cmo-bench.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function Overview({
+  onResult,
+  onCase,
+}: {
+  onResult: (value: string) => void;
+  onCase: (r: Row) => void;
+}) {
+  const counts = results.map(
+    (label) => complete.filter((r) => direction(r) === label).length,
+  );
+  const changes = complete.flatMap((r) =>
+    r.dimensions.flatMap((d) =>
+      d.criteria.map((c) =>
+        r.before.passed.includes(c.id)
+          ? r.after.passed.includes(c.id)
+            ? "Kept"
+            : "Lost"
+          : r.after.passed.includes(c.id)
+            ? "Gained"
+            : "Missed",
+      ),
+    ),
+  );
+  return (
+    <>
+      <div className="cm-pair">
+        <article>
+          <h4>Case outcomes</h4>
+          <p>Choose an outcome to inspect the cases.</p>
+          <div className="cm-strip" aria-hidden="true">
+            {results.map((label, i) => (
+              <i key={label} data-kind={label} style={{ flex: counts[i] }} />
+            ))}
+          </div>
+          <div className="cm-outcomes">
+            {results.map((label, i) => (
+              <button
+                key={label}
+                disabled={!counts[i]}
+                onClick={() => onResult(label)}
+              >
+                <strong data-change={label}>{counts[i]}</strong>
+                {label} <ChevronRight size={13} />
+              </button>
+            ))}
+          </div>
+        </article>
+        <article>
+          <h4>Criteria across both runs</h4>
+          <p>Each criterion counts once, regardless of weight.</p>
+          <div className="cm-criteria">
+            {["Kept", "Gained", "Lost", "Missed"].map((label) => {
+              const count = changes.filter((k) => label === k).length;
+              return (
+                <div key={label}>
+                  <span>{label}</span>
+                  <i>
+                    <b
+                      data-kind={label}
+                      style={{ width: pct(count / changes.length) }}
+                    />
+                  </i>
+                  <strong>{count}</strong>
+                </div>
+              );
+            })}
+          </div>
+        </article>
+      </div>
+      <div className="cm-movers">
+        <h4>Largest changes</h4>
+        <p>
+          Change in weighted score, in percentage points. Select a case for its
+          rubric.
+        </p>
+        {[
+          ...sorted.filter((r) => diff(r.result!) < 0).slice(0, 3),
+          ...sorted.filter((r) => diff(r.result!) > 0).slice(-3),
+        ].map((r) => {
+          const d = diff(r.result!);
+          return (
+            <button key={r.task} onClick={() => onCase(r)}>
+              <span>{title(r)}</span>
+              <i>
+                <b
+                  data-kind={direction(r.result!)}
+                  style={{
+                    left: pct(0.5 + Math.min(0, d) / 2),
+                    width: pct(Math.abs(d) / 2),
+                  }}
+                />
+              </i>
+              <strong data-change={direction(r.result!)}>{delta(d)}</strong>
+              <ChevronRight size={15} />
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+function Breakdown({
+  group,
+  setGroup,
+  inspect,
+}: {
+  group: Group;
+  setGroup: (g: Group) => void;
+  inspect: (value: string) => void;
+}) {
+  const groups = [...new Set(sorted.map((r) => r[group]))]
+    .map((label) => {
+      const cases = sorted.filter((r) => r[group] === label);
+      const average = (arm: "before" | "after") =>
+        cases.reduce((n, r) => n + r.result![arm].score, 0) / cases.length;
+      return {
+        label,
+        n: cases.length,
+        a: average("before"),
+        b: average("after"),
+      };
+    })
+    .sort((a, b) => b.b - a.b);
+  return (
+    <div className="cm-break">
+      <div className="cm-tools">
+        <h4>Average case scores</h4>
+        <select
+          aria-label="Group by"
+          value={group}
+          onChange={(e) => setGroup(e.target.value as Group)}
+        >
+          <option value="domain">Discipline</option>
+          <option value="stage">Campaign stage</option>
+          <option value="channel">Channel</option>
+        </select>
+      </div>
+      <p>Each case counts equally. Select a group to see its cases.</p>
+      <div className="cm-legend">
+        <span>Baseline</span>
+        <span>Candidate</span>
+      </div>
+      {groups.map(({ label, n, a, b }) => (
+        <button key={label} onClick={() => inspect(label)}>
+          <span>
+            {label}
+            <small>
+              {n} {n === 1 ? "case" : "cases"}
+            </small>
+          </span>
+          <span className="cm-bars">
+            <span>
+              <i>
+                <b style={{ width: pct(a) }} />
+              </i>
+              {pct(a)}
+            </span>
+            <span>
+              <i>
+                <b style={{ width: pct(b) }} />
+              </i>
+              {pct(b)}
+            </span>
+          </span>
+          <strong
+            data-change={a > b ? "Declined" : a < b ? "Improved" : "Unchanged"}
+          >
+            {delta(b - a)}
+          </strong>
+          <ChevronRight size={15} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function CmoBoard() {
+  const [view, setView] = useState<View>("Overview");
+  const [group, setGroup] = useState<Group>("domain");
+  const [focus, setFocus] = useState("");
+  const [focusCase, setFocusCase] = useState<Row | null>(null);
+  function inspect(result = "All results", label = "", r: Row | null = null) {
+    setFilter(result);
+    setStage("All stages");
+    setSort("Case order");
+    setFocus(label);
+    setFocusCase(r);
+    setView("Case matrix");
+  }
+
   const [stage, setStage] = useState("All stages"),
     [filter, setFilter] = useState("All results"),
     [sort, setSort] = useState("Case order");
   const change = mean("after") - mean("before");
   const visible = rows.filter(
     (r) =>
+      (!focus || r[group] === focus) &&
+      (!focusCase || r === focusCase) &&
       (stage === "All stages" || r.stage === stage) &&
       (filter === "All results" ||
         (r.result && direction(r.result) === filter)),
@@ -145,10 +397,10 @@ export function CmoBoard() {
     <section className="cm-board" aria-label="CMO-Bench comparison">
       <header>
         <div>
-          <h3>Pi marketing evaluation</h3>
+          <h3>CMO-Bench</h3>
           <p>
-            Baseline vs. candidate skill · {complete.length} of {rows.length}{" "}
-            paired cases
+            Offline Pi evaluation · Candidate inactive · {complete.length} of{" "}
+            {rows.length} paired cases
           </p>
         </div>
         <a
@@ -161,8 +413,8 @@ export function CmoBoard() {
       </header>
       <div className="cm-kpis">
         {[
-          ["Before", pct(mean("before"))],
-          ["After", pct(mean("after"))],
+          ["Baseline", pct(mean("before"))],
+          ["Candidate", pct(mean("after"))],
           ["Change", delta(change)],
           [
             "Criteria passed",
@@ -177,26 +429,99 @@ export function CmoBoard() {
           </div>
         ))}
       </div>
-      <p>
-        All paired cases ·{" "}
-        {["Improved", "Unchanged", "Declined"]
-          .map(
-            (k) =>
-              complete.filter((r) => direction(r) === k).length +
-              " " +
-              k.toLowerCase(),
-          )
-          .join("  /  ")}
-      </p>
-      <aside className="cm-outcome">
-        <strong>Offline evaluation · Candidate inactive</strong>
-        <p>
-          {change < 0
-            ? "The candidate scored below baseline overall. Review the largest losses before changing Pi’s guidance."
-            : "Review individual cases before changing Pi’s guidance."}{" "}
-          These runs used public briefs and had no access to campaign tools.
-        </p>
-      </aside>
+      <nav aria-label="Benchmark views" className="cm-views">
+        {views.map((v) => (
+          <button
+            key={v}
+            aria-pressed={view === v}
+            onClick={() => (v === "Case matrix" ? inspect() : setView(v))}
+          >
+            {v}
+          </button>
+        ))}
+        <button
+          onClick={() => exportCases(view === "Case matrix" ? visible : rows)}
+          disabled={view === "Case matrix" && !visible.length}
+        >
+          Export CSV
+        </button>
+      </nav>
+      {view === "Overview" ? (
+        <Overview
+          onResult={(v) => inspect(v)}
+          onCase={(r) => inspect("All results", "", r)}
+        />
+      ) : view === "Breakdown" ? (
+        <Breakdown
+          group={group}
+          setGroup={setGroup}
+          inspect={(label) => inspect("All results", label)}
+        />
+      ) : (
+        <>
+          {(focus ||
+            focusCase ||
+            stage !== "All stages" ||
+            filter !== "All results") && (
+            <div className="cm-tools">
+              <h4>{focusCase ? title(focusCase) : focus || filter}</h4>
+              <button onClick={() => inspect()}>Show all cases</button>
+            </div>
+          )}
+          <div className="cm-tools">
+            <h4>Case matrix · {visible.length}</h4>
+            <select
+              aria-label="Stage"
+              value={stage}
+              onChange={(e) => setStage(e.target.value)}
+            >
+              {["All stages", ...new Set(rows.map((r) => r.stage))].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Result"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              {["All results", "Improved", "Unchanged", "Declined"].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Sort cases"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              {["Case order", "Largest gain", "Largest loss"].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </div>
+          <div className="cm-grid cm-head">
+            <span>Case</span>
+            <span className="cm-domain">Discipline</span>
+            <span>Before</span>
+            <span>After</span>
+            <span>Change</span>
+          </div>
+          {visible.map((r) => (
+            <CaseRow key={r.task} row={r} expanded={focusCase === r} />
+          ))}
+          {!visible.length && (
+            <p>
+              No cases match.{" "}
+              <button
+                onClick={() => {
+                  inspect();
+                }}
+              >
+                Reset filters
+              </button>
+            </p>
+          )}
+        </>
+      )}
       <details className="cm-method">
         <summary>How Pi was evaluated</summary>
         <p>
@@ -216,8 +541,9 @@ export function CmoBoard() {
           A local {diagnostic.judge} judge used the published rubrics. Each
           score is the share of criterion weight passed. Cases count equally in
           the overall mean. Changes are percentage points (pp). Filters affect
-          only the matrix. A single run can vary. This offline evaluation is
-          separate from the official leaderboard and live campaign results.
+          only the matrix. Kept means passed twice. Missed means failed twice. A
+          single run can vary. This offline evaluation is separate from the
+          official leaderboard and live campaign results.
         </p>
         <p>
           Adapted from{" "}
@@ -235,59 +561,6 @@ export function CmoBoard() {
           .
         </p>
       </details>
-      <div className="cm-tools">
-        <h4>Case matrix · {visible.length}</h4>
-        <select
-          aria-label="Stage"
-          value={stage}
-          onChange={(e) => setStage(e.target.value)}
-        >
-          {["All stages", ...new Set(rows.map((r) => r.stage))].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Result"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          {["All results", "Improved", "Unchanged", "Declined"].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Sort cases"
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-        >
-          {["Case order", "Largest gain", "Largest loss"].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </div>
-      <div className="cm-grid cm-head">
-        <span>Case</span>
-        <span className="cm-domain">Discipline</span>
-        <span>Before</span>
-        <span>After</span>
-        <span>Change</span>
-      </div>
-      {visible.map((r) => (
-        <CaseRow key={r.task} row={r} />
-      ))}
-      {!visible.length && (
-        <p>
-          No cases match.{" "}
-          <button
-            onClick={() => {
-              setStage("All stages");
-              setFilter("All results");
-            }}
-          >
-            Reset filters
-          </button>
-        </p>
-      )}
     </section>
   );
 }

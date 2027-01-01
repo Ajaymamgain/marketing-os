@@ -1878,10 +1878,6 @@ export type WorkspaceAnswer = {caseFilter?:'review'|'failed'|'all';reply:string;
 export const askWorkspace = (message:string, previous:string, account:string) =>
   connectorPost('/v1/operations/command', {message,previous,account,page:location.hash.slice(1,65)}) as Promise<WorkspaceAnswer>;
 
-export function fetchSearchVisibility(signal: AbortSignal) {
-  return productGet('/v1/ad-intelligence/seo', signal);
-}
-
 export function fetchCompetitorAds(params: Record<string,string>): Promise<CreativeOverview & {can_edit:boolean}> {
   return productGet('/v1/ad-intelligence/competitors?' + new URLSearchParams(params));
 }
